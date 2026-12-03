@@ -21,7 +21,7 @@
     },
     {
       "path": "development-docs/09_API_SPECIFICATION.md",
-      "sha256": "fc4c84d3404d8c917799497a67129d56fc098a2138515f416e4db506e4742df2"
+      "sha256": "8724e7ee693b1c20519f7f42023cdf94b0395caf27ed8760dd13be517543455a"
     },
     {
       "path": "development-docs/10_UI_UX_PROTOTYPE_SPECIFICATION.md",
@@ -330,6 +330,26 @@
         },
         "403": {
           "$ref": "#/components/responses/AccessDenied"
+        },
+        "409": {
+          "description": "Konflik fingerprint, state atau idempotency. Periksa otorisasi sebelum memberikan hasil replay.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "410": {
+          "description": "PREVIEW_EXPIRED menurut katalog DOC-08. Waktu server sudah mencapai expires_at.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
         }
       }
     },
@@ -1823,12 +1843,15 @@
               "example": {
                 "items": [
                   {
-                    "metric_code": "MATCH_RATE_PROPOSED",
+                    "metric_code": "I-EXACT",
                     "value": null,
                     "numerator": 0,
                     "denominator": 0,
                     "excluded_count": 1,
-                    "reason": "NO_ELIGIBLE_DATA"
+                    "reason": "NO_ELIGIBLE_DATA",
+                    "run_ids": [
+                      "00000000-0000-4000-8000-000000000001"
+                    ]
                   }
                 ],
                 "next_cursor": null
@@ -1904,7 +1927,8 @@
                 "evidence_id": "00000000-0000-4000-8000-000000000001",
                 "file_name": "UJI-bukti.png",
                 "size_bytes": 1024,
-                "media_type": "image/png"
+                "media_type": "image/png",
+                "stock_snapshot_id": "00000000-0000-4000-8000-000000000002"
               }
             }
           }
@@ -1957,10 +1981,10 @@
               },
               "example": {
                 "evidence_id": "00000000-0000-4000-8000-000000000001",
-                "stock_line_id": "00000000-0000-4000-8000-000000000002",
                 "file_name": "UJI-bukti.png",
                 "size_bytes": 1024,
-                "media_type": "image/png"
+                "media_type": "image/png",
+                "count_session_id": "00000000-0000-4000-8000-000000000002"
               }
             }
           }
@@ -2538,6 +2562,11 @@
         },
         "message": {
           "type": "string"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Identitas opaque usulan untuk snapshot preview. Sumber stabil dan pengikatannya ke fingerprint menunggu C58-04."
         }
       },
       "required": [
@@ -2816,8 +2845,11 @@
         "acknowledged_warnings": {
           "type": "array",
           "items": {
-            "type": "string"
-          }
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Hanya ID warning pada snapshot terotorisasi yang sama. Commit ber-warning ditahan sampai C58-04 disepakati."
         }
       },
       "required": [
@@ -3143,7 +3175,8 @@
       "required": [
         "run_id",
         "rule_version"
-      ]
+      ],
+      "description": "Respons pembuatan run baru. D-05 memakai kembali run identik lintas key. Status HTTP dan bentuk respons reuse menunggu keputusan SRS-29/10200."
     },
     "ReconciliationLine": {
       "type": "object",
@@ -3283,73 +3316,251 @@
       ]
     },
     "InventoryMetric": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "metric_code": {
-          "type": "string"
+      "description": "Kandidat API-16. I-VAR per material valid memakai string desimal. I-REPEAT menunggu definisi periode dan pemilihan beberapa cutoff. Pembulatan tampilan tetap terbuka.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "run_ids",
+            "excluded_count",
+            "reason",
+            "numerator",
+            "denominator",
+            "metric_code",
+            "value"
+          ],
+          "properties": {
+            "run_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Run COMMITTED yang berkontribusi dalam scope filter terotorisasi.",
+              "maxItems": 1
+            },
+            "excluded_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "numerator": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "denominator": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "metric_code": {
+              "type": "string",
+              "enum": [
+                "I-EXACT",
+                "I-COVER"
+              ]
+            },
+            "value": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "if": {
+            "required": [
+              "denominator"
+            ],
+            "properties": {
+              "denominator": {
+                "const": 0
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "value": {
+                "type": "number"
+              }
+            }
+          }
         },
-        "value": {
-          "type": [
-            "number",
-            "null"
-          ]
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "run_ids",
+            "excluded_count",
+            "reason",
+            "material_id",
+            "metric_code",
+            "value"
+          ],
+          "properties": {
+            "run_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Run COMMITTED yang berkontribusi dalam scope filter terotorisasi.",
+              "maxItems": 1
+            },
+            "excluded_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "material_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "metric_code": {
+              "type": "string",
+              "enum": [
+                "I-VAR"
+              ]
+            },
+            "value": {
+              "type": "string",
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+            }
+          }
         },
-        "numerator": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "denominator": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "excluded_count": {
-          "type": "integer",
-          "minimum": 0
-        },
-        "reason": {
-          "type": [
-            "string",
-            "null"
-          ]
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "run_ids",
+            "excluded_count",
+            "reason",
+            "metric_code",
+            "value"
+          ],
+          "properties": {
+            "run_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "uniqueItems": true,
+              "description": "Run COMMITTED yang berkontribusi dalam scope filter terotorisasi."
+            },
+            "excluded_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "metric_code": {
+              "type": "string",
+              "enum": [
+                "I-REPEAT"
+              ]
+            },
+            "value": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
         }
-      },
-      "required": [
-        "metric_code",
-        "value",
-        "numerator",
-        "denominator",
-        "excluded_count",
-        "reason"
       ]
     },
     "EvidenceRequest": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "stock_line_id": {
-          "type": "string",
-          "format": "uuid"
-        },
         "file": {
           "type": "string",
           "format": "binary"
+        },
+        "stock_snapshot_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "count_session_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
         }
       },
       "required": [
-        "stock_line_id",
         "file"
-      ]
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "stock_snapshot_id"
+          ],
+          "properties": {
+            "stock_snapshot_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "count_session_id": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "required": [
+            "count_session_id"
+          ],
+          "properties": {
+            "count_session_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "stock_snapshot_id": {
+              "type": "null"
+            }
+          }
+        }
+      ],
+      "description": "D-03 UJI. Tepat satu target berisi UUID. Target lain dapat dihilangkan atau bernilai null. Backend memeriksa izin dan scope target."
     },
     "EvidenceMetadata": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "evidence_id": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "stock_line_id": {
           "type": "string",
           "format": "uuid"
         },
@@ -3368,6 +3579,20 @@
             "image/jpeg",
             "image/png"
           ]
+        },
+        "stock_snapshot_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "count_session_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
         }
       },
       "required": [
@@ -3375,7 +3600,38 @@
         "file_name",
         "size_bytes",
         "media_type"
-      ]
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "stock_snapshot_id"
+          ],
+          "properties": {
+            "stock_snapshot_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "count_session_id": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "required": [
+            "count_session_id"
+          ],
+          "properties": {
+            "count_session_id": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "stock_snapshot_id": {
+              "type": "null"
+            }
+          }
+        }
+      ],
+      "description": "D-03 UJI. Tepat satu target berisi UUID. Target lain dapat dihilangkan atau bernilai null. Backend memeriksa izin dan scope target."
     },
     "AuditEvent": {
       "type": "object",
@@ -3458,13 +3714,6 @@
         "cutoff_at": {
           "type": "string",
           "format": "date-time"
-        },
-        "verification_status": {
-          "type": "string",
-          "enum": [
-            "VERIFIED",
-            "UNVERIFIED"
-          ]
         }
       },
       "required": [
