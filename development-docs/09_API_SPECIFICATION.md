@@ -63,7 +63,7 @@ Semua endpoint **PROPOSED / NOT IMPLEMENTED**. Base URL usulan `/api/v1`; route 
 
 ## Kontrak umum request, response, dan DTO
 
-Semua ID berformat UUID; waktu ISO 8601 ber-offset; tanggal YYYY-MM-DD; quantity/variance dikirim sebagai string decimal agar tidak kehilangan presisi JavaScript; null tetap null. Query mode hanya ACTUAL/UJI. `AuthContext` = user_id, role, warehouse_ids dari sesi. `CommitRequest` = preview_fingerprint dan acknowledged_warnings; `CommitResult` = batch_id, state, committed_count. `ReconciliationRequest` = stock_snapshot_id, count_session_id. `EvidenceRequest` = stock_line_id dan file. `QueryFilter` = scope, mode, rentang waktu dan pagination; `QueryResult` = items serta next_cursor. Domain DTO terperinci mengikuti field bertipe DOC-07, dengan redaksi DOC-05.
+Semua ID berformat UUID; waktu ISO 8601 ber-offset; tanggal YYYY-MM-DD; quantity/variance dikirim sebagai string decimal agar tidak kehilangan presisi JavaScript; null tetap null. Query mode hanya ACTUAL/UJI. `AuthContext` = user_id, role, warehouse_ids dari sesi. `CommitRequest` = preview_fingerprint dan acknowledged_warnings; `CommitResult` = batch_id, state, committed_count. `ReconciliationRequest` = stock_snapshot_id, count_session_id. `EvidenceRequest` = file dan tepat satu UUID target stock_snapshot_id atau count_session_id (D-03 UJI). `QueryFilter` = scope, mode, rentang waktu dan pagination; `QueryResult` = items serta next_cursor. Domain DTO terperinci mengikuti field bertipe DOC-07, dengan redaksi DOC-05.
 
 Response error `ApiError`: `{ "error": { "code": "MODE_MISMATCH", "message": "Mode data tidak sama.", "details": [{"field":"mode","code":"MODE_MISMATCH"}], "correlation_id": "00000000-0000-4000-8000-000000000001" } }`. Tidak mengirim stack trace, SQL, raw file atau storage key. Collection menggunakan `{items: [], next_cursor: null}` ketika kosong. Usulan pagination limit default 25 maksimum 100 adalah opsi teknis, bukan threshold NFR. Cursor opaque terikat filter/scope dan urutan waktu+ID; perubahan filter menghapus cursor. Rentang waktu usulan [from,to); tanggal dasar metrik OD-06.
 
@@ -344,7 +344,7 @@ Response error `ApiError`: `{ "error": { "code": "MODE_MISMATCH", "message": "Mo
 | Required parameters | warehouse_id UUID dan mode wajib; period/from/to opsional; cursor dan limit opsional; metrics inventory membutuhkan run_id |
 | Request example UJI | GET /inventory/metrics; parameter scope seperti di atas; tanpa body |
 | Success HTTP | 200 |
-| Success response example UJI | {"items": [{"metric_code": "MATCH_RATE_PROPOSED", "value": null, "numerator": 0, "denominator": 0, "excluded_count": 1, "reason": "NO_ELIGIBLE_DATA"}], "next_cursor": null} |
+| Success response example UJI | {"items": [{"metric_code": "I-EXACT", "run_ids": ["00000000-0000-4000-8000-000000000001"], "value": null, "numerator": 0, "denominator": 0, "excluded_count": 1, "reason": "NO_ELIGIBLE_DATA"}], "next_cursor": null} |
 | Error response example | {"error": {"code": "FORBIDDEN", "message": "Operasi ditolak; periksa izin atau kesamaan request.", "details": [], "correlation_id": "00000000-0000-4000-8000-000000000001"}} |
 | Business validations | BR-DAT-01, BR-INV-04, BR-INV-05, BR-SEC-01 |
 | Storage | Tabel DOC-07: reconciliation_runs, reconciliation_lines |
@@ -358,9 +358,9 @@ Response error `ApiError`: `{ "error": { "code": "MODE_MISMATCH", "message": "Mo
 | Related UC | UC-11 |
 | Allowed roles | PROPOSED: Warehouse. Izin aksi mengikuti DOC-05; untuk impor dipilih menurut kind, bukan union role. |
 | Required parameters | multipart; Idempotency-Key header |
-| Request example UJI | {"stock_line_id": "00000000-0000-4000-8000-000000000001", "file": "<binary UJI PNG>"} |
+| Request example UJI | {"stock_snapshot_id": "00000000-0000-4000-8000-000000000001", "file": "<binary UJI PNG>"} |
 | Success HTTP | 201 |
-| Success response example UJI | {"evidence_id": "00000000-0000-4000-8000-000000000001", "file_name": "UJI-bukti.png", "size_bytes": 1024, "media_type": "image/png"} |
+| Success response example UJI | {"evidence_id": "00000000-0000-4000-8000-000000000001", "stock_snapshot_id": "00000000-0000-4000-8000-000000000002", "file_name": "UJI-bukti.png", "size_bytes": 1024, "media_type": "image/png"} |
 | Error response example | {"error": {"code": "IDEMPOTENCY_CONFLICT", "message": "Operasi ditolak; periksa izin atau kesamaan request.", "details": [], "correlation_id": "00000000-0000-4000-8000-000000000001"}} |
 | Business validations | BR-DAT-01, BR-EVD-01, BR-EVD-02, BR-AUD-01, BR-SEC-01, BR-DAT-02 |
 | Storage | Tabel DOC-07: evidence |
@@ -376,7 +376,7 @@ Response error `ApiError`: `{ "error": { "code": "MODE_MISMATCH", "message": "Mo
 | Required parameters | evidence_id UUID path |
 | Request example UJI | GET /evidence/{evidence_id}; parameter scope seperti di atas; tanpa body |
 | Success HTTP | 200 |
-| Success response example UJI | {"evidence_id": "00000000-0000-4000-8000-000000000001", "stock_line_id": "00000000-0000-4000-8000-000000000002", "file_name": "UJI-bukti.png", "size_bytes": 1024, "media_type": "image/png"} |
+| Success response example UJI | {"evidence_id": "00000000-0000-4000-8000-000000000001", "count_session_id": "00000000-0000-4000-8000-000000000002", "file_name": "UJI-bukti.png", "size_bytes": 1024, "media_type": "image/png"} |
 | Error response example | {"error": {"code": "FORBIDDEN", "message": "Operasi ditolak; periksa izin atau kesamaan request.", "details": [], "correlation_id": "00000000-0000-4000-8000-000000000001"}} |
 | Business validations | BR-DAT-01, BR-EVD-01, BR-EVD-02, BR-AUD-01, BR-SEC-01, BR-DAT-02 |
 | Storage | Tabel DOC-07: evidence |
@@ -456,6 +456,8 @@ API-01 multipart memakai metadata object; field contoh metadata di tabel endpoin
 
 Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stabil; default sumber terbaru/ID untuk events/run, urutan row_number untuk baris snapshot/preview, kode untuk lookup. Frontend tidak menawarkan sort kolom lain sebelum kontraknya tersedia. Mode, warehouse_id, filter, run_id dan cursor harus konsisten; cursor tidak boleh dipakai lintas konteks. Pada detail berbasis ID, server menurunkan scope dari objek dan memeriksa izin, bukan mempercayai scope client.
 
+Seluruh operasi kandidat mensyaratkan sesi berdasarkan security global. Respons 401 dan 403 berikut merupakan proyeksi PROPOSED untuk review, dengan schema error kandidat yang masih berbeda dari envelope pada sumber DESAIN-42-1.1. Status tersebut bukan bukti endpoint atau keamanan runtime telah tersedia.
+
 ```json
 {
   "openapi": "3.1.1",
@@ -523,6 +525,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         },
         "requestBody": {
@@ -598,6 +606,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -672,6 +686,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -736,6 +756,32 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
           },
           "default": {
             "description": "Error aman; status HTTP menurut katalog DOC-08/DOC-09",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
+          },
+          "409": {
+            "description": "Konflik fingerprint, state atau idempotency. Periksa otorisasi sebelum memberikan hasil replay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "PREVIEW_EXPIRED menurut katalog DOC-08. Waktu server sudah mencapai expires_at.",
             "content": {
               "application/json": {
                 "schema": {
@@ -814,6 +860,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         },
         "requestBody": {
@@ -960,6 +1012,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -1095,6 +1153,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -1233,6 +1297,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -1378,6 +1448,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -1524,6 +1600,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -1659,6 +1741,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -1794,6 +1882,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -1851,6 +1945,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         },
         "requestBody": {
@@ -1995,6 +2095,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -2085,6 +2191,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -2192,12 +2304,15 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 "example": {
                   "items": [
                     {
-                      "metric_code": "MATCH_RATE_PROPOSED",
+                      "metric_code": "I-EXACT",
                       "value": null,
                       "numerator": 0,
                       "denominator": 0,
                       "excluded_count": 1,
-                      "reason": "NO_ELIGIBLE_DATA"
+                      "reason": "NO_ELIGIBLE_DATA",
+                      "run_ids": [
+                        "00000000-0000-4000-8000-000000000001"
+                      ]
                     }
                   ],
                   "next_cursor": null
@@ -2214,6 +2329,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -2259,7 +2380,8 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                   "evidence_id": "00000000-0000-4000-8000-000000000001",
                   "file_name": "UJI-bukti.png",
                   "size_bytes": 1024,
-                  "media_type": "image/png"
+                  "media_type": "image/png",
+                  "stock_snapshot_id": "00000000-0000-4000-8000-000000000002"
                 }
               }
             }
@@ -2273,6 +2395,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         },
         "requestBody": {
@@ -2317,10 +2445,10 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 },
                 "example": {
                   "evidence_id": "00000000-0000-4000-8000-000000000001",
-                  "stock_line_id": "00000000-0000-4000-8000-000000000002",
                   "file_name": "UJI-bukti.png",
                   "size_bytes": 1024,
-                  "media_type": "image/png"
+                  "media_type": "image/png",
+                  "count_session_id": "00000000-0000-4000-8000-000000000002"
                 }
               }
             }
@@ -2334,6 +2462,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -2379,6 +2513,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -2532,6 +2672,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -2681,6 +2827,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -2789,6 +2941,12 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
           }
         }
       }
@@ -2882,6 +3040,11 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
           },
           "message": {
             "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Identitas opaque usulan untuk snapshot preview. Sumber stabil dan pengikatannya ke fingerprint menunggu C58-04."
           }
         },
         "required": [
@@ -3160,8 +3323,11 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
           "acknowledged_warnings": {
             "type": "array",
             "items": {
-              "type": "string"
-            }
+              "type": "string",
+              "minLength": 1
+            },
+            "uniqueItems": true,
+            "description": "Hanya ID warning pada snapshot terotorisasi yang sama. Commit ber-warning ditahan sampai C58-04 disepakati."
           }
         },
         "required": [
@@ -3487,7 +3653,8 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
         "required": [
           "run_id",
           "rule_version"
-        ]
+        ],
+        "description": "Respons pembuatan run baru. D-05 memakai kembali run identik lintas key. Status HTTP dan bentuk respons reuse menunggu keputusan SRS-29/10200."
       },
       "ReconciliationLine": {
         "type": "object",
@@ -3627,73 +3794,251 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
         ]
       },
       "InventoryMetric": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "metric_code": {
-            "type": "string"
+        "description": "Kandidat API-16. I-VAR per material valid memakai string desimal. I-REPEAT menunggu definisi periode dan pemilihan beberapa cutoff. Pembulatan tampilan tetap terbuka.",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "run_ids",
+              "excluded_count",
+              "reason",
+              "numerator",
+              "denominator",
+              "metric_code",
+              "value"
+            ],
+            "properties": {
+              "run_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "minItems": 1,
+                "uniqueItems": true,
+                "description": "Run COMMITTED yang berkontribusi dalam scope filter terotorisasi.",
+                "maxItems": 1
+              },
+              "excluded_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "numerator": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "denominator": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "metric_code": {
+                "type": "string",
+                "enum": [
+                  "I-EXACT",
+                  "I-COVER"
+                ]
+              },
+              "value": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 100
+              }
+            },
+            "if": {
+              "required": [
+                "denominator"
+              ],
+              "properties": {
+                "denominator": {
+                  "const": 0
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "value": {
+                  "type": "number"
+                }
+              }
+            }
           },
-          "value": {
-            "type": [
-              "number",
-              "null"
-            ]
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "run_ids",
+              "excluded_count",
+              "reason",
+              "material_id",
+              "metric_code",
+              "value"
+            ],
+            "properties": {
+              "run_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "minItems": 1,
+                "uniqueItems": true,
+                "description": "Run COMMITTED yang berkontribusi dalam scope filter terotorisasi.",
+                "maxItems": 1
+              },
+              "excluded_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "material_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "metric_code": {
+                "type": "string",
+                "enum": [
+                  "I-VAR"
+                ]
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+              }
+            }
           },
-          "numerator": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "denominator": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "excluded_count": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "reason": {
-            "type": [
-              "string",
-              "null"
-            ]
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "run_ids",
+              "excluded_count",
+              "reason",
+              "metric_code",
+              "value"
+            ],
+            "properties": {
+              "run_ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "minItems": 1,
+                "uniqueItems": true,
+                "description": "Run COMMITTED yang berkontribusi dalam scope filter terotorisasi."
+              },
+              "excluded_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "metric_code": {
+                "type": "string",
+                "enum": [
+                  "I-REPEAT"
+                ]
+              },
+              "value": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0
+              }
+            }
           }
-        },
-        "required": [
-          "metric_code",
-          "value",
-          "numerator",
-          "denominator",
-          "excluded_count",
-          "reason"
         ]
       },
       "EvidenceRequest": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
-          "stock_line_id": {
-            "type": "string",
-            "format": "uuid"
-          },
           "file": {
             "type": "string",
             "format": "binary"
+          },
+          "stock_snapshot_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "count_session_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         },
         "required": [
-          "stock_line_id",
           "file"
-        ]
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "stock_snapshot_id"
+            ],
+            "properties": {
+              "stock_snapshot_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "count_session_id": {
+                "type": "null"
+              }
+            }
+          },
+          {
+            "required": [
+              "count_session_id"
+            ],
+            "properties": {
+              "count_session_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "stock_snapshot_id": {
+                "type": "null"
+              }
+            }
+          }
+        ],
+        "description": "D-03 UJI. Tepat satu target berisi UUID. Target lain dapat dihilangkan atau bernilai null. Backend memeriksa izin dan scope target."
       },
       "EvidenceMetadata": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "evidence_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "stock_line_id": {
             "type": "string",
             "format": "uuid"
           },
@@ -3712,6 +4057,20 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
               "image/jpeg",
               "image/png"
             ]
+          },
+          "stock_snapshot_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "count_session_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         },
         "required": [
@@ -3719,7 +4078,38 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
           "file_name",
           "size_bytes",
           "media_type"
-        ]
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "stock_snapshot_id"
+            ],
+            "properties": {
+              "stock_snapshot_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "count_session_id": {
+                "type": "null"
+              }
+            }
+          },
+          {
+            "required": [
+              "count_session_id"
+            ],
+            "properties": {
+              "count_session_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "stock_snapshot_id": {
+                "type": "null"
+              }
+            }
+          }
+        ],
+        "description": "D-03 UJI. Tepat satu target berisi UUID. Target lain dapat dihilangkan atau bernilai null. Backend memeriksa izin dan scope target."
       },
       "AuditEvent": {
         "type": "object",
@@ -3783,16 +4173,25 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
           "name": {
             "type": "string"
           },
+          "cutoff_date": {
+            "type": "string",
+            "format": "date",
+            "description": "Tanggal efektif cutoff; basis efektif tetap memerlukan bukti."
+          },
+          "cutoff_time": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "NULL untuk cutoff UJI tanggal-saja; tidak mengarang jam."
+          },
+          "status": {
+            "type": "string",
+            "description": "UJI menggunakan SIMULATED; status ACTUAL masih memerlukan sumber."
+          },
           "cutoff_at": {
             "type": "string",
             "format": "date-time"
-          },
-          "verification_status": {
-            "type": "string",
-            "enum": [
-              "VERIFIED",
-              "UNVERIFIED"
-            ]
           }
         },
         "required": [
@@ -4007,24 +4406,48 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
           "is_counted"
         ]
       }
+    },
+    "responses": {
+      "AuthenticationRequired": {
+        "description": "PROPOSED: sesi tidak sah atau kedaluwarsa; kontrak respons memerlukan review.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
+      },
+      "AccessDenied": {
+        "description": "PROPOSED: akses role, gudang, objek atau CSRF ditolak; kontrak respons memerlukan review.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        }
+      }
     }
-  }
+  },
+  "x-siris-contract-version": "SRS-58/proposed-0.1",
+  "x-siris-status": "SNAPSHOT PROPOSED; gap dan keputusan mengikuti KONTRAK_LINTAS_MODUL_SRS-58.md"
 }
 ```
 
 ## Status HTTP dan kontrol transaksi
 
-200 read/commit/replay; 201 staging/run/evidence baru; 400 parameter sintaks salah; 401 sesi tidak valid; 403 izin ditolak; 404 objek tidak ditemukan/tersembunyi; 409 konflik; 410 expiry; 413 evidence terlalu besar; 415 media salah; 422 validasi bisnis; 500 gagal transaksi; 503 dependensi tidak tersedia. API-04/API-13/API-17 memakai Idempotency-Key. API-13 key baru yang disengaja membuat run baru immutable; key sama mengembalikan run sebelumnya. API-17 retry mengacu hash file dan target yang sama. File content hanya mengalir setelah otorisasi; Content-Disposition attachment dan nosniff direkomendasikan. Tidak ada endpoint tulis WO, stock adjustment, PO, supplier portal atau writeback.
+200 read/commit/replay; 201 staging/run/evidence baru; 400 parameter sintaks salah; 401 sesi tidak valid; 403 izin ditolak; 404 objek tidak ditemukan/tersembunyi; 409 konflik; 410 PREVIEW_EXPIRED sesuai katalog DOC-08; 413 evidence terlalu besar; 415 media salah; 422 validasi bisnis; 500 gagal transaksi; 503 dependensi tidak tersedia. API-04/API-13/API-17 memakai Idempotency-Key. D-05 memakai kembali run untuk snapshot/count/rule/scope identik meskipun key berbeda. Bentuk respons reuse dan representasi identity_hash belum disepakati. Setiap replay memerlukan otorisasi ulang sebelum pengembalian hasil. API-17 retry mengacu hash file dan target yang sama. File content hanya mengalir setelah otorisasi; Content-Disposition attachment dan nosniff direkomendasikan. Tidak ada endpoint tulis WO, stock adjustment, PO, supplier portal atau writeback.
 
 ## Keputusan domain yang ditahan setelah SRC-09 tersedia
 
-**CF-03–CF-06 dan CF-08 — OPEN DECISION.** Schema, payload dan test yang terdampak berikut masih PROPOSED dan tidak boleh diimplementasikan sebagai kontrak final sebelum sumber dianalisis.
+**Keputusan teknis UJI mengikuti SRS-38/10153.** Schema, payload dan test yang terdampak berikut masih PROPOSED dan tidak boleh diimplementasikan sebagai kontrak final sebelum sumber dianalisis.
 
 | Area | Usulan dalam paket | SRC-09 | Tindakan sebelum implementasi |
 | --- | --- | --- | --- |
-| Evidence target | stock_line_id | snapshot ATAU count | Pilih scope final; bila source disahkan, ganti dengan stock_snapshot_id/count_session_id nullable dan XOR tepat satu, FK/scope wajib; perbarui API dan fixture |
-| Cutoff | cutoff_at timestamptz; VERIFIED/UNVERIFIED | effective date/time, basis, precision; UJI SIMULATED | Sediakan date-only tanpa memalsukan waktu, basis reference dan status simulasi; perubahan schema/API melalui review |
-| Rekonsiliasi identik | Idempotency-Key sama mengembalikan run sama; key baru dapat run baru | Fingerprint hasil identik dibaca ulang | Tentukan fingerprint snapshot/count/rule version dan kebijakan reuse lintas key; jangan duplikasi sebelum keputusan |
+| Evidence target | D-03 UJI disetujui | snapshot ATAU count | Backend memeriksa FK, mode, gudang dan hak objek sebelum akses. Izin UC-11 UJI tetap view-only. |
+| Cutoff | cutoff_date dan cutoff_time nullable untuk UJI SIMULATED | effective date/time, basis, precision; UJI SIMULATED | Sediakan date-only tanpa memalsukan waktu, basis reference dan status simulasi; perubahan schema/API melalui review |
+| Rekonsiliasi identik | D-05 UJI disetujui, reuse lintas key | Input snapshot/count/rule/scope identik | Respons reuse, komposisi hash dan proposal UNIQUE pada migrasi 011 masih harus direview. |
 | EXPECTED quantity | >=0 | >0 | Konfirmasi apakah nol valid; perbarui validator dan boundary test |
 | COMMITMENT | INITIAL/CHANGE + event_at | Sequence, previous date, committed date, recorded_at | Tambahkan pemetaan sumber jika disahkan; jangan sintesis event lama dari informasi yang hilang |
 | WO di STOCK | stock_support_rows menyimpan payload; sumber wo_references belum ditetapkan | STOCK mendukung komponen WO opsional | Usulan pemetaan WO support ke wo_references dengan source_row lineage; bukan impor keenam |
