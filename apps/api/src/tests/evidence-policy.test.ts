@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { checkEvidenceUpload, MAX_EVIDENCE_BYTES, type EvidenceActor } from '../modules/evidence/evidence-policy.js';
 
 const actor: EvidenceActor = { id: 'uji-actor', role: 'WAREHOUSE', warehouse_ids: ['gudang-1'] };
-const target = { id: 'uji-target', warehouse_id: 'gudang-1', mode: 'UJI' as const };
+const target = { stock_snapshot_id: 'snapshot-1', warehouse_id: 'gudang-1', mode: 'UJI' as const };
 const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31]);
 
 describe('Kebijakan awal evidence UJI', () => {
@@ -39,5 +39,20 @@ describe('Kebijakan awal evidence UJI', () => {
       .toEqual({ ok: false, code: 'ACCESS_DENIED' });
     expect(checkEvidenceUpload({ ...actor, role: 'MANAGEMENT' }, target, 'application/pdf', pdf, true))
       .toEqual({ ok: false, code: 'ACCESS_DENIED' });
+  });
+
+  it('menerima target sesi hitung dan menolak target tanpa XOR yang tepat', () => {
+    const countTarget = { count_session_id: 'count-1', warehouse_id: 'gudang-1', mode: 'UJI' as const };
+    expect(checkEvidenceUpload(actor, countTarget, 'application/pdf', pdf, true)).toEqual({ ok: true, mime: 'application/pdf' });
+
+    const noTarget = { warehouse_id: 'gudang-1', mode: 'UJI' as const } as unknown as Parameters<typeof checkEvidenceUpload>[1];
+    const bothTargets = {
+      stock_snapshot_id: 'snapshot-1',
+      count_session_id: 'count-1',
+      warehouse_id: 'gudang-1',
+      mode: 'UJI' as const,
+    } as unknown as Parameters<typeof checkEvidenceUpload>[1];
+    expect(checkEvidenceUpload(actor, noTarget, 'application/pdf', pdf, true)).toEqual({ ok: false, code: 'INVALID_TARGET' });
+    expect(checkEvidenceUpload(actor, bothTargets, 'application/pdf', pdf, true)).toEqual({ ok: false, code: 'INVALID_TARGET' });
   });
 });

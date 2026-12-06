@@ -3,11 +3,13 @@ export const MAX_EVIDENCE_BYTES = 5_242_880;
 export type EvidenceMime = 'application/pdf' | 'image/jpeg' | 'image/png';
 export type EvidenceRole = 'PURCHASING' | 'WAREHOUSE' | 'PRODUCTION' | 'MANAGEMENT';
 
-export interface EvidenceTarget {
-  id: string;
+export type EvidenceTarget = {
   warehouse_id: string;
   mode: 'UJI' | 'ACTUAL';
-}
+} & (
+  | { stock_snapshot_id: string; count_session_id?: never }
+  | { stock_snapshot_id?: never; count_session_id: string }
+);
 
 export interface EvidenceActor {
   id: string;
@@ -49,7 +51,12 @@ export function checkEvidenceUploadAccess(
   target: EvidenceTarget | null,
   uploadAuthorized: boolean,
 ): { ok: true } | { ok: false; code: 'INVALID_TARGET' | 'ACCESS_DENIED' } {
-  if (!target || !target.id || !target.warehouse_id) return { ok: false, code: 'INVALID_TARGET' };
+  if (!target || !target.warehouse_id) return { ok: false, code: 'INVALID_TARGET' };
+  const hasStockSnapshot = Object.prototype.hasOwnProperty.call(target, 'stock_snapshot_id');
+  const hasCountSession = Object.prototype.hasOwnProperty.call(target, 'count_session_id');
+  if (hasStockSnapshot === hasCountSession) return { ok: false, code: 'INVALID_TARGET' };
+  const targetId = hasStockSnapshot ? target.stock_snapshot_id : target.count_session_id;
+  if (typeof targetId !== 'string' || targetId.trim().length === 0) return { ok: false, code: 'INVALID_TARGET' };
   if (!uploadAuthorized || actor.role !== 'WAREHOUSE' || target.mode !== 'UJI' || !actor.warehouse_ids.includes(target.warehouse_id)) {
     return { ok: false, code: 'ACCESS_DENIED' };
   }

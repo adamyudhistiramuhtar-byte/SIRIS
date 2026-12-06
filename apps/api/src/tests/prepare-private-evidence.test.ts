@@ -15,7 +15,7 @@ async function setup() {
   return { root, onCleanupFailure, storage: new PrivateEvidenceStorage(root, onCleanupFailure) };
 }
 const actor = { id: 'uji-actor', role: 'WAREHOUSE' as const, warehouse_ids: ['gudang-1'] };
-const target = { id: 'uji-target', warehouse_id: 'gudang-1', mode: 'UJI' as const };
+const target = { stock_snapshot_id: 'snapshot-1', warehouse_id: 'gudang-1', mode: 'UJI' as const };
 async function* stream(bytes: Uint8Array) { yield bytes; }
 
 it('menyimpan PNG valid setelah pemeriksaan scope dan struktur', async () => {
