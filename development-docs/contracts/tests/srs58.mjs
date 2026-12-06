@@ -1,12 +1,19 @@
 // Jalankan dengan Node 22, Ajv 8 dan ajv-formats 3 di lingkungan validator.
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { test } = require('node:test');
-const Ajv = require('ajv/dist/2020').default;
-const addFormats = require('ajv-formats');
-const openapi = require('../SRS-58-openapi.proposed-0.1.json');
-const matrix = require('../SRS-58-field-matrix.proposed-0.1.json');
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import Ajv from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const openapi = JSON.parse(
+  fs.readFileSync(path.join(__dirname, '../SRS-58-openapi.proposed-0.1.json'), 'utf8'),
+);
+const matrix = JSON.parse(
+  fs.readFileSync(path.join(__dirname, '../SRS-58-field-matrix.proposed-0.1.json'), 'utf8'),
+);
 const schemas = openapi.components.schemas;
 const ajv = new Ajv({ strict: false });
 addFormats(ajv);
@@ -20,8 +27,8 @@ test('DOC-09, katalog field, dan snapshot OpenAPI menyajikan kontrak yang sama',
   assert.deepEqual(matrix.dto_fields, schemas);
   const methods = Object.values(openapi.paths).flatMap(Object.values);
   assert.equal(methods.length, 22);
-  assert.equal(new Set(methods.map(method => method.operationId)).size, 22);
-  assert.equal(new Set(matrix.operations.map(op => op.id)).size, 22);
+  assert.equal(new Set(methods.map((method) => method.operationId)).size, 22);
+  assert.equal(new Set(matrix.operations.map((op) => op.id)).size, 22);
   for (const op of matrix.operations) {
     const method = openapi.paths[op.path][op.method.toLowerCase()];
     assert.equal(op.id, method['x-endpoint-id']);
