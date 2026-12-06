@@ -1,0 +1,63 @@
+# Implementasi SRS-34 — Validator Bisnis UC-16 Fase A
+
+## Lingkup
+
+Dokumen ini mencatat validator bisnis/reference internal untuk normalized rows UJI pada lima kind: EXPECTED, COMMITMENT, RECEIVING, STOCK, dan COUNT. Implementasi menerima data yang sudah melewati structural adapter, memakai reference snapshot berversi, dan tidak memiliki endpoint, persistence database, migration, atau adapter PostgreSQL. Hasil berstatus kandidat; SRS-34 keseluruhan belum selesai.
+
+## Sumber yang diperiksa
+
+| Sumber | Ref/SHA yang diperiksa | Batas penggunaan |
+|---|---|---|
+| `08_DATA_CONTRACT_IMPORT_SPECIFICATION.md` | `develop` `cf83dc46647dbc6baef2f679bd1a1cc1e84ece47`; blob `53dd1e4077ad75cbd96b7568235d1cbc416cb8fc` | DOC-08 v0.2.0 PROPOSED; katalog error dan kontrak lima kind |
+| `09_API_SPECIFICATION.md` | `develop` `cf83dc46647dbc6baef2f679bd1a1cc1e84ece47`; blob `9f649728572aa8aeeb4714d02149fb9c48a91156` | API-02 mengusulkan `PREVIEW_READY`; belum kontrak runtime final |
+| `KONTRAK_SUMBER_SRS-37.md` | `develop` `cf83dc46647dbc6baef2f679bd1a1cc1e84ece47`; blob `acab5282c69d8308d78bbe17207a2ed10f233759` | Kontrak dan fixture `proposed-0.1`; grain/header/source gap dipertahankan |
+| `KONTRAK_LINTAS_MODUL_SRS-58.md` | PR #20 HEAD `2a7621357724d8ff86691e152a90ffaadecfda43`; blob `f8bde63d00fea5c89fdc4be0404644ab29dc0067` | Draft; C58-03/04/08 dan source reference tetap OPEN/SOURCE REQUIRED |
+| `staging-contract.ts` | PR #27 HEAD `0c3a7f09874245fe32fa9796bf4029ef8ac2007a`; blob `f923f9e28b455536ad0f612a29af629ab308a456` | `mode: UJI`, metadata strict; bukan bagian `develop` saat branch dibuat |
+| `fixture-source-adapter.ts` | PR #27 HEAD `0c3a7f09874245fe32fa9796bf4029ef8ac2007a`; blob `c29bc558be3c67cb6c663f3908000e79b0b7c8a5` | Parser fixture UJI dan Zod schema struktural; tidak disalin |
+| `preview-service.ts` | PR #54 HEAD `6205dae10d454c755bd489ec0397557689c7d62f`; blob `40aa3a05036a2942c4a12b426a05ca02db83ae3b` | Kandidat preview; expiry/status/fingerprint masih perlu penyelarasan |
+| `preview-types.ts` | PR #54 HEAD `6205dae10d454c755bd489ec0397557689c7d62f`; blob `27c4059d4b3cd4b8db79657f48e93440c1c05f4c` | `ValidationIssue` inti: id, severity, code, message, rowNumber, field |
+| Lima fixture UJI SRS-37 | `develop` `cf83dc46647dbc6baef2f679bd1a1cc1e84ece47` | Blob EXPECTED `b98c8ed007d7836e557191ee95a585959ab557ed`; COMMITMENT `c23e0ca582ac04d9f4cb534d9ad49fe578aa8256`; RECEIVING `964e6534613985f92a6030a305c9ccd2958cfbc8`; STOCK `13addda2f4a1fdb5915109f16ac5b65c65cc9568`; COUNT `ace891a8f0751d0872fc963a7718beceed906924` |
+| Jira SRS-34 | Live issue dan comment 10341 (7 Desember) | Acceptance criteria, dependency dan blocker terbaru |
+| Jira SRS-37/38/52/58 | Live issue/comment history | D-02/D-04 serta C58-03/04/08 dan dependency |
+
+PR #27 berbasis branch `integration/adam-20261121`, bukan `develop`; PR #54 berbasis `develop` lama `0ff9e4a`. Keduanya tidak digabungkan. SRS-34 branch dibuat dari `develop` `cf83dc4`.
+
+## Batas structural dan business
+
+`FixtureSourceAdapter` PR #27 tetap pemilik parser fixture, required/type/date/decimal/enum, dan bentuk COUNT dasar. Modul SRS-34 tidak mengurai CSV/XLSX atau menormalisasi decimal/date. Field allowlist di service hanya menolak field normalized yang belum dikenal agar kontrak baru tidak lolos diam-diam. Pemeriksaan closing dan COUNT diulang sebagai guard batas untuk pemanggil internal; implementasi tidak menggantikan structural adapter.
+
+## Aturan dan status keputusan
+
+| Aturan | Implementasi Fase A | Status |
+|---|---|---|
+| Semua referensi dicari pada snapshot warehouse/mode yang sama | Resolver mengembalikan MISSING_REFERENCE, WAREHOUSE_MISMATCH, MODE_MISMATCH atau AMBIGUOUS_PAIR; tidak membuat master | PROPOSED dalam DOC-08/SRS-37 |
+| EXPECTED source_ref berulang | Ditandai WARNING dengan candidate key `source_ref`; tidak mengubah status menjadi INVALID | SOURCE REQUIRED; grain EXPECTED belum disahkan |
+| EXPECTED quantity nol | Tidak diberi aturan bisnis; keputusan CF-06 tetap terbuka | OPEN DECISION |
+| COMMITMENT CHANGE tanpa INITIAL | INVALID_FILE pada UJI bila tidak ada INITIAL pada batch atau riwayat committed; tidak menyintesis INITIAL | Aturan perilaku tercatat, error khusus belum tersedia; PROPOSED |
+| Urutan COMMITMENT | Membandingkan event_at ber-offset dalam urutan row sumber; tidak menyimpulkan timestamp yang hilang | PROPOSED |
+| Duplicate event/material key | Issue DUPLICATE_SOURCE membawa field business key, scope, baris, alasan dan status keputusan; key calon tidak menjadi klaim data partner invalid | PROPOSED |
+| RECEIVING reference/UOM/closing | Memeriksa EXPECTED committed; UOM mismatch menghasilkan INVALID_FILE; closing tanpa reference menghasilkan INVALID_CLOSING | PROPOSED; bukti closing OD-06 tetap belum diperiksa |
+| STOCK/COUNT cutoff UJI | Wajib cutoff_id dalam snapshot scope yang sama dan status SIMULATED | D-02 ACCEPTED untuk UJI; basis/precision cutoff tetap OPEN |
+| STOCK material multi-UOM | AMBIGUOUS_PAIR, tidak konversi atau menjumlah saldo | D-04 ACCEPTED |
+| COUNT zero/null | Zero dengan is_counted=true dipertahankan; false harus null; tidak ada coercion null→0 | Kontrak DOC-08 PROPOSED; perilaku diwajibkan task ini |
+| ACTUAL | Ditolak fail-closed dengan MODE_MISMATCH | Tidak diaktifkan |
+
+Semua code berasal dari katalog DOC-08: INVALID_FILE, MISSING_REFERENCE, DUPLICATE_SOURCE, MODE_MISMATCH, WAREHOUSE_MISMATCH, CUTOFF_MISMATCH, AMBIGUOUS_PAIR, NOT_COUNTED_VALUE, INVALID_CLOSING. Tidak ditambahkan kode publik baru. Ketika catalog belum menyediakan kode spesifik untuk aturan bisnis, validator memakai INVALID_FILE hanya pada konteks UJI dan menandai aturan sebagai PROPOSED/SOURCE REQUIRED.
+
+## Snapshot, fingerprint, dan handoff preview
+
+Repository merupakan interface baca berversi; default resolver murni membaca snapshot yang diinjeksi. Fingerprint SHA-256 deterministik mencakup batch, kind, warehouse, mode, cutoff, contract version, source hash, metadata, normalized rows, validation version, snapshot version, serta isi referensi terurut kanonis. Tidak memakai timestamp asumsi. Ganti salah satu dependency ini membuat fingerprint berubah.
+
+Status `VALID`/`INVALID`, identitas issue deterministik, dan fingerprint diberi `PROPOSED`; semuanya tidak menjadi komitmen API. C58-03 masih OPEN untuk pemetaan ke `PREVIEW_READY`; C58-04 masih OPEN untuk identitas warning dan acknowledgment. Core fields issue kompatibel dengan kandidat SRS-51, sedangkan `affectedRowNumbers`, `businessKey`, `scopeKey`, `reason`, `decisionStatus`, dan `component` adalah diagnostik internal Fase A. Adapter integrasi harus memproyeksikan field yang disepakati dan tidak memakai ID warning untuk commit sebelum C58-04 diputuskan.
+
+## Batas yang tersisa
+
+- Header, locale decimal, grain EXPECTED, UOM/master mapping, sumber RECEIVING, limit impor, dan komponen dukungan STOCK masih SOURCE REQUIRED.
+- C58-03 status preview, C58-04 warning identity, C58-05 replay/expiry, dan C58-08 source mapping tetap OPEN/SOURCE REQUIRED.
+- Snapshot repository belum memiliki adapter PostgreSQL; validator tidak menyimpan `validation_issues`.
+- Tidak ada endpoint UC-16, preview transaction, session/RBAC integration, persistence, atau commit flow.
+- SRS-34 tetap To Do sampai workflow/Jira diperbarui terpisah dengan evidence; implementasi belum berarti acceptance SRS-34 penuh.
+
+## Validasi yang dieksekusi
+
+Pada branch `feature/SRS-34-business-validator`, unit test target `apps/api/src/tests/import-validation.test.ts`: **26/26 PASS**. Lint, typecheck, build, `git diff --check`, dan repository check `166 file / 0 temuan` lulus. Satu invocation awal `npm run test:unit -- --run ...` menjalankan semua direktori `apps/` (342 PASS, 5 gagal karena sandbox melarang bind ke `127.0.0.1` pada health/error endpoint tests); hasil tersebut bukan hasil acceptance validator dan tidak dipakai sebagai klaim integrasi. PostgreSQL integration, API integration baru, E2E, dan QA formal tidak dijalankan.
