@@ -1,0 +1,184 @@
+{
+  "_keterangan": "Fixture sintetis berlabel UJI untuk penelusuran audit proposed-0.1 (SRS-33). Bukan data mitra dan bukan bukti eksekusi nyata. Field context_safe berisi penanda terlarang sengaja untuk menguji bahwa proyeksi tidak membocorkannya.",
+  "contract_version": "proposed-0.1",
+  "contract_status": "PROPOSED",
+  "kind": "AUDIT_EVENTS",
+  "raw_header_status": "SOURCE REQUIRED",
+  "open_decisions": [
+    "CF-07: pemetaan FAILED pada UI/audit ke FAILURE atau DENIED pada backend masih NEEDS REVIEW. Filter hanya menerima enum baku SUCCESS/FAILURE/CANCELLED/DENIED."
+  ],
+  "metadata": {
+    "warehouse_id": "00000000-0000-4000-8000-000000000001",
+    "warehouse_id_lain": "00000000-0000-4000-8000-000000000002",
+    "mode": "UJI"
+  },
+  "records": [
+    {
+      "id": "00000000-0000-4000-8000-000000000701",
+      "warehouse_id": "00000000-0000-4000-8000-000000000001",
+      "mode": "UJI",
+      "action": "import.commit",
+      "outcome": "SUCCESS",
+      "correlation_id": "00000000-0000-4000-8000-000000000801",
+      "created_at": "2026-11-12T08:00:00+07:00",
+      "actor_id": "00000000-0000-4000-8000-000000000001",
+      "batch_id": "00000000-0000-4000-8000-000000000901",
+      "context_safe": {
+        "batch_kind": "RECEIVING",
+        "storage_key": "UJI-NOT-REAL/storage/import-1.zip",
+        "raw_payload": "UJI-NOT-REAL-RAW-PAYLOAD",
+        "session_token": "UJI-NOT-REAL-TOKEN"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000702",
+      "warehouse_id": "00000000-0000-4000-8000-000000000001",
+      "mode": "UJI",
+      "action": "import.preview",
+      "outcome": "CANCELLED",
+      "correlation_id": "00000000-0000-4000-8000-000000000802",
+      "created_at": "2026-11-12T08:05:00+07:00",
+      "context_safe": {
+        "batch_kind": "EXPECTED",
+        "storage_key": "UJI-NOT-REAL/storage/preview-1.csv"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000703",
+      "warehouse_id": "00000000-0000-4000-8000-000000000001",
+      "mode": "UJI",
+      "action": "import.commit",
+      "outcome": "FAILURE",
+      "correlation_id": "00000000-0000-4000-8000-000000000803",
+      "created_at": "2026-11-12T09:00:00+07:00",
+      "context_safe": {
+        "batch_kind": "COMMITMENT",
+        "failure_reason": "VALIDATION_REJECTED"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000704",
+      "warehouse_id": "00000000-0000-4000-8000-000000000001",
+      "mode": "UJI",
+      "action": "auth.login",
+      "outcome": "DENIED",
+      "correlation_id": "00000000-0000-4000-8000-000000000804",
+      "created_at": "2026-11-12T09:30:00+07:00",
+      "context_safe": {
+        "reason": "INVALID_CREDENTIALS",
+        "session_token": "UJI-NOT-REAL-TOKEN"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000705",
+      "warehouse_id": "00000000-0000-4000-8000-000000000001",
+      "mode": "UJI",
+      "action": "reconciliation.run",
+      "outcome": "SUCCESS",
+      "correlation_id": "00000000-0000-4000-8000-000000000801",
+      "created_at": "2026-11-12T10:00:00+07:00",
+      "run_id": "00000000-0000-4000-8000-000000000905",
+      "context_safe": {
+        "matched_lines": "0",
+        "variance_lines": "0"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000706",
+      "warehouse_id": "00000000-0000-4000-8000-000000000001",
+      "mode": "UJI",
+      "action": "import.commit",
+      "outcome": "SUCCESS",
+      "correlation_id": "00000000-0000-4000-8000-000000000805",
+      "created_at": "2026-11-13T07:00:00Z",
+      "batch_id": "00000000-0000-4000-8000-000000000906",
+      "context_safe": {
+        "batch_kind": "STOCK",
+        "storage_key": "UJI-NOT-REAL/storage/stock-1.csv"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000707",
+      "warehouse_id": "00000000-0000-4000-8000-000000000002",
+      "mode": "UJI",
+      "action": "import.commit",
+      "outcome": "SUCCESS",
+      "correlation_id": "00000000-0000-4000-8000-000000000807",
+      "created_at": "2026-11-12T08:00:00+07:00",
+      "context_safe": {
+        "batch_kind": "RECEIVING"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000708",
+      "warehouse_id": "00000000-0000-4000-8000-000000000001",
+      "mode": "ACTUAL",
+      "action": "import.commit",
+      "outcome": "SUCCESS",
+      "correlation_id": "00000000-0000-4000-8000-000000000808",
+      "created_at": "2026-11-12T08:10:00+07:00",
+      "context_safe": {
+        "batch_kind": "EXPECTED"
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000709",
+      "warehouse_id": null,
+      "mode": null,
+      "action": "auth.login",
+      "outcome": "DENIED",
+      "correlation_id": "00000000-0000-4000-8000-000000000809",
+      "created_at": "2026-11-12T08:00:00+07:00",
+      "context_safe": {
+        "reason": "UNKNOWN_ACCOUNT"
+      }
+    }
+  ],
+  "expected": {
+    "scope_ids_source_desc": [
+      "00000000-0000-4000-8000-000000000706",
+      "00000000-0000-4000-8000-000000000705",
+      "00000000-0000-4000-8000-000000000704",
+      "00000000-0000-4000-8000-000000000703",
+      "00000000-0000-4000-8000-000000000702",
+      "00000000-0000-4000-8000-000000000701"
+    ],
+    "scope_ids_source_asc": [
+      "00000000-0000-4000-8000-000000000701",
+      "00000000-0000-4000-8000-000000000702",
+      "00000000-0000-4000-8000-000000000703",
+      "00000000-0000-4000-8000-000000000704",
+      "00000000-0000-4000-8000-000000000705",
+      "00000000-0000-4000-8000-000000000706"
+    ],
+    "total_events": 6,
+    "out_of_scope_count": 3,
+    "outcome_summary": {
+      "total": 6,
+      "SUCCESS": 3,
+      "FAILURE": 1,
+      "CANCELLED": 1,
+      "DENIED": 1
+    },
+    "filter_failure_ids": ["00000000-0000-4000-8000-000000000703"],
+    "filter_correlation_ids": [
+      "00000000-0000-4000-8000-000000000705",
+      "00000000-0000-4000-8000-000000000701"
+    ],
+    "filter_action_ids": [
+      "00000000-0000-4000-8000-000000000706",
+      "00000000-0000-4000-8000-000000000703",
+      "00000000-0000-4000-8000-000000000701"
+    ],
+    "filter_range_ids": [
+      "00000000-0000-4000-8000-000000000705",
+      "00000000-0000-4000-8000-000000000704",
+      "00000000-0000-4000-8000-000000000703"
+    ],
+    "forbidden_literals": [
+      "UJI-NOT-REAL/storage",
+      "UJI-NOT-REAL-RAW-PAYLOAD",
+      "UJI-NOT-REAL-TOKEN"
+    ]
+  }
+}
