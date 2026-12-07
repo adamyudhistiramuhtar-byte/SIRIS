@@ -641,3 +641,129 @@ describe('SRS-18 hardening tanggal dan waktu', () => {
     ]);
   });
 });
+
+describe('SRS-18 PM remediation: invalid calendar date pada event_at', () => {
+  it('reproduksi PM: 2026-02-30T10:00:00+07:00 ditolak sebagai INVALID_FILE tanpa dinormalisasi', () => {
+    const store = new CommitmentHistoryStore([inboundContext]);
+    store.apply(1, row());
+    const before = store.getHistory('UJI-IN-001');
+
+    const result = store.apply(2, row({
+      event_ref: 'UJI-COM-PM-01',
+      event_type: 'CHANGE',
+      promised_date: '2026-02-28',
+      event_at: '2026-02-30T10:00:00+07:00',
+    }));
+
+    expect(result.status).toBe('REJECTED');
+    expect(result.ok).toBe(false);
+    expect(result.issues[0]?.code).toBe('INVALID_FILE');
+    expect(result.issues[0]?.field).toBe('event_at');
+    expect(parseCommitmentEventAt('2026-02-30T10:00:00+07:00')).toBeNull();
+
+    const after = store.getHistory('UJI-IN-001');
+    expect(after?.events).toHaveLength(1);
+    expect(after?.events[0]?.event_ref).toBe('UJI-COM-001');
+    expect(after).toEqual(before);
+  });
+
+  it('reproduksi PM kontrol: 2026-02-28T10:00:00+07:00 tetap valid', () => {
+    const result = validateNormalizedCommitmentRow(1, row({ event_at: '2026-02-28T10:00:00+07:00' }));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(parseCommitmentEventAt(result.value.event_at)).toBe(Date.parse('2026-02-28T10:00:00+07:00'));
+    }
+  });
+
+  it('menolak tanggal kalender invalid pada event_at', () => {
+    const invalidDates = [
+      '2026-02-30T10:00:00+07:00',
+      '2026-02-31T10:00:00+07:00',
+      '2026-04-31T10:00:00+07:00',
+      '2026-13-01T10:00:00+07:00',
+      '2026-00-01T10:00:00+07:00',
+      '2026-01-00T10:00:00+07:00',
+      '2026-01-32T10:00:00+07:00',
+      '2026-06-31T10:00:00+07:00',
+    ];
+
+    for (const event_at of invalidDates) {
+      expect(parseCommitmentEventAt(event_at), event_at).toBeNull();
+      const validated = validateNormalizedCommitmentRow(1, row({ event_at }));
+      expect(validated.ok, event_at).toBe(false);
+      if (!validated.ok) {
+        expect(validated.issues[0]?.code).toBe('INVALID_FILE');
+        expect(validated.issues[0]?.field).toBe('event_at');
+      }
+    }
+  });
+
+  it('menerapkan aturan tahun kabisat Gregorian pada event_at', () => {
+    expect(parseCommitmentEventAt('2024-02-29T10:00:00+07:00')).not.toBeNull();
+    expect(parseCommitmentEventAt('2000-02-29T10:00:00Z')).not.toBeNull();
+    expect(parseCommitmentEventAt('2025-02-29T10:00:00+07:00')).toBeNull();
+    expect(parseCommitmentEventAt('1900-02-29T10:00:00Z')).toBeNull();
+
+    const validLeap = validateNormalizedCommitmentRow(1, row({ event_at: '2024-02-29T10:00:00+07:00' }));
+    expect(validLeap.ok).toBe(true);
+
+    const invalidNonLeap = validateNormalizedCommitmentRow(1, row({ event_at: '2025-02-29T10:00:00+07:00' }));
+    expect(invalidNonLeap.ok).toBe(false);
+    if (!invalidNonLeap.ok) expect(invalidNonLeap.issues[0]?.code).toBe('INVALID_FILE');
+  });
+
+  it('input invalid tidak mengubah histori, urutan, atau state store', () => {
+    const store = new CommitmentHistoryStore([inboundContext]);
+    const first = store.apply(1, row({ event_at: '2026-11-10T08:00:00+07:00' }));
+    expect(first.status).toBe('APPLIED');
+
+    const before = store.getHistory('UJI-IN-001');
+    const invalid = store.apply(2, row({
+      event_ref: 'UJI-COM-BAD',
+      event_type: 'CHANGE',
+      promised_date: '2026-11-12',
+      event_at: '2026-02-30T10:00:00+07:00',
+    }));
+
+    expect(invalid.status).toBe('REJECTED');
+    expect(invalid.issues[0]?.code).toBe('INVALID_FILE');
+    const after = store.getHistory('UJI-IN-001');
+    expect(after?.events).toHaveLength(1);
+    expect(after?.events[0]).toEqual(before?.events[0]);
+    expect(after?.requested_date).toBe(before?.requested_date);
+  });
+
+  it('timezone/offset tetap deterministik; offset invalid ditolak', () => {
+    expect(parseCommitmentEventAt('2026-11-10T08:00:00Z')).toBe(Date.parse('2026-11-10T08:00:00Z'));
+    expect(parseCommitmentEventAt('2026-11-10T08:00:00+07:00')).toBe(Date.parse('2026-11-10T08:00:00+07:00'));
+    expect(parseCommitmentEventAt('2026-11-10T08:00:00-05:00')).toBe(Date.parse('2026-11-10T08:00:00-05:00'));
+    expect(parseCommitmentEventAt('2026-11-10T08:00:00+14:00')).toBe(Date.parse('2026-11-10T08:00:00+14:00'));
+    expect(parseCommitmentEventAt('2026-11-10T08:00:00+00:00')).toBe(Date.parse('2026-11-10T08:00:00Z'));
+
+    for (const event_at of [
+      '2026-11-10T08:00:00+15:00',
+      '2026-11-10T08:00:00+14:01',
+      '2026-11-10T08:00:00+07:60',
+      '2026-11-10T08:00:00+07',
+    ]) {
+      expect(parseCommitmentEventAt(event_at), event_at).toBeNull();
+    }
+
+    expect(parseCommitmentEventAt('2026-11-10T08:00:00+07:00')).toBe(parseCommitmentEventAt('2026-11-10T08:00:00+07:00'));
+  });
+
+  it('komponen waktu invalid tetap ditolak sebagai INVALID_FILE', () => {
+    const invalidTimes = [
+      '2026-11-10T24:00:00+07:00',
+      '2026-11-10T23:60:00+07:00',
+      '2026-11-10T23:59:60+07:00',
+      '2026-11-10T08:00:00.1234+07:00',
+    ];
+    for (const event_at of invalidTimes) {
+      expect(parseCommitmentEventAt(event_at), event_at).toBeNull();
+      const validated = validateNormalizedCommitmentRow(1, row({ event_at }));
+      expect(validated.ok, event_at).toBe(false);
+      if (!validated.ok) expect(validated.issues[0]?.code).toBe('INVALID_FILE');
+    }
+  });
+});

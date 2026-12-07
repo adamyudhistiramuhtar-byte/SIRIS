@@ -132,7 +132,7 @@ export class DuplicateInboundContextError extends Error {
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const ISO_DATETIME_OFFSET_RE =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|([+-])(\d{2}):(\d{2}))$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -145,10 +145,63 @@ function isIsoDate(value: string): boolean {
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1) return false;
+  const daysInMonth = [31, 0, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  const isLeapYear = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  daysInMonth[1] = isLeapYear ? 29 : 28;
+  return day <= daysInMonth[month - 1];
+}
+
 export function parseCommitmentEventAt(value: string): number | null {
-  if (!ISO_DATETIME_OFFSET_RE.test(value)) return null;
-  const epochMs = Date.parse(value);
-  return Number.isNaN(epochMs) ? null : epochMs;
+  const match = ISO_DATETIME_OFFSET_RE.exec(value);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  const fraction = match[7] ?? '0';
+  const tz = match[8];
+  const tzSign = match[9];
+  const tzHour = match[10] === undefined ? 0 : Number(match[10]);
+  const tzMinute = match[11] === undefined ? 0 : Number(match[11]);
+
+  if (!isValidCalendarDate(year, month, day)) return null;
+  if (hour > 23 || minute > 59 || second > 59) return null;
+
+  if (tz !== 'Z') {
+    if (tzHour > 14 || tzMinute > 59) return null;
+    if (tzHour === 14 && tzMinute !== 0) return null;
+  } else if (tzSign !== undefined) {
+    return null;
+  }
+
+  const millis = Number(fraction.padEnd(3, '0'));
+  const utcBaseMs = Date.UTC(year, month - 1, day, hour, minute, second, millis);
+  if (Number.isNaN(utcBaseMs)) return null;
+
+  const offsetMinutes = tz === 'Z' ? 0 : (tzSign === '-' ? -1 : 1) * (tzHour * 60 + tzMinute);
+  const epochMs = utcBaseMs - offsetMinutes * 60_000;
+
+  // Pastikan komponen lokal input dipertahankan setelah normalisasi (anti-overflow).
+  const localMs = epochMs + offsetMinutes * 60_000;
+  const local = new Date(localMs);
+  if (
+    local.getUTCFullYear() !== year ||
+    local.getUTCMonth() !== month - 1 ||
+    local.getUTCDate() !== day ||
+    local.getUTCHours() !== hour ||
+    local.getUTCMinutes() !== minute ||
+    local.getUTCSeconds() !== second ||
+    local.getUTCMilliseconds() !== millis
+  ) {
+    return null;
+  }
+
+  return epochMs;
 }
 
 function issue(
