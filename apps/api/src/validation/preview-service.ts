@@ -108,6 +108,8 @@ export function createPreviewService(deps: PreviewServiceDeps) {
   const rowValidators = deps.rowValidators ?? [];
 
   async function buildPreview(input: BuildPreviewInput): Promise<PreviewResult> {
+    // `warehouseId`/`batchOwnerId`/`mode` berasal dari baris batch server-side (lihat
+    // BuildPreviewInput), bukan dari payload klien; authorizer menolak bila kosong.
     const decision = deps.authorizer.authorize({
       actor: input.actor,
       action: 'import:preview',

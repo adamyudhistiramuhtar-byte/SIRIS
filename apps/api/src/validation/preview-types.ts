@@ -50,6 +50,17 @@ export interface PreviewAuthorizer {
   authorize(input: PreviewAuthorizeInput): PreviewAuthorizeDecision;
 }
 
+/**
+ * Input internal server-side untuk `buildPreview` (bukan DTO request klien).
+ *
+ * Adapter HTTP wajib membangun objek ini dari:
+ * - `actor`: sesi terautentikasi yang sudah divalidasi;
+ * - `warehouseId`, `mode`, `batchOwnerId`, `importType`, `sourceHash`, `contractVersion`,
+ *   `metadata`: baris batch yang dibaca dari database berdasarkan `batchId`.
+ *
+ * Nilai `warehouseId` dan `batchOwnerId` tidak boleh diambil dari payload/query klien.
+ * `buildPreview` meneruskannya ke authorizer yang fail-closed.
+ */
 export interface BuildPreviewInput {
   batchId: string;
   warehouseId: string;

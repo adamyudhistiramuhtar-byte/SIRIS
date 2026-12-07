@@ -18,6 +18,19 @@ const ROLE_ACTIONS: Record<UserRole, readonly AuthzAction[]> = {
 
 const MODE_ALLOWED: readonly string[] = ['UJI'];
 
+/**
+ * Authorizer deny-by-default untuk SRS-48.
+ *
+ * Kontrak provenance: `scope.warehouseId` harus berasal dari sesi terautentikasi dan
+ * `scope.batchOwnerId`/`scope.batchId`/`scope.mode` dari baris batch tersimpan di server
+ * (lihat `TrustedAuthzScope` di `auth-types.ts`). `authorize` tidak membaca sumber lain dan
+ * fail-closed terhadap nilai yang kosong, sehingga pemanggil tidak dapat melonggarkan
+ * pemeriksaan dengan menghilangkan konteks.
+ *
+ * Pengecualian `MANAGEMENT` pada `batch:read` bersifat baca-saja dan tetap mensyaratkan
+ * `warehouseId` dalam penugasan serta `batchOwnerId` yang tersedia; role lain tetap ditolak
+ * ketika owner berbeda.
+ */
 export function createAuthorizer(): Authorizer {
   function authorize(request: AuthzRequest): AuthDecision {
     const { actor, action, scope } = request;
@@ -31,14 +44,17 @@ export function createAuthorizer(): Authorizer {
     if (!allowedActions) return { allowed: false, reason: 'DENY_ROLE' };
     if (!allowedActions.includes(action)) return { allowed: false, reason: 'DENY_ROLE' };
 
-    if (scope.warehouseId) {
-      if (!actor.warehouseIds.includes(scope.warehouseId)) {
-        return { allowed: false, reason: 'DENY_WAREHOUSE' };
-      }
+    if (!scope.warehouseId || !actor.warehouseIds.includes(scope.warehouseId)) {
+      return { allowed: false, reason: 'DENY_WAREHOUSE' };
     }
 
+    // Staging belum memiliki batch; seluruh aksi batch memerlukan owner dari server.
+    if (action !== 'import:stage' && !scope.batchOwnerId) {
+      return { allowed: false, reason: 'DENY_OBJECT_OWNERSHIP' };
+    }
     if (scope.batchOwnerId && scope.batchOwnerId !== actor.accountId) {
-      // Management read-only can read batch metadata only through explicit read path; object ownership enforced.
+      // MANAGEMENT baca-saja boleh membaca metadata batch pemilik lain; role lain tetap ditolak.
+      // Pengecualian ini hanya untuk `batch:read`; aksi tulis/commit tetap DENY_OBJECT_OWNERSHIP.
       if (action === 'batch:read' && actor.role === 'MANAGEMENT') {
         return { allowed: true, reason: 'ALLOWED' };
       }
