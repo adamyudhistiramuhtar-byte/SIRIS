@@ -1,6 +1,6 @@
 # Panduan Lokal UJI SIRIS
 
-Panduan ini menjelaskan lingkungan UJI pada source branch `feature/SRS-34-business-validator` yang diturunkan dari `develop@cf83dc46647dbc6baef2f679bd1a1cc1e84ece47`. Kode ini belum terintegrasi ke `develop`; PR #70 harus diarahkan ke `develop` oleh pemilik repository sebelum integrasi.
+Panduan ini menjelaskan workbench sintetis UJI pada branch `feature/SRS-34-business-validator`. Snapshot PR #70 yang diperiksa untuk remediasi menargetkan `develop` dan berstatus Draft; panduan ini tidak menyatakan PR telah merged atau terintegrasi ke `develop`. Periksa metadata PR sebelum menggunakan branch atau commit tertentu.
 
 ## Prasyarat dan instalasi
 
@@ -19,9 +19,16 @@ Buka terminal kedua pada akar repository dan jalankan:
 npm run dev:web
 ```
 
-Frontend tersedia di `http://localhost:5173`. API tersedia di `http://localhost:3001`; health check di `/health`. Vite meneruskan `/api` ke API lokal. `npm run dev:all` saat ini menjalankan workspace secara berurutan dan proses API yang terus hidup mencegah workspace web dimulai; gunakan dua terminal seperti di atas.
+Frontend tersedia di `http://localhost:5173`. API tersedia di `http://localhost:3001`; health check di `/health`. Vite meneruskan `/api` ke API lokal. Gunakan prosedur dua terminal di atas. Script root `npm run dev:all` menjalankan script workspace secara serial dan bukan pengganti dua proses development yang berjalan bersamaan.
 
-Tidak perlu `.env` untuk nilai default pengembangan. Bila konfigurasi diperlukan, salin `.env.example` menjadi `.env` lokal dan isi hanya nilai UJI yang dibutuhkan. Jangan commit `.env`, password, atau credential.
+API workbench ditutup secara default. Untuk mengaktifkannya secara eksplisit pada lingkungan lokal, buat `.env` di akar repository (atau atur environment variable pada proses API) dengan:
+
+```dotenv
+NODE_ENV=development
+SIRIS_UJI_WORKBENCH_ENABLED=true
+```
+
+Tanpa flag `SIRIS_UJI_WORKBENCH_ENABLED=true`, route `/api/v1/uji/*` tidak dipasang. Pada `NODE_ENV=production`, route tetap tidak dipasang walaupun flag bernilai `true`. Jangan menyalin konfigurasi UJI ke environment produksi. Jangan commit `.env`, password, atau credential.
 
 ## Database, migration, dan seed
 
@@ -46,9 +53,9 @@ Hash password pada SQL seed adalah hash dummy. Aplikasi saat ini belum memverifi
 
 ## Mencoba use case
 
-1. Jalankan `npm run dev:all` dan buka `http://localhost:5173`.
+1. Jalankan frontend dan API menggunakan dua terminal pada prosedur utama di atas, dengan konfigurasi UJI eksplisit, lalu buka `http://localhost:5173`.
 2. Lewati layar masuk simulasi dengan input nonkosong bila halaman login ditampilkan.
-3. Pilih role demo yang sesuai. Navigasi mengikuti matriks PURCHASING, WAREHOUSE, PRODUCTION, dan MANAGEMENT. API workbench memeriksa role demo dan mengembalikan 403 untuk halaman di luar matriks; ini tetap simulasi, bukan security boundary.
+3. Pilih role demo yang sesuai. Navigasi mengikuti matriks PURCHASING, WAREHOUSE, PRODUCTION, dan MANAGEMENT. Header `X-SIRIS-UJI-Role` dapat diubah oleh client dan hanya dipakai untuk simulasi UJI. Pemeriksaan role API pada workbench bukan autentikasi atau authorization produksi dan bukan security boundary.
 4. Gunakan pencarian baris dan **Lihat detail** untuk memeriksa dataset pada layar.
 5. Untuk UC-01, UC-02, UC-03, UC-09, dan UC-10, pilih skenario fixture lalu klik **Jalankan validasi UJI**. Hasil berisi issue bisnis, status, versi, dan fingerprint yang dihitung backend.
 6. Pada UC-15, **Reset dataset UJI** menghapus event audit simulasi in-memory. Fixture sumber bersifat tetap. Restart API juga mengosongkan event audit.
@@ -76,7 +83,7 @@ UC-16 tidak memiliki route atau menu. Lima layar impor memanggil business valida
 ## Batas lingkungan
 
 - Semua respons workbench memakai data sintetis UJI. ACTUAL tidak diterima.
-- Role/session di frontend saat ini demo; autentikasi nyata dan otorisasi berbasis session backend belum terhubung.
+- Role/session di frontend saat ini demo; header role dapat dipalsukan oleh client. Workbench bukan sistem autentikasi atau authorization produksi dan tidak boleh diekspos di environment non-UJI. Autentikasi nyata serta otorisasi berbasis session backend belum terhubung.
 - Service UJI tidak menggunakan PostgreSQL. Audit hanya in-memory dan hilang saat restart.
 - UC-11 dan UC-12 tetap view-only.
 - Keputusan PROPOSED/OPEN dan sumber yang SOURCE REQUIRED tetap diberi label; tidak dipromosikan menjadi aturan diterima.

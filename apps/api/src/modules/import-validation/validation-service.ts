@@ -242,10 +242,10 @@ export function createImportValidationService(dependencies: ImportValidationServ
       }
       for (const duplicate of findDuplicateGroups(rows, (row) => JSON.stringify([row.payload.inbound_source_ref, row.payload.event_ref]))) {
         addIssue({
-          code: 'DUPLICATE_SOURCE', decisionStatus: 'PROPOSED', rowNumbers: duplicate.rows.map((row) => row.rowNumber),
+          code: 'DUPLICATE_SOURCE', severity: 'WARNING', decisionStatus: 'PROPOSED', rowNumbers: duplicate.rows.map((row) => row.rowNumber),
           businessKey: 'inbound_source_ref+event_ref', businessKeyValue: duplicate.key,
           component: duplicate.rows[0]?.component,
-          message: 'Kunci event COMMITMENT berulang pada batch UJI.',
+          message: 'Kandidat kunci event COMMITMENT berulang pada batch UJI; temuan tidak memblokir batch.',
           reason: 'Aturan event_ref unik per inbound masih berada pada kontrak proposed-0.1.',
         });
       }
@@ -253,6 +253,25 @@ export function createImportValidationService(dependencies: ImportValidationServ
         const committed = resolver.findCommittedCommitments(referenceSnapshot, inboundSourceRef, scope);
         if (committed.status !== 'FOUND' && committed.status !== 'NOT_FOUND' && committed.status !== 'NOT_COMMITTED') {
           resolveIssue(committed as LookupResult<unknown>, inboundRows[0]?.rowNumber ?? 1, 'inbound_source_ref');
+        }
+        const committedEventRefs = new Set(committed.status === 'FOUND' ? committed.value.map((event) => event.eventRef) : []);
+        const committedConflicts = new Map<string, typeof inboundRows>();
+        for (const row of inboundRows) {
+          if (!committedEventRefs.has(row.payload.event_ref)) continue;
+          const key = JSON.stringify([row.payload.inbound_source_ref, row.payload.event_ref]);
+          const group = committedConflicts.get(key) ?? [];
+          group.push(row);
+          committedConflicts.set(key, group);
+        }
+        for (const [key, rowsWithCommittedDuplicate] of committedConflicts) {
+          addIssue({
+            code: 'DUPLICATE_SOURCE', severity: 'WARNING', decisionStatus: 'PROPOSED',
+            rowNumbers: rowsWithCommittedDuplicate.map((row) => row.rowNumber),
+            businessKey: 'inbound_source_ref+event_ref', businessKeyValue: key,
+            component: rowsWithCommittedDuplicate[0]?.component,
+            message: 'Kandidat event COMMITMENT sudah ditemukan pada snapshot committed; temuan tidak memblokir batch.',
+            reason: 'Keunikan event_ref per inbound masih PROPOSED; snapshot hanya membuktikan event committed yang tersedia pada scope ini.',
+          });
         }
         const committedInitials = committed.status === 'FOUND'
           ? committed.value.filter((event) => event.eventType === 'INITIAL')
@@ -303,10 +322,10 @@ export function createImportValidationService(dependencies: ImportValidationServ
       }
       for (const duplicate of findDuplicateGroups(rows, (row) => JSON.stringify([row.payload.inbound_source_ref, row.payload.event_ref]))) {
         addIssue({
-          code: 'DUPLICATE_SOURCE', decisionStatus: 'PROPOSED', rowNumbers: duplicate.rows.map((row) => row.rowNumber),
+          code: 'DUPLICATE_SOURCE', severity: 'WARNING', decisionStatus: 'PROPOSED', rowNumbers: duplicate.rows.map((row) => row.rowNumber),
           businessKey: 'inbound_source_ref+event_ref', businessKeyValue: duplicate.key,
           component: duplicate.rows[0]?.component,
-          message: 'Kunci event RECEIVING berulang pada batch UJI.',
+          message: 'Kandidat kunci event RECEIVING berulang pada batch UJI; temuan tidak memblokir batch.',
           reason: 'Aturan event_ref unik per inbound masih berada pada kontrak proposed-0.1.',
         });
       }
@@ -336,10 +355,10 @@ export function createImportValidationService(dependencies: ImportValidationServ
       }
       for (const duplicate of findDuplicateGroups(rows, (row) => JSON.stringify([row.payload.material_code, row.payload.uom]))) {
         addIssue({
-          code: 'DUPLICATE_SOURCE', decisionStatus: 'PROPOSED', rowNumbers: duplicate.rows.map((row) => row.rowNumber),
+          code: 'DUPLICATE_SOURCE', severity: 'WARNING', decisionStatus: 'PROPOSED', rowNumbers: duplicate.rows.map((row) => row.rowNumber),
           businessKey: 'material_code+uom', businessKeyValue: duplicate.key,
           component: duplicate.rows[0]?.component,
-          message: 'Kandidat business key saldo STOK berulang pada batch UJI.',
+          message: 'Kandidat business key saldo STOK berulang pada batch UJI; temuan tidak memblokir batch.',
           reason: 'Kunci baris sumber STOCK dan komponen lintas file masih SOURCE REQUIRED.',
         });
       }
@@ -360,10 +379,10 @@ export function createImportValidationService(dependencies: ImportValidationServ
       }
       for (const duplicate of findDuplicateGroups(rows, (row) => JSON.stringify([row.payload.material_code, row.payload.uom]))) {
         addIssue({
-          code: 'DUPLICATE_SOURCE', decisionStatus: 'PROPOSED', rowNumbers: duplicate.rows.map((row) => row.rowNumber),
+          code: 'DUPLICATE_SOURCE', severity: 'WARNING', decisionStatus: 'PROPOSED', rowNumbers: duplicate.rows.map((row) => row.rowNumber),
           businessKey: 'material_code+uom', businessKeyValue: duplicate.key,
           component: duplicate.rows[0]?.component,
-          message: 'Kandidat business key hitung COUNT berulang pada batch UJI.',
+          message: 'Kandidat business key hitung COUNT berulang pada batch UJI; temuan tidak memblokir batch.',
           reason: 'Grain item_code/material_code dan kunci baris sumber masih perlu dikonfirmasi.',
         });
       }

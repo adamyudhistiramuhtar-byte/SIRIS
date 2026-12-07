@@ -31,11 +31,13 @@ PR #27 berbasis branch `integration/adam-20261121`, bukan `develop`; PR #54 berb
 | Aturan | Implementasi Fase A | Status |
 |---|---|---|
 | Semua referensi dicari pada snapshot warehouse/mode yang sama | Resolver mengembalikan MISSING_REFERENCE, WAREHOUSE_MISMATCH, MODE_MISMATCH atau AMBIGUOUS_PAIR; tidak membuat master | PROPOSED dalam DOC-08/SRS-37 |
-| EXPECTED source_ref berulang | Ditandai WARNING dengan candidate key `source_ref`; tidak mengubah status menjadi INVALID | SOURCE REQUIRED; grain EXPECTED belum disahkan |
+| EXPECTED source_ref berulang | Diagnostic WARNING nonblocking dengan candidate key `source_ref`; tidak menambah `errorCount` dan tidak mengubah batch menjadi INVALID | SOURCE REQUIRED; grain EXPECTED belum disahkan |
 | EXPECTED quantity nol | Tidak diberi aturan bisnis; keputusan CF-06 tetap terbuka | OPEN DECISION |
 | COMMITMENT CHANGE tanpa INITIAL | INVALID_FILE pada UJI bila tidak ada INITIAL pada batch atau riwayat committed; tidak menyintesis INITIAL | Aturan perilaku tercatat, error khusus belum tersedia; PROPOSED |
 | Urutan COMMITMENT | Membandingkan event_at ber-offset dalam urutan row sumber; tidak menyimpulkan timestamp yang hilang | PROPOSED |
-| Duplicate event/material key | Issue DUPLICATE_SOURCE membawa field business key, scope, baris, alasan dan status keputusan; key calon tidak menjadi klaim data partner invalid | PROPOSED |
+| Duplicate key dalam batch pada COMMITMENT, RECEIVING, STOCK, dan COUNT | Diagnostic WARNING nonblocking membawa candidate key, scope, baris, alasan, dan status keputusan. Tidak menambah `errorCount` atau membuat batch INVALID. | PROPOSED atau SOURCE REQUIRED; tidak menjadi klaim data mitra invalid |
+| Duplicate `event_ref` terhadap committed COMMITMENT snapshot | Jika resolver memasok event committed pada inbound/scope yang sama, validator menghasilkan diagnostic WARNING nonblocking terhadap baris batch yang cocok. Pemeriksaan hanya mencakup data yang benar-benar ada dalam snapshot. | PROPOSED; keunikan `event_ref` belum disetujui |
+| Duplicate material/UOM pada STOCK | Duplikasi candidate key menjadi diagnostic WARNING. Aturan D-04 yang diterima untuk satu material pada beberapa UOM tetap menghasilkan `AMBIGUOUS_PAIR` ERROR. | Candidate duplicate PROPOSED; multi-UOM D-04 ACCEPTED |
 | RECEIVING reference/UOM/closing | Memeriksa EXPECTED committed; UOM mismatch menghasilkan INVALID_FILE; closing tanpa reference menghasilkan INVALID_CLOSING | PROPOSED; bukti closing OD-06 tetap belum diperiksa |
 | STOCK/COUNT cutoff UJI | Wajib cutoff_id dalam snapshot scope yang sama dan status SIMULATED | D-02 ACCEPTED untuk UJI; basis/precision cutoff tetap OPEN |
 | STOCK material multi-UOM | AMBIGUOUS_PAIR, tidak konversi atau menjumlah saldo | D-04 ACCEPTED |
@@ -43,6 +45,8 @@ PR #27 berbasis branch `integration/adam-20261121`, bukan `develop`; PR #54 berb
 | ACTUAL | Ditolak fail-closed dengan MODE_MISMATCH | Tidak diaktifkan |
 
 Semua code berasal dari katalog DOC-08: INVALID_FILE, MISSING_REFERENCE, DUPLICATE_SOURCE, MODE_MISMATCH, WAREHOUSE_MISMATCH, CUTOFF_MISMATCH, AMBIGUOUS_PAIR, NOT_COUNTED_VALUE, INVALID_CLOSING. Tidak ditambahkan kode publik baru. Ketika catalog belum menyediakan kode spesifik untuk aturan bisnis, validator memakai INVALID_FILE hanya pada konteks UJI dan menandai aturan sebagai PROPOSED/SOURCE REQUIRED.
+
+Severity dan status keputusan adalah dua dimensi terpisah. `decisionStatus` menjelaskan kematangan aturan bisnis; `severity` menentukan apakah temuan memblokir batch. Temuan duplicate dari key PROPOSED/OPEN/SOURCE REQUIRED tetap dipertahankan sebagai WARNING, tidak masuk `errorCount`, dan tidak membuat hasil `INVALID`. Hanya aturan yang didukung keputusan ACCEPTED yang dapat menjadi blocking berdasarkan aturan tersebut. Diagnostic tetap mencantumkan candidate key dan baris yang terdampak agar kontrak dapat ditinjau.
 
 ## Snapshot, fingerprint, dan handoff preview
 
@@ -55,9 +59,11 @@ Status `VALID`/`INVALID`, identitas issue deterministik, dan fingerprint diberi 
 - Header, locale decimal, grain EXPECTED, UOM/master mapping, sumber RECEIVING, limit impor, dan komponen dukungan STOCK masih SOURCE REQUIRED.
 - C58-03 status preview, C58-04 warning identity, C58-05 replay/expiry, dan C58-08 source mapping tetap OPEN/SOURCE REQUIRED.
 - Snapshot repository belum memiliki adapter PostgreSQL; validator tidak menyimpan `validation_issues`.
+- Snapshot committed yang dapat dipakai untuk duplicate lintas batch hanya seandal isi yang disediakan reference resolver. Pada UJI workbench saat ini, fixture COMMITMENT yang sedang divalidasi sengaja tidak digunakan kembali sebagai riwayat committed; belum ada dataset riwayat terpisah. Karena itu, belum ada jaminan cakupan duplicate lintas seluruh batch atau seluruh database.
+- Duplicate `event_ref` lintas batch tetap diagnostic kandidat, bukan penolakan final. Sumber yang membuktikan cakupan uniqueness dan aturan business key belum disetujui.
 - Tidak ada endpoint UC-16, preview transaction, session/RBAC integration, persistence, atau commit flow.
 - SRS-34 tetap To Do sampai workflow/Jira diperbarui terpisah dengan evidence; implementasi belum berarti acceptance SRS-34 penuh.
 
 ## Validasi yang dieksekusi
 
-Pada branch `feature/SRS-34-business-validator`, unit test target `apps/api/src/tests/import-validation.test.ts`: **26/26 PASS**. Lint, typecheck, build, `git diff --check`, dan repository check `166 file / 0 temuan` lulus. Satu invocation awal `npm run test:unit -- --run ...` menjalankan semua direktori `apps/` (342 PASS, 5 gagal karena sandbox melarang bind ke `127.0.0.1` pada health/error endpoint tests); hasil tersebut bukan hasil acceptance validator dan tidak dipakai sebagai klaim integrasi. PostgreSQL integration, API integration baru, E2E, dan QA formal tidak dijalankan.
+Pada verifikasi remediation branch ini, unit test `apps/api/src/tests/import-validation.test.ts`: **31/31 PASS**. Full API suite **179 PASS, 13 migration tests SKIPPED** karena database migrasi tidak dikonfigurasi; full web suite **197 PASS**. Typecheck, lint tanpa warning, build, `git diff --check`, dan repository check `182 file / 0 temuan` PASS. PostgreSQL integration, browser E2E, dan business-flow acceptance tidak dijalankan; hasil tersebut bukan bagian dari unit/API suite.

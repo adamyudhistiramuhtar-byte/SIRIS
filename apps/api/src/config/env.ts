@@ -6,6 +6,7 @@ config();
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  SIRIS_UJI_WORKBENCH_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   PORT: z
     .string()
     .transform((val) => parseInt(val, 10))

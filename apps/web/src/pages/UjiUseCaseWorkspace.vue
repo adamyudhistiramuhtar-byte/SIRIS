@@ -56,10 +56,10 @@ function cell(value: unknown): string {
   return String(value);
 }
 
-async function load(): Promise<void> {
+async function load(options: { preserveSuccess?: boolean } = {}): Promise<void> {
   loading.value = true;
   error.value = '';
-  success.value = '';
+  if (!options.preserveSuccess) success.value = '';
   validation.value = null;
   selectedRow.value = null;
   try {
@@ -99,7 +99,7 @@ async function resetUji(): Promise<void> {
   try {
     const response = await api.post<{ clearedAuditEvents: number }>('/uji/workbench/reset', { confirmation: 'RESET_UJI' }, { headers: roleHeaders.value, responseFormat: 'envelope' });
     success.value = `State UJI direset. ${response.data.clearedAuditEvents} event audit simulasi dihapus.`;
-    await load();
+    await load({ preserveSuccess: true });
   } catch (cause) {
     error.value = cause instanceof ApiClientError ? cause.message : 'Reset UJI gagal.';
   } finally {
@@ -107,7 +107,7 @@ async function resetUji(): Promise<void> {
   }
 }
 
-watch(() => [ucId.value, sessionStore.state.role, sessionStore.state.activeWarehouseId, sessionStore.state.mode], load);
+watch(() => [ucId.value, sessionStore.state.role, sessionStore.state.activeWarehouseId, sessionStore.state.mode], () => load());
 onMounted(load);
 </script>
 
@@ -116,6 +116,14 @@ onMounted(load);
     class="uji-workspace"
     :aria-busy="loading || actionLoading"
   >
+    <p
+      v-if="loading"
+      role="status"
+      aria-live="polite"
+      class="uji-workspace__loading"
+    >
+      Memuat dataset UJI…
+    </p>
     <header class="uji-workspace__header">
       <div>
         <div class="uji-workspace__badges">
@@ -137,7 +145,7 @@ onMounted(load);
         :disabled="actionLoading"
         @click="resetUji"
       >
-        Reset dataset UJI
+        {{ actionLoading ? 'Mereset…' : 'Reset dataset UJI' }}
       </BaseButton>
     </header>
 
@@ -347,5 +355,5 @@ onMounted(load);
 </template>
 
 <style scoped>
-.uji-workspace{display:flex;flex-direction:column;gap:1rem;color:#172b4d}.uji-workspace__header,.uji-workspace__toolbar{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}.uji-workspace__header h2{margin:.45rem 0;font-size:1.5rem}.uji-workspace__header p,.uji-workspace__panel p{color:#536171;font-size:.875rem}.uji-workspace__badges{display:flex;gap:.4rem;flex-wrap:wrap}.badge{border-radius:.35rem;background:#f0f2f4;padding:.2rem .5rem;font-size:.75rem;font-weight:700}.badge--uc{background:#e6efff;color:#1649a0}.badge--uji{background:#fff2cc;color:#7a4f00}.uji-workspace__panel{padding:1rem;background:white;border:1px solid #d7dde5;border-radius:.65rem;display:flex;flex-direction:column;gap:.75rem}.uji-workspace__panel h3{margin:0;font-size:1rem}.uji-workspace__panel select{max-width:24rem;padding:.5rem;border:1px solid #b8c1cc;border-radius:.35rem}.uji-workspace__table-wrap{overflow:auto;max-width:100%}table{width:100%;border-collapse:collapse;font-size:.8rem}th,td{text-align:left;padding:.6rem;border-bottom:1px solid #e1e5eb;vertical-align:top;max-width:22rem;overflow-wrap:anywhere}th{background:#f7f8fa;font-weight:700}.is-selected{background:#eef5ff}.text-action{color:#1649a0;text-decoration:underline;font-weight:600}.uji-workspace__search{display:flex;align-items:center;gap:.5rem;min-width:min(100%,24rem)}.uji-workspace__empty{padding:1rem;background:#f7f8fa}.uji-workspace__detail{border-top:1px solid #d7dde5;padding-top:.75rem}.uji-workspace__detail h4{margin:.2rem 0 .75rem}.uji-workspace__detail dl{display:grid;grid-template-columns:minmax(8rem,1fr) 3fr;gap:.4rem}.uji-workspace__detail dt{font-weight:700}.uji-workspace__detail dd{margin:0;overflow-wrap:anywhere}@media(max-width:640px){.uji-workspace__search{width:100%;align-items:stretch;flex-direction:column}.uji-workspace__detail dl{grid-template-columns:1fr}.uji-workspace__detail dd{margin-bottom:.4rem}}
+.uji-workspace{display:flex;flex-direction:column;gap:1rem;color:#172b4d}.uji-workspace__loading{padding:.75rem 1rem;border-radius:.5rem;background:#eef5ff;color:#1649a0;font-weight:600}.uji-workspace__header,.uji-workspace__toolbar{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}.uji-workspace__header h2{margin:.45rem 0;font-size:1.5rem}.uji-workspace__header p,.uji-workspace__panel p{color:#536171;font-size:.875rem}.uji-workspace__badges{display:flex;gap:.4rem;flex-wrap:wrap}.badge{border-radius:.35rem;background:#f0f2f4;padding:.2rem .5rem;font-size:.75rem;font-weight:700}.badge--uc{background:#e6efff;color:#1649a0}.badge--uji{background:#fff2cc;color:#7a4f00}.uji-workspace__panel{padding:1rem;background:white;border:1px solid #d7dde5;border-radius:.65rem;display:flex;flex-direction:column;gap:.75rem}.uji-workspace__panel h3{margin:0;font-size:1rem}.uji-workspace__panel select{max-width:24rem;padding:.5rem;border:1px solid #b8c1cc;border-radius:.35rem}.uji-workspace__table-wrap{overflow:auto;max-width:100%}table{width:100%;border-collapse:collapse;font-size:.8rem}th,td{text-align:left;padding:.6rem;border-bottom:1px solid #e1e5eb;vertical-align:top;max-width:22rem;overflow-wrap:anywhere}th{background:#f7f8fa;font-weight:700}.is-selected{background:#eef5ff}.text-action{color:#1649a0;text-decoration:underline;font-weight:600}.uji-workspace__search{display:flex;align-items:center;gap:.5rem;min-width:min(100%,24rem)}.uji-workspace__empty{padding:1rem;background:#f7f8fa}.uji-workspace__detail{border-top:1px solid #d7dde5;padding-top:.75rem}.uji-workspace__detail h4{margin:.2rem 0 .75rem}.uji-workspace__detail dl{display:grid;grid-template-columns:minmax(8rem,1fr) 3fr;gap:.4rem}.uji-workspace__detail dt{font-weight:700}.uji-workspace__detail dd{margin:0;overflow-wrap:anywhere}@media(max-width:640px){.uji-workspace__search{width:100%;align-items:stretch;flex-direction:column}.uji-workspace__detail dl{grid-template-columns:1fr}.uji-workspace__detail dd{margin-bottom:.4rem}}
 </style>

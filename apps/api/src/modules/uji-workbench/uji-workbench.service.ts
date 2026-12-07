@@ -121,11 +121,9 @@ export function createUjiWorkbenchService() {
       sourceRef: String(row.normalized.source_ref), committed: true, materialCode: String(row.normalized.material_code),
       uom: String(row.normalized.uom), warehouseId, mode: 'UJI',
     })),
-    commitments: fixtures.COMMITMENT.rows.map((row) => ({
-      inboundSourceRef: String(row.normalized.inbound_source_ref), eventRef: String(row.normalized.event_ref),
-      eventType: row.normalized.event_type as 'INITIAL' | 'CHANGE', eventAt: String(row.normalized.event_at),
-      committed: true, warehouseId, mode: 'UJI',
-    })),
+    // The commitment fixture is the batch under validation; it is not also treated as prior history.
+    // This workbench has no independent committed-history dataset to query.
+    commitments: [],
     cutoffs: [{ id: cutoffId, status: 'SIMULATED', warehouseId, mode: 'UJI' }],
   };
   const validator = createImportValidationService({ repository: { readReferenceSnapshot: async () => snapshot } });

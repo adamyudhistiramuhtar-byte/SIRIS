@@ -100,18 +100,57 @@ describe('SRS-34 business/reference validator Fase A', () => {
     expect(result.issues.some((issue) => issue.code === 'MODE_MISMATCH')).toBe(true);
   });
 
-  it('melaporkan duplicate event key lintas baris sebagai error UJI', async () => {
+  it('melaporkan duplicate event key PROPOSED lintas baris sebagai diagnostic nonblocking', async () => {
     const input = fixtureInput('COMMITMENT');
     const first = input.rows[0];
     const second = input.rows[1];
     const duplicate = { ...second, component: 'commitment-support', normalized: { ...second.normalized, event_ref: first?.normalized.event_ref } };
     const result = await service.validate(replaceRows(input, [{ ...input.rows[0], component: 'commitment-main' }, ...input.rows.slice(1), { ...duplicate, rowNumber: 3 }] as typeof input.rows));
     const issue = result.issues.find((entry) => entry.code === 'DUPLICATE_SOURCE');
-    expect(result.status).toBe('INVALID');
+    expect(result.status).toBe('VALID');
+    expect(result.errorCount).toBe(0);
+    expect(result.warningCount).toBe(1);
     expect(issue?.businessKey).toBe('inbound_source_ref+event_ref');
     expect(issue?.affectedRowNumbers).toEqual([1, 3]);
     expect(issue?.scopeKey).toContain('mode:UJI');
     expect(issue?.decisionStatus).toBe('PROPOSED');
+    expect(issue?.severity).toBe('WARNING');
+  });
+
+  it('melaporkan event_ref yang berulang terhadap committed snapshot secara nonblocking', async () => {
+    const input = fixtureInput('COMMITMENT');
+    const snapshot = {
+      ...referenceSnapshot,
+      commitments: [{
+        inboundSourceRef: 'UJI-IN-001', eventRef: 'UJI-COM-001', eventType: 'INITIAL' as const,
+        eventAt: '2026-11-10T08:00:00+07:00', committed: true,
+        warehouseId: '00000000-0000-4000-8000-000000000001', mode: 'UJI' as const,
+      }],
+    };
+    const result = await service.validate({ ...input, referenceSnapshot: snapshot });
+    const issue = result.issues.find((entry) => entry.code === 'DUPLICATE_SOURCE');
+    expect(result.status).toBe('VALID');
+    expect(result.errorCount).toBe(0);
+    expect(result.warningCount).toBe(1);
+    expect(issue).toMatchObject({
+      severity: 'WARNING', decisionStatus: 'PROPOSED',
+      businessKey: 'inbound_source_ref+event_ref', affectedRowNumbers: [1],
+    });
+  });
+
+  it('menghasilkan issue id committed-duplicate deterministik', async () => {
+    const input = fixtureInput('COMMITMENT');
+    const snapshot = {
+      ...referenceSnapshot,
+      commitments: [{
+        inboundSourceRef: 'UJI-IN-001', eventRef: 'UJI-COM-001', eventType: 'INITIAL' as const,
+        eventAt: '2026-11-10T08:00:00+07:00', committed: true,
+        warehouseId: '00000000-0000-4000-8000-000000000001', mode: 'UJI' as const,
+      }],
+    };
+    const first = await service.validate({ ...input, referenceSnapshot: snapshot });
+    const second = await service.validate({ ...input, referenceSnapshot: snapshot });
+    expect(first.issues.map((issue) => issue.id)).toEqual(second.issues.map((issue) => issue.id));
   });
 
   it('memperingatkan duplicate source_ref EXPECTED tanpa menyatakan sumber mitra invalid', async () => {
@@ -157,7 +196,10 @@ describe('SRS-34 business/reference validator Fase A', () => {
     const input = fixtureInput('RECEIVING');
     const duplicate = { ...input.rows[1], rowNumber: 3, normalized: { ...input.rows[1]?.normalized, event_ref: input.rows[0]?.normalized.event_ref } };
     const result = await service.validate(replaceRows(input, [...input.rows, duplicate] as typeof input.rows));
-    expect(result.issues.some((issue) => issue.code === 'DUPLICATE_SOURCE' && issue.businessKey === 'inbound_source_ref+event_ref')).toBe(true);
+    const issue = result.issues.find((entry) => entry.code === 'DUPLICATE_SOURCE' && entry.businessKey === 'inbound_source_ref+event_ref');
+    expect(issue).toMatchObject({ severity: 'WARNING', decisionStatus: 'PROPOSED' });
+    expect(result.status).toBe('VALID');
+    expect(result.errorCount).toBe(0);
   });
 
   it('menolak STOCK tanpa cutoff_id', async () => {
@@ -269,6 +311,44 @@ describe('SRS-34 business/reference validator Fase A', () => {
     const result = await service.validate(replaceRows(input, [...input.rows, extra] as typeof input.rows));
     const issue = result.issues.find((entry) => entry.code === 'AMBIGUOUS_PAIR');
     expect(issue?.decisionStatus).toBe('ACCEPTED');
+    expect(issue?.severity).toBe('ERROR');
+    expect(result.status).toBe('INVALID');
+    expect(result.errorCount).toBe(1);
     expect(issue?.affectedRowNumbers).toEqual([1, 3]);
+  });
+
+  it('menyimpan duplicate STOCK key PROPOSED sebagai warning, bukan invalid batch', async () => {
+    const input = fixtureInput('STOCK');
+    const duplicate = { ...input.rows[0], rowNumber: 3 };
+    const result = await service.validate(replaceRows(input, [...input.rows, duplicate] as typeof input.rows));
+    const issue = result.issues.find((entry) => entry.code === 'DUPLICATE_SOURCE');
+    expect(issue).toMatchObject({ severity: 'WARNING', decisionStatus: 'PROPOSED' });
+    expect(result.status).toBe('VALID');
+    expect(result.errorCount).toBe(0);
+  });
+
+  it('menyimpan duplicate COUNT grain SOURCE REQUIRED sebagai warning, bukan invalid batch', async () => {
+    const input = fixtureInput('COUNT');
+    const duplicate = { ...input.rows[0], rowNumber: 3 };
+    const result = await service.validate(replaceRows(input, [...input.rows, duplicate] as typeof input.rows));
+    const issue = result.issues.find((entry) => entry.code === 'DUPLICATE_SOURCE');
+    expect(issue).toMatchObject({ severity: 'WARNING', decisionStatus: 'PROPOSED' });
+    expect(result.status).toBe('VALID');
+    expect(result.errorCount).toBe(0);
+  });
+
+  it('menjaga status batch tetap konsisten dengan errorCount dan warningCount', async () => {
+    const input = fixtureInput('EXPECTED');
+    const invalidRows = input.rows.map((row, index) => index === 0
+      ? { ...row, normalized: { ...row.normalized, material_code: 'NO-SUCH-MATERIAL' } }
+      : row) as typeof input.rows;
+    const invalid = await service.validate(replaceRows(input, invalidRows));
+    const duplicateRows = [...input.rows, { ...input.rows[0], rowNumber: 3 }] as typeof input.rows;
+    const warningOnly = await service.validate(replaceRows(input, duplicateRows));
+    expect(invalid.errorCount).toBeGreaterThan(0);
+    expect(invalid.status).toBe('INVALID');
+    expect(warningOnly.errorCount).toBe(0);
+    expect(warningOnly.warningCount).toBeGreaterThan(0);
+    expect(warningOnly.status).toBe('VALID');
   });
 });

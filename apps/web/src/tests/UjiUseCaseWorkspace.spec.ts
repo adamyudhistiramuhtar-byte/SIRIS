@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({
@@ -56,5 +57,40 @@ describe('UjiUseCaseWorkspace', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('Permintaan gagal');
     expect(wrapper.text()).toContain('Data UJI tidak dapat dimuat.');
+  });
+
+  it('menampilkan state loading yang dapat dilihat dan mempertahankan aria-busy', async () => {
+    const resolveLoads: Array<(value: { data: typeof model }) => void> = [];
+    harness.get.mockImplementation(() => new Promise((resolve) => { resolveLoads.push(resolve); }));
+    const wrapper = mount(UjiUseCaseWorkspace);
+    expect(harness.get).toHaveBeenCalled();
+    await nextTick();
+    expect(wrapper.get('[role="status"]').text()).toContain('Memuat dataset UJI');
+    expect(wrapper.get('main').attributes('aria-busy')).toBe('true');
+    resolveLoads.forEach((resolve) => resolve({ data: model }));
+    await flushPromises();
+    expect(wrapper.get('main').attributes('aria-busy')).toBe('false');
+  });
+
+  it('mempertahankan pesan sukses reset setelah data UC-15 dimuat ulang', async () => {
+    harness.route.meta = { ucId: 'UC-15', title: 'Audit Proses' };
+    harness.post.mockResolvedValueOnce({ data: { clearedAuditEvents: 2 } });
+    const wrapper = mount(UjiUseCaseWorkspace);
+    await flushPromises();
+    await wrapper.get('button').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('State UJI direset. 2 event audit simulasi dihapus.');
+    expect(harness.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('tidak menampilkan sukses ketika reset gagal', async () => {
+    harness.route.meta = { ucId: 'UC-15', title: 'Audit Proses' };
+    harness.post.mockRejectedValueOnce(new Error('reset failed'));
+    const wrapper = mount(UjiUseCaseWorkspace);
+    await flushPromises();
+    await wrapper.get('button').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Reset UJI gagal.');
+    expect(wrapper.text()).not.toContain('State UJI direset.');
   });
 });

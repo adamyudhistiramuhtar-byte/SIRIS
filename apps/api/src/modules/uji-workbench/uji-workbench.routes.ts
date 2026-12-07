@@ -1,6 +1,6 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import type { ApiResponse } from '@siris/contracts';
-import { ForbiddenError, NotFoundError, ValidationError } from '../../errors/app-error.js';
+import { BadRequestError, ForbiddenError, NotFoundError, ValidationError } from '../../errors/app-error.js';
 import { importKinds, type ImportKind } from '../import-validation/types.js';
 import { createUjiWorkbenchService, type WorkbenchRole } from './uji-workbench.service.js';
 
@@ -43,14 +43,18 @@ ujiWorkbenchRouter.post('/imports/:kind/validate', handle(async (req, res) => {
   const kind = String(req.params.kind).toUpperCase() as ImportKind;
   if (!(importKinds as readonly string[]).includes(kind)) throw new NotFoundError('Jenis impor UJI tidak tersedia.');
   if (!service.canAccess(role, useCaseByKind[kind])) throw new ForbiddenError('Role simulasi tidak memiliki akses ke jenis impor ini.');
-  const scenario = req.body?.scenario === 'negative' ? 'negative' : 'valid';
+  const scenario = req.body?.scenario;
+  if (scenario !== 'valid' && scenario !== 'negative') {
+    throw new BadRequestError('Scenario harus bernilai valid atau negative.');
+  }
   const negativeCaseId = typeof req.body?.negativeCaseId === 'string' ? req.body.negativeCaseId : undefined;
   const result = await service.validateImport(kind, scenario, role, negativeCaseId);
   send(req, res, result);
 }));
 
 ujiWorkbenchRouter.post('/workbench/reset', handle((req, res) => {
-  context(req);
+  const { role } = context(req);
+  if (!service.canAccess(role, 'UC-15')) throw new ForbiddenError('Hanya role simulasi yang dapat membuka UC-15 yang boleh mereset event audit UJI.');
   if (req.body?.confirmation !== 'RESET_UJI') throw new ValidationError('Konfirmasi reset UJI tidak sesuai.');
   send(req, res, service.reset());
 }));

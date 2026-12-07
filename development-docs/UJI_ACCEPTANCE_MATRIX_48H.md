@@ -1,46 +1,58 @@
-# Matriks Evidence UJI — 7 Desember 2026
+# Matriks Evidence UJI — Snapshot Remediasi SRS-34
 
-Baseline source: `develop@cf83dc46647dbc6baef2f679bd1a1cc1e84ece47`; sesi mengerjakan branch `feature/SRS-34-business-validator`. Perubahan sesi sudah dikomit lokal. Remote PR #70 masih pada HEAD `55e2578`; commit sesi belum ter-push. Status di bawah menunjukkan hanya evidence yang benar-benar tersedia pada sesi ini.
+Dokumen ini memisahkan status kode yang dapat dicoba dari acceptance bisnis dan verifikasi browser/database yang belum dilakukan. PR #70 pada snapshot audit sebelum remediation berstatus **Open, Draft**, dengan base `develop` dan 26 changed files. Angka 26 adalah snapshot sebelum file remediasi ini ditambahkan; jumlah file PR akan berubah setelah commit baru. PR tidak dinyatakan merged.
 
-## Use case dan test evidence
+## Status use case
 
-| UC | Data/behavior backend UJI | Bukti unit | UI smoke/browser | E2E | Status delivery |
-| --- | --- | --- | --- | --- | --- |
-| UC-01 EXPECTED | Fixture normalized + validator SRS-34 | PASS happy/negative service | API GET + POST live PASS; UI component API mock PASS | NOT RUN | PARTIAL — structural parser/upload belum terintegrasi |
-| UC-02 COMMITMENT | Fixture INITIAL/CHANGE + validator | PASS happy/negative service | Shared page, belum browser smoke khusus | NOT RUN | PARTIAL — structural parser/upload belum terintegrasi |
-| UC-03 RECEIVING | Fixture receiving + validator | PASS happy/negative service | Shared page, belum browser smoke khusus | NOT RUN | PARTIAL — structural parser/upload belum terintegrasi |
-| UC-04 Exception Inbound | Kandidat synthetic UJI bertanda PROPOSED | PASS model service | NOT RUN | NOT RUN | PARTIAL — aturan exception OPEN |
-| UC-05 Pemberitahuan | Empty state; sumber OPEN | PASS model service | NOT RUN | NOT RUN | BLOCKED — kontrak kategori/pemicu OPEN |
-| UC-06 Referensi Material WO | Dua referensi sintetis bertanda UJI | PASS model service | NOT RUN | NOT RUN | PARTIAL — bukan data WO aktual |
-| UC-07 Riwayat Inbound | EXPECTED + INITIAL/CHANGE fixture dari API | PASS model service | NOT RUN | NOT RUN | PARTIAL — route API backed; browser flow belum dieksekusi |
-| UC-08 Metrik Supplier | Supplier-metrics engine + fixture candidate | PASS model service | NOT RUN | NOT RUN | PARTIAL — hasil CANDIDATE UJI, keputusan eligibility OPEN |
-| UC-09 STOCK | Saldo string decimal + cutoff + validator | PASS happy/negative service | NOT RUN | NOT RUN | PARTIAL — structural parser/upload belum terintegrasi |
-| UC-10 COUNT | Counted zero/null + validator | PASS happy/negative service | NOT RUN | NOT RUN | PARTIAL — structural parser/upload belum terintegrasi |
-| UC-11 Evidence | Metadata sintetis, view-only | PASS model service | NOT RUN | NOT RUN | PARTIAL — tidak ada storage/retrieval/file |
-| UC-12 Rekonsiliasi | Engine read-only dari STOCK/COUNT | PASS model service | NOT RUN | NOT RUN | PARTIAL — run tidak disimpan; view-only |
-| UC-13 Riwayat selisih | Satu contoh simulasi sintetis berlabel | PASS model service | NOT RUN | NOT RUN | PARTIAL — bukan run history persisten |
-| UC-14 Metrik persediaan | I-VAR dari engine dan run UJI | PASS model service | NOT RUN | NOT RUN | PARTIAL — latest-run masih OPEN |
-| UC-15 Audit proses | Event dari aksi validasi, in-memory | PASS record/sanitization/reset service | NOT RUN | NOT RUN | PARTIAL — bukan audit production |
-| UC-16 Business validation | Shared validator lima kind dipanggil endpoint internal UJI | PASS 26 validator tests; PASS lima kind valid+negatif di workbench service | UC-01 live route smoke PASS | NOT RUN | PARTIAL — structural/staging/preview/commit belum terhubung |
+Status di bawah merupakan klasifikasi evidence pada workbench, bukan klaim bahwa use case memenuhi seluruh acceptance criteria proyek.
 
-## Pemeriksaan yang dieksekusi
+| UC | Evidence implementasi yang tersedia | Unit/service test | HTTP/API test | Browser interaction | Database integration | Business-flow acceptance | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| UC-01 EXPECTED | Fixture normalized UJI dan validator internal; structural parser/upload belum terhubung | PASS | PASS untuk route dataset/validasi pada snapshot sebelumnya | NOT RUN | NOT RUN | NOT RUN | PARTIAL |
+| UC-02 COMMITMENT | Fixture INITIAL/CHANGE dan validator internal | PASS | PASS pada service; route khusus belum diverifikasi terpisah | NOT RUN | NOT RUN | NOT RUN | PARTIAL |
+| UC-03 RECEIVING | Fixture penerimaan dan validator internal | PASS | PASS pada service; route khusus belum diverifikasi terpisah | NOT RUN | NOT RUN | NOT RUN | PARTIAL |
+| UC-04 Exception Inbound | Kandidat sintetis bertanda PROPOSED | PASS model/service | NOT RUN | NOT RUN | NOT RUN | NOT RUN | PARTIAL |
+| UC-05 Pemberitahuan | Empty state; sumber, kategori, dan pemicu masih OPEN | PASS model/service | NOT RUN | NOT RUN | NOT RUN | NOT RUN | BLOCKED |
+| UC-06 Referensi Material WO | Referensi sintetis berlabel UJI, bukan data WO aktual | PASS model/service | NOT RUN | NOT RUN | NOT RUN | NOT RUN | PARTIAL |
+| UC-07 Riwayat Inbound | EXPECTED dan event INITIAL/CHANGE dimuat melalui API workbench | PASS model/service | PASS snapshot sebelumnya | Route-level component/API mock regression tersedia; browser nyata NOT RUN | NOT RUN | NOT RUN | PARTIAL |
+| UC-08 Metrik Supplier | Hasil candidate dari fixture UJI; definisi/eligibility OPEN | PASS model/service | NOT RUN | NOT RUN | NOT RUN | NOT RUN | PARTIAL |
+| UC-09 Impor Stok | Saldo decimal string dan cutoff UJI, tanpa agregasi movement | PASS | PASS pada service; route khusus belum diverifikasi terpisah | NOT RUN | NOT RUN | NOT RUN | PARTIAL |
+| UC-10 Hitung Fisik | Fixture counted zero/null dan validator internal | PASS | PASS pada service; route khusus belum diverifikasi terpisah | NOT RUN | NOT RUN | NOT RUN | PARTIAL |
+| UC-11 Bukti Kartu Stok | Metadata sintetis, view-only; tidak ada upload/download/retrieval | PASS model/service | NOT RUN | NOT RUN | NOT RUN | NOT RUN | PARTIAL |
+| UC-12 Rekonsiliasi | Contoh read-only dari STOCK/COUNT; tidak commit | PASS model/service | NOT RUN | NOT RUN | NOT RUN | NOT RUN | PARTIAL |
+| UC-13 Riwayat Selisih | Contoh simulasi sintetis berlabel, bukan riwayat persisten | PASS model/service | NOT RUN | NOT RUN | NOT RUN | NOT RUN | PARTIAL |
+| UC-14 Metrik Persediaan | I-VAR candidate UJI dengan keterbatasan yang dicatat | PASS model/service | NOT RUN | NOT RUN | NOT RUN | NOT RUN | PARTIAL |
+| UC-15 Audit Proses | Audit simulasi in-memory dengan reset | PASS record/sanitization/reset | PASS route tests untuk guard/reset pada remediation | NOT RUN | NOT RUN | NOT RUN | PARTIAL |
+| UC-16 Validasi Internal | Business validator lima kind dipanggil internal workbench; tidak ada layar publik | PASS validator/service tests | PASS pada API service; new environment-guard tests included in remediation | NOT RUN | NOT RUN | NOT RUN | PARTIAL |
 
-- `npx vitest run --project web`: 14 berkas, 198 test PASS.
-- `npx vitest run --project api`: 12 berkas PASS, 167 test PASS; satu berkas migrasi DB (13 test) SKIPPED tanpa `DATABASE_MIGRATION_URL`. Connection test mencatat PostgreSQL NOT RUN/BLOCKED karena `DATABASE_URL` tidak dikonfigurasi.
-- API HTTP tests untuk workbench: 3/3 PASS setelah diizinkan membuka listener lokal.
-- Live local HTTP smoke: `/health` 200; UC-01 dataset 200 dengan 2 baris UJI; validasi negatif EXPECTED 200, INVALID, `MISSING_REFERENCE`; Vite root 200.
-- Live local route smoke: GET UC-01 sampai UC-15 seluruhnya 200 dengan role demo sesuai matriks (jumlah baris 0–8 sesuai dataset/sumber aktual per UC).
-- Live local import API smoke: POST skenario valid dan negatif untuk EXPECTED, COMMITMENT, RECEIVING, STOCK, COUNT seluruhnya HTTP 200; lima valid berstatus VALID, lima negatif berstatus INVALID. Ini bukan structural/API acceptance/E2E QA.
-- Negative role boundary: test HTTP WAREHOUSE membuka UC-01 mendapat 403; header role tetap hanya simulasi dan bukan kontrol akses production.
-- `npm run typecheck --workspaces --if-present`, `npm run lint`, `npm run build`: PASS.
-- `python3 scripts/check_repository.py --workspace`: 181 berkas diperiksa, 0 temuan.
-- `E2E` dan browser automation: NOT RUN. Tidak ada klaim QA Sprint 5.
-- PR #70 snapshot: open, non-draft, head `55e2578fae3df874f53cb3d9ade3bcb3ef33fe74`, base `main`, 138 changed files terhadap main, body masih template. CI `Repository & Application CI` pada head itu SUCCESS (run `47706466695`), tetapi bukan approval atau alasan untuk merge. Base update dan convert-to-draft ditolak integrasi dengan 403.
+## Snapshot pemeriksaan dan remediation
 
-## Batas dan blocker untuk UJI-ready penuh
+- Baseline implementasi PR #70 yang diaudit: branch `feature/SRS-34-business-validator`, PR target `develop`, status Draft. SHA final remediation tidak dicatat di dokumen snapshot ini agar dokumen tidak menjadi stale setelah commit; gunakan laporan sesi untuk commit dan evidence yang tepat.
+- Sebelum remediation, audit terhadap PR mencatat 26 changed files. Jumlah tersebut tidak termasuk perubahan remediation.
+- Evidence lama yang tersedia pada baseline sebelum remediation: web 198 PASS; API 167 PASS dengan 13 migration tests skipped; typecheck, lint, dan build PASS. CI lama tidak membuktikan hasil pada commit remediation.
+- Pada verifikasi remediation: API suite **179 PASS**, 13 migration tests **SKIPPED** karena database migrasi tidak dikonfigurasi; web suite **197 PASS**. Typecheck, lint, build, repository check (182 file, 0 temuan), dan `git diff --check` **PASS**. HTTP route tests termasuk dalam API suite yang berjalan dengan izin loopback.
+- Route UJI kini dirancang fail-closed: default nonaktif; harus diaktifkan secara eksplisit; tetap nonaktif pada production. Header role hanya simulasi dan bukan autentikasi/authorization production.
+- PostgreSQL integration: **NOT RUN**. Browser E2E: **NOT RUN**. Business-flow acceptance: **NOT RUN**.
+- ACTUAL tetap tidak diaktifkan. UC-11 dan UC-12 tetap view-only. UC-16 tetap validator internal tanpa layar publik.
 
-1. Empat belas screen sebelumnya berasal dari placeholder; branch ini memasang satu UJI workbench interaktif dan sumber backend per UC, tetapi belum memiliki layout/flow domain khusus serta browser smoke independen untuk setiap use case.
-2. File upload dan structural validation belum diintegrasikan. Adapter struktural PR #27 tidak berada di `develop`; business validator tidak menggantikan parser/structural adapter. UC-01/02/03/09/10 belum memenuhi definisi UJI-ready penuh.
-3. Role dan session saat ini simulasi frontend. API demo membaca role header yang dapat diubah client; ini bukan autentikasi/otorisasi aman. Auth backend dan warehouse assignment perlu disediakan oleh pemilik SRS-47/48.
-4. PostgreSQL, persistence, audit durable, preview staging, commit, dan reset DB tidak tersedia pada workbench ini. Event audit hanya tersimpan selama proses berjalan.
-5. PR #70 tetap base `main`, non-draft, dan body template; base update serta Draft conversion ditolak GitHub integration HTTP 403. Perubahan sesi ini masih local-only, belum ter-push/terintegrasi di `develop`.
+## Blocker dan batas klaim
+
+1. Structural adapter/file upload PR #27, preview/persistence, dan commit flow belum menjadi bukti integrasi penuh di `develop`; validator Fase A hanya memproses normalized fixture UJI.
+2. Header role workbench adalah kontrol demo yang dapat diubah client. Integrasi autentikasi dan authorization production belum dibuktikan.
+3. PostgreSQL, persistence preview/audit, dan full business workflow belum diverifikasi.
+4. Keputusan PROPOSED, OPEN, dan SOURCE REQUIRED tetap demikian. Duplicate dari candidate key tersebut adalah diagnostic nonblocking; bukti resolver lintas batch terbatas pada snapshot yang benar-benar disediakan.
+5. UC-05 tetap BLOCKED karena sumber, kategori, dan pemicu notifikasi belum ditetapkan.
+6. Tidak ada klaim seluruh UC UJI-ready, SRS-34 selesai, QA formal lulus, atau release-ready.
+
+## Hasil aktual setelah remediation
+
+Lengkapi bagian ini hanya berdasarkan hasil pemeriksaan pada commit remediation. Jangan menyalin CI atau hasil test baseline lama seolah-olah dijalankan pada HEAD baru.
+
+| Pemeriksaan | Status | Evidence/commit |
+| --- | --- | --- |
+| API suite, termasuk validator dan HTTP environment guard | PASS — 179; 13 migration tests SKIPPED | Laporan eksekusi remediation; loopback diizinkan |
+| Web suite, termasuk reset/loading dan route-level UC-07 | PASS — 197 | Laporan eksekusi remediation |
+| Typecheck, lint, build, repository check, diff check | PASS; repository check 182 file / 0 temuan | Laporan eksekusi remediation |
+| PostgreSQL integration | NOT RUN | Environment/DB integration tidak dijalankan pada task ini |
+| Browser E2E | NOT RUN | Tidak ada browser E2E yang dijalankan pada task ini |
+| Independent review | PENDING | Belum ada review independen pada HEAD remediation |
