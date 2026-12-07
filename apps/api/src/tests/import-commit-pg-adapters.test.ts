@@ -1,0 +1,222 @@
+/**
+ * SRS-52 Fase B — perilaku adapter PostgreSQL yang dapat diperiksa tanpa database
+ * (client palsu). Bukan bukti perilaku PostgreSQL; tes DB ada di
+ * tests/integration/imports/import-commit.test.ts.
+ */
+import { describe, expect, it, vi } from 'vitest';
+import type pg from 'pg';
+import {
+  PgBatchStore,
+  PgCommitAuditWriter,
+  PgCommitAuthorizer,
+  PgIdempotencyStore,
+  PgUnitOfWork,
+  sourceRequiredPreviewReader,
+  sourceRequiredReferenceReader,
+  toAuditInput,
+} from '../modules/import-commit/commit-pg.adapters.js';
+import { IdempotencyKeyTakenError, UnitOfWorkOutcomeUnknownError, type LockedBatch } from '../modules/import-commit/commit-ports.js';
+import { ImportCommitError } from '../modules/import-commit/commit-errors.js';
+
+const BATCH = '20000000-0000-4000-8000-000000000001';
+const ACTOR = '30000000-0000-4000-8000-000000000001';
+const WAREHOUSE = '10000000-0000-4000-8000-000000000001';
+
+type QueryFn = (text: string, values?: unknown[]) => Promise<{ rowCount: number; rows: Record<string, unknown>[] }>;
+
+function fakeClient(query: QueryFn) {
+  const calls: string[] = [];
+  const release = vi.fn();
+  const client = {
+    query: vi.fn(async (text: string, values?: unknown[]) => {
+      calls.push(text.trim().split(/\s+/).slice(0, 2).join(' '));
+      return query(text, values);
+    }),
+    release,
+  };
+  return { client: client as unknown as pg.PoolClient, calls, release };
+}
+
+const ok = async () => ({ rowCount: 0, rows: [] });
+
+function batch(overrides: Partial<LockedBatch> = {}): LockedBatch {
+  return { id: BATCH, kind: 'COUNT', warehouse_id: WAREHOUSE, mode: 'UJI', state: 'VALIDATED', created_by: ACTOR, ...overrides };
+}
+
+describe('PgUnitOfWork', () => {
+  it('membuka READ COMMITTED, menjalankan work, lalu COMMIT dan melepas client normal', async () => {
+    const { client, calls, release } = fakeClient(ok);
+    const result = await new PgUnitOfWork({ connect: async () => client }).transaction(async () => 'hasil');
+    expect(result).toBe('hasil');
+    expect(calls).toEqual(['BEGIN ISOLATION', 'COMMIT']);
+    expect(client.query).toHaveBeenCalledWith('BEGIN ISOLATION LEVEL READ COMMITTED');
+    expect(release).toHaveBeenCalledWith(false);
+  });
+
+  it('ROLLBACK lalu melempar error yang sama bila work gagal', async () => {
+    const { client, calls, release } = fakeClient(ok);
+    const failure = new ImportCommitError('STATE_CONFLICT');
+    await expect(new PgUnitOfWork({ connect: async () => client }).transaction(async () => { throw failure; })).rejects.toBe(failure);
+    expect(calls).toEqual(['BEGIN ISOLATION', 'ROLLBACK']);
+    expect(release).toHaveBeenCalledWith(false);
+  });
+
+  it('membuang client bila ROLLBACK juga gagal', async () => {
+    const { client, release } = fakeClient(async (text) => {
+      if (text === 'ROLLBACK') throw Object.assign(new Error('driver detail'), { code: '08006' });
+      return { rowCount: 0, rows: [] };
+    });
+    await expect(new PgUnitOfWork({ connect: async () => client }).transaction(async () => { throw new Error('x'); })).rejects.toThrow('x');
+    expect(release).toHaveBeenCalledWith(true);
+  });
+
+  it('COMMIT yang gagal menjadi outcome unknown tanpa ROLLBACK dan tanpa pesan driver', async () => {
+    const { client, calls, release } = fakeClient(async (text) => {
+      if (text === 'COMMIT') throw Object.assign(new Error('connection terminated host=secret'), { code: '08006' });
+      return { rowCount: 0, rows: [] };
+    });
+    const error = await new PgUnitOfWork({ connect: async () => client }).transaction(async () => 1).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(UnitOfWorkOutcomeUnknownError);
+    expect(String((error as Error).message)).not.toContain('secret');
+    expect((error as Error).cause).toBeUndefined();
+    expect(calls).not.toContain('ROLLBACK');
+    expect(release).toHaveBeenCalledWith(true);
+  });
+});
+
+describe('PgBatchStore', () => {
+  it('mengunci batch FOR UPDATE dan memetakan status ke state', async () => {
+    const { client } = fakeClient(async () => ({
+      rowCount: 1,
+      rows: [{ id: BATCH, kind: 'COUNT', warehouse_id: WAREHOUSE, mode: 'UJI', state: 'VALIDATED', created_by: ACTOR }],
+    }));
+    await expect(new PgBatchStore().lockForUpdate(client, BATCH)).resolves.toEqual(batch());
+    expect(String((client.query as ReturnType<typeof vi.fn>).mock.calls[0][0])).toContain('FOR UPDATE');
+  });
+
+  it('mengembalikan null bila batch tidak ada', async () => {
+    const { client } = fakeClient(ok);
+    await expect(new PgBatchStore().lockForUpdate(client, BATCH)).resolves.toBeNull();
+  });
+
+  it('menolak bentuk baris yang tidak dikenal', async () => {
+    const { client } = fakeClient(async () => ({ rowCount: 1, rows: [{ id: BATCH, kind: 'PHYSICAL_COUNT', warehouse_id: WAREHOUSE, mode: 'UJI', state: 'VALIDATED', created_by: null }] }));
+    await expect(new PgBatchStore().lockForUpdate(client, BATCH)).rejects.toThrow('IMPORT_BATCH_SHAPE_INVALID');
+  });
+
+  it('UPDATE yang tidak mengenai tepat satu baris menjadi STATE_CONFLICT', async () => {
+    const { client } = fakeClient(ok);
+    await expect(new PgBatchStore().markCommitted(client, BATCH, new Date())).rejects.toMatchObject({ code: 'STATE_CONFLICT' });
+    await expect(new PgBatchStore().markCancelled(client, BATCH, new Date())).rejects.toMatchObject({ code: 'STATE_CONFLICT' });
+  });
+
+  it('commit hanya dari VALIDATED, cancel dari STAGED atau VALIDATED', async () => {
+    const { client } = fakeClient(async () => ({ rowCount: 1, rows: [] }));
+    const store = new PgBatchStore();
+    await store.markCommitted(client, BATCH, new Date());
+    await store.markCancelled(client, BATCH, new Date());
+    const calls = (client.query as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls[0][1]).toEqual([BATCH, 'COMMITTED', expect.any(Date), ['VALIDATED']]);
+    expect(calls[1][1]).toEqual([BATCH, 'CANCELLED', expect.any(Date), ['STAGED', 'VALIDATED']]);
+  });
+});
+
+describe('PgCommitAuthorizer', () => {
+  const actor = { actor_id: ACTOR, role: 'WAREHOUSE', warehouse_ids: [WAREHOUSE] };
+
+  it('menolak tanpa query bila actor bukan pemilik batch atau role tidak dikenal', async () => {
+    const { client } = fakeClient(ok);
+    const authorizer = new PgCommitAuthorizer();
+    await expect(authorizer.authorize(client, actor, batch({ created_by: null }), 'import.commit')).resolves.toBe(false);
+    await expect(authorizer.authorize(client, actor, batch({ created_by: WAREHOUSE }), 'import.commit')).resolves.toBe(false);
+    await expect(authorizer.authorize(client, { ...actor, role: 'ADMIN' }, batch(), 'import.commit')).resolves.toBe(false);
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
+  it('menolak kind milik role lain dan assignment yang tidak aktif', async () => {
+    const authorizer = new PgCommitAuthorizer();
+    const { client } = fakeClient(ok);
+    await expect(authorizer.authorize(client, { ...actor, role: 'PURCHASING' }, batch(), 'import.commit')).resolves.toBe(false);
+    await expect(authorizer.authorize(client, actor, batch(), 'import.cancel')).resolves.toBe(false); // rowCount 0
+  });
+
+  it('menerima pemilik dengan role dan assignment aktif', async () => {
+    const { client } = fakeClient(async () => ({ rowCount: 1, rows: [{ id: ACTOR }] }));
+    await expect(new PgCommitAuthorizer().authorize(client, actor, batch(), 'import.commit')).resolves.toBe(true);
+  });
+
+  it('error driver tidak diubah menjadi penolakan diam-diam', async () => {
+    const { client } = fakeClient(async () => { throw Object.assign(new Error('x'), { code: '40P01' }); });
+    await expect(new PgCommitAuthorizer().authorize(client, actor, batch(), 'import.commit')).rejects.toMatchObject({ code: '40P01' });
+  });
+});
+
+describe('PgIdempotencyStore', () => {
+  const scope = { actor_id: ACTOR, operation: 'import.commit' as const, idempotency_key: 'key-1' };
+  const response = { batch_id: BATCH, state: 'COMMITTED' as const, committed_count: 2 };
+
+  it('membaca record berdasarkan scope actor, operation, dan key', async () => {
+    const { client } = fakeClient(async () => ({ rowCount: 1, rows: [{ request_hash: 'a'.repeat(64), batch_id: BATCH, response_payload: response }] }));
+    await expect(new PgIdempotencyStore().find(client, scope)).resolves.toEqual({ request_hash: 'a'.repeat(64), batch_id: BATCH, response });
+    expect((client.query as ReturnType<typeof vi.fn>).mock.calls[0][1]).toEqual([ACTOR, 'import.commit', 'key-1']);
+  });
+
+  it('record dengan respons rusak tidak dikembalikan sebagai replay', async () => {
+    const { client } = fakeClient(async () => ({ rowCount: 1, rows: [{ request_hash: 'a'.repeat(64), batch_id: BATCH, response_payload: { state: 'COMMITTED' } }] }));
+    await expect(new PgIdempotencyStore().find(client, scope)).rejects.toThrow('IDEMPOTENCY_RECORD_INVALID');
+  });
+
+  it.each(['idempotency_records_idempotency_key_key', 'uq_srs52_idempotency_scope'])(
+    '23505 pada %s dipetakan ke IdempotencyKeyTakenError',
+    async (constraint) => {
+      const { client } = fakeClient(async () => { throw Object.assign(new Error('duplicate key detail'), { code: '23505', constraint }); });
+      const record = { ...scope, request_hash: 'a'.repeat(64), batch_id: BATCH, response, expires_at: new Date() };
+      await expect(new PgIdempotencyStore().insertSucceeded(client, record)).rejects.toBeInstanceOf(IdempotencyKeyTakenError);
+    },
+  );
+
+  it('23505 pada constraint lain tidak disamarkan sebagai konflik idempotency', async () => {
+    const { client } = fakeClient(async () => { throw Object.assign(new Error('x'), { code: '23505', constraint: 'lain' }); });
+    const record = { ...scope, request_hash: 'a'.repeat(64), batch_id: BATCH, response, expires_at: new Date() };
+    await expect(new PgIdempotencyStore().insertSucceeded(client, record)).rejects.not.toBeInstanceOf(IdempotencyKeyTakenError);
+  });
+});
+
+describe('PgCommitAuditWriter', () => {
+  const event = {
+    action: 'import.commit' as const,
+    outcome: 'SUCCESS' as const,
+    correlation_id: '50000000-0000-4000-8000-000000000001',
+    actor_id: ACTOR,
+    batch_id: BATCH,
+    warehouse_id: WAREHOUSE,
+    mode: 'UJI' as const,
+    context_safe: { kind: 'COUNT' as const, committed_count: 3 },
+  };
+
+  it('committed_count dipetakan ke row_count agar lolos allowlist audit #22', () => {
+    expect(toAuditInput(event).context_safe).toEqual({ kind: 'COUNT', row_count: 3 });
+    expect(toAuditInput({ ...event, context_safe: { reason_code: 'USER_CANCELLED' } }).context_safe).toEqual({ reason_code: 'USER_CANCELLED' });
+  });
+
+  it('menulis audit di client transaksi yang sama', async () => {
+    const { client } = fakeClient(ok);
+    await new PgCommitAuditWriter({ recordOutcome: vi.fn() }).appendInTransaction(client, event);
+    expect(String((client.query as ReturnType<typeof vi.fn>).mock.calls[0][0])).toContain('INSERT INTO audit_events');
+  });
+
+  it('audit setelah rollback memakai recordOutcome (koneksi baru)', async () => {
+    const recordOutcome = vi.fn(async () => true);
+    await new PgCommitAuditWriter({ recordOutcome }).recordAfterRollback({ ...event, outcome: 'FAILURE', context_safe: { reason_code: 'TRANSACTION_FAILED' } });
+    expect(recordOutcome).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'FAILURE', context_safe: { reason_code: 'TRANSACTION_FAILED' } }));
+  });
+});
+
+describe('reader fail-closed', () => {
+  it('preview dan reference revision tanpa sumber menolak dengan SOURCE_REQUIRED', async () => {
+    const { client } = fakeClient(ok);
+    const actor = { actor_id: ACTOR, role: 'WAREHOUSE', warehouse_ids: [WAREHOUSE] };
+    await expect(sourceRequiredPreviewReader.read(client, actor, batch())).rejects.toMatchObject({ code: 'SOURCE_REQUIRED' });
+    await expect(sourceRequiredReferenceReader.current(client, batch())).rejects.toMatchObject({ code: 'SOURCE_REQUIRED' });
+  });
+});

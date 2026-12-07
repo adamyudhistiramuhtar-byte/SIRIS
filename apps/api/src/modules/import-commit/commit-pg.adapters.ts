@@ -1,0 +1,304 @@
+/**
+ * Adapter PostgreSQL untuk port SRS-52 (Fase B). Status: PROPOSED.
+ *
+ * Basis: kandidat stacked `bbc66f2` (qa/staging-integrasi) yang memuat migrasi 001–008,
+ * audit append-only (#22/#50) dan staging (#27/#52). Idempotency memerlukan migrasi
+ * PROPOSED `database/migrations/proposed/012_import_commit_idempotency.sql`.
+ *
+ * Yang sengaja BELUM ada di file ini (fail-closed, lihat KONTRAK_SCHEMA_012 §6–§7):
+ * - PreviewReader nyata: #54 belum menyimpan preview (C58-03 OPEN).
+ * - ReferenceRevisionReader nyata: sumber reference revision belum disetujui (10215 butir 7).
+ * - DomainCommitWriter: per kind, dibuat oleh pemilik schema domain (COUNT = SRS-27/010).
+ * Untuk dua port pertama disediakan reader yang selalu menolak dengan SOURCE_REQUIRED.
+ *
+ * Tidak ada pesan driver yang dicetak atau dibungkus sebagai `cause`.
+ */
+import type pg from 'pg';
+import { createAuditRecord, systemClock, type AuditInput, type Clock as AuditClock } from '../audit/audit-event.js';
+import { appendAuditEvent } from '../audit/audit.repository.js';
+import type { AuditService } from '../audit/audit.service.js';
+import { lockStageScope } from '../imports/staging.repository.js';
+import { StageError, type StageActor, type StageMetadata } from '../imports/staging-contract.js';
+import { ImportCommitError } from './commit-errors.js';
+import {
+  IdempotencyKeyTakenError,
+  UnitOfWorkOutcomeUnknownError,
+  type BatchStore,
+  type Clock,
+  type CommitActor,
+  type CommitAuditEvent,
+  type CommitAuditWriter,
+  type CommitAuthorizer,
+  type CommitResult,
+  type DomainCommitWriter,
+  type IdempotencyScope,
+  type IdempotencyStore,
+  type ImportKind,
+  type LockedBatch,
+  type NewIdempotencyRecord,
+  type PreviewReader,
+  type ReferenceRevisionReader,
+  type SafeCommitLogger,
+  type StoredIdempotency,
+  type UnitOfWork,
+} from './commit-ports.js';
+import type { CommitDependencies, MutationDependencies } from './commit.service.js';
+import type { ImportOperation } from './request-hash.js';
+
+/** Client transaksi: selalu PoolClient yang sudah BEGIN, tidak pernah Pool. */
+export type PgTx = pg.PoolClient;
+
+const KINDS: readonly ImportKind[] = ['EXPECTED', 'COMMITMENT', 'RECEIVING', 'STOCK', 'COUNT'];
+const STAGE_ROLES: readonly StageActor['role'][] = ['PURCHASING', 'WAREHOUSE', 'PRODUCTION', 'MANAGEMENT'];
+/** Nama constraint unique yang boleh dipetakan ke IdempotencyKeyTakenError. */
+const IDEMPOTENCY_UNIQUE_CONSTRAINTS = new Set(['idempotency_records_idempotency_key_key', 'uq_srs52_idempotency_scope']);
+
+function sqlState(error: unknown): string | undefined {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' ? code : undefined;
+}
+
+function constraintName(error: unknown): string | undefined {
+  const name = (error as { constraint?: unknown } | null)?.constraint;
+  return typeof name === 'string' ? name : undefined;
+}
+
+/**
+ * BEGIN READ COMMITTED → work → COMMIT.
+ *
+ * READ COMMITTED disengaja: setelah `SELECT … FOR UPDATE` pada batch menunggu transaksi
+ * lain, statement berikutnya (pembacaan idempotency) melihat record yang baru ter-commit,
+ * sehingga request kedua dengan key/body sama menjadi replay. Pada REPEATABLE READ
+ * snapshot diambil sebelum menunggu dan replay tidak terlihat.
+ */
+export class PgUnitOfWork implements UnitOfWork<PgTx> {
+  constructor(private readonly pool: Pick<pg.Pool, 'connect'>) {}
+
+  async transaction<T>(work: (tx: PgTx) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect();
+    let discard = false;
+    let committing = false;
+    try {
+      await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+      const result = await work(client);
+      committing = true;
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      if (committing) {
+        // COMMIT terkirim tetapi hasilnya tidak diketahui: bukan bukti rollback.
+        discard = true;
+        throw new UnitOfWorkOutcomeUnknownError();
+      }
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        discard = true;
+      }
+      throw error;
+    } finally {
+      client.release(discard);
+    }
+  }
+}
+
+function toLockedBatch(row: Record<string, unknown>): LockedBatch {
+  const kind = row.kind as ImportKind;
+  const mode = row.mode;
+  if (!KINDS.includes(kind) || (mode !== 'UJI' && mode !== 'ACTUAL') || typeof row.state !== 'string') {
+    throw new Error('IMPORT_BATCH_SHAPE_INVALID');
+  }
+  return {
+    id: String(row.id),
+    kind,
+    warehouse_id: String(row.warehouse_id),
+    mode,
+    state: row.state,
+    created_by: row.created_by === null ? null : String(row.created_by),
+  };
+}
+
+export class PgBatchStore implements BatchStore<PgTx> {
+  async lockForUpdate(tx: PgTx, batchId: string): Promise<LockedBatch | null> {
+    const result = await tx.query(
+      `SELECT id, kind, warehouse_id, mode, status AS state, created_by
+         FROM import_batches WHERE id = $1 FOR UPDATE`,
+      [batchId],
+    );
+    return result.rowCount === 1 ? toLockedBatch(result.rows[0]) : null;
+  }
+
+  async markCommitted(tx: PgTx, batchId: string, at: Date): Promise<void> {
+    await this.transition(tx, batchId, ['VALIDATED'], 'COMMITTED', at);
+  }
+
+  async markCancelled(tx: PgTx, batchId: string, at: Date): Promise<void> {
+    await this.transition(tx, batchId, ['STAGED', 'VALIDATED'], 'CANCELLED', at);
+  }
+
+  /** Guard ganda di SQL: batch sudah dikunci, tetapi state tetap diperiksa saat UPDATE. */
+  private async transition(tx: PgTx, batchId: string, from: string[], to: string, at: Date): Promise<void> {
+    const result = await tx.query(
+      `UPDATE import_batches SET status = $2, updated_at = $3
+        WHERE id = $1 AND status = ANY($4::text[])`,
+      [batchId, to, at, from],
+    );
+    if (result.rowCount !== 1) throw new ImportCommitError('STATE_CONFLICT');
+  }
+}
+
+/**
+ * Otorisasi ulang di dalam transaksi memakai `lockStageScope` kandidat #27 (role per kind,
+ * user aktif, assignment gudang aktif, FOR SHARE). Ditambah syarat pemilik batch,
+ * sejalan dengan `readOwnedStaging` untuk SRS-51. Kebijakan final SRS-47/48 belum
+ * tersedia; syarat pemilik bersifat fail-closed dan PROPOSED.
+ */
+export class PgCommitAuthorizer implements CommitAuthorizer<PgTx> {
+  async authorize(tx: PgTx, actor: CommitActor, batch: LockedBatch, _operation: ImportOperation): Promise<boolean> {
+    if (!STAGE_ROLES.includes(actor.role as StageActor['role'])) return false;
+    if (batch.created_by === null || batch.created_by !== actor.actor_id) return false;
+    const stageActor: StageActor = {
+      actor_id: actor.actor_id,
+      role: actor.role as StageActor['role'],
+      warehouse_ids: actor.warehouse_ids,
+    };
+    try {
+      // cutoff_id sengaja tidak dikirim: cutoff divalidasi saat staging/validasi, bukan saat commit.
+      await lockStageScope(tx, stageActor, { kind: batch.kind, warehouse_id: batch.warehouse_id, mode: batch.mode } as StageMetadata);
+      return true;
+    } catch (error) {
+      if (error instanceof StageError && error.code === 'ACCESS_DENIED') return false;
+      throw error;
+    }
+  }
+}
+
+function toCommitResult(value: unknown): CommitResult {
+  const payload = value as Record<string, unknown> | null;
+  if (
+    typeof payload !== 'object' || payload === null || Array.isArray(payload) ||
+    typeof payload.batch_id !== 'string' || payload.state !== 'COMMITTED' ||
+    !Number.isSafeInteger(payload.committed_count) || (payload.committed_count as number) < 0
+  ) {
+    throw new Error('IDEMPOTENCY_RECORD_INVALID');
+  }
+  return { batch_id: payload.batch_id, state: 'COMMITTED', committed_count: payload.committed_count as number };
+}
+
+/** Memerlukan migrasi PROPOSED 012. */
+export class PgIdempotencyStore implements IdempotencyStore<PgTx> {
+  async find(tx: PgTx, scope: IdempotencyScope): Promise<StoredIdempotency | null> {
+    const result = await tx.query(
+      `SELECT request_hash, batch_id, response_payload
+         FROM idempotency_records
+        WHERE actor_id = $1 AND action_type = $2 AND idempotency_key = $3`,
+      [scope.actor_id, scope.operation, scope.idempotency_key],
+    );
+    if (result.rowCount === 0) return null;
+    const row = result.rows[0];
+    if (typeof row.request_hash !== 'string' || typeof row.batch_id !== 'string') {
+      throw new Error('IDEMPOTENCY_RECORD_INVALID');
+    }
+    return { request_hash: row.request_hash, batch_id: row.batch_id, response: toCommitResult(row.response_payload) };
+  }
+
+  async insertSucceeded(tx: PgTx, record: NewIdempotencyRecord): Promise<void> {
+    try {
+      await tx.query(
+        `INSERT INTO idempotency_records
+           (idempotency_key, actor_id, action_type, status, response_payload, expires_at, request_hash, batch_id)
+         VALUES ($1, $2, $3, 'SUCCEEDED', $4::jsonb, $5, $6, $7)`,
+        [record.idempotency_key, record.actor_id, record.operation, JSON.stringify(record.response),
+          record.expires_at, record.request_hash, record.batch_id],
+      );
+    } catch (error) {
+      if (sqlState(error) === '23505' && IDEMPOTENCY_UNIQUE_CONSTRAINTS.has(constraintName(error) ?? '')) {
+        throw new IdempotencyKeyTakenError();
+      }
+      throw error;
+    }
+  }
+}
+
+/**
+ * Memetakan event port SRS-52 ke skema audit #22.
+ * `committed_count` tidak ada di allowlist `context_safe` #22 (strict), sehingga dipetakan
+ * ke `row_count` (jumlah baris yang ter-commit). Pemetaan ini PROPOSED; menambah field
+ * baru memerlukan perubahan file audit milik #22 (10215 butir 1).
+ */
+export function toAuditInput(event: CommitAuditEvent): AuditInput {
+  const { committed_count: committedCount, ...context } = event.context_safe;
+  return {
+    actor_id: event.actor_id,
+    warehouse_id: event.warehouse_id,
+    mode: event.mode,
+    batch_id: event.batch_id,
+    action: event.action,
+    outcome: event.outcome,
+    correlation_id: event.correlation_id,
+    context_safe: committedCount === undefined ? context : { ...context, row_count: committedCount },
+  };
+}
+
+export class PgCommitAuditWriter implements CommitAuditWriter<PgTx> {
+  constructor(
+    private readonly audit: Pick<AuditService, 'recordOutcome'>,
+    private readonly clock: AuditClock = systemClock,
+  ) {}
+
+  async appendInTransaction(tx: PgTx, event: CommitAuditEvent): Promise<void> {
+    await appendAuditEvent(tx, createAuditRecord(toAuditInput(event), this.clock));
+  }
+
+  /** `recordOutcome` sudah mencatat AUDIT_UNAVAILABLE sendiri; gagal tidak dilempar dua kali. */
+  async recordAfterRollback(event: CommitAuditEvent): Promise<void> {
+    await this.audit.recordOutcome(toAuditInput(event));
+  }
+}
+
+/** Sumber preview tersimpan belum ada (C58-03). Menolak, bukan mengarang preview. */
+export const sourceRequiredPreviewReader: PreviewReader<PgTx> = {
+  async read() {
+    throw new ImportCommitError('SOURCE_REQUIRED');
+  },
+};
+
+/** Sumber reference revision belum disetujui (10215 butir 7). Timestamp bukan revisi bisnis. */
+export const sourceRequiredReferenceReader: ReferenceRevisionReader<PgTx> = {
+  async current() {
+    throw new ImportCommitError('SOURCE_REQUIRED');
+  },
+};
+
+export interface PgCommitWiring {
+  pool: Pick<pg.Pool, 'connect'>;
+  audit: Pick<AuditService, 'recordOutcome'>;
+  clock: Clock;
+  logger: SafeCommitLogger;
+  /** Wajib eksplisit; gunakan `sourceRequiredPreviewReader` sampai C58-03 diputuskan. */
+  previews: PreviewReader<PgTx>;
+  /** Wajib eksplisit; gunakan `sourceRequiredReferenceReader` sampai butir 7 diputuskan. */
+  references: ReferenceRevisionReader<PgTx>;
+  writers: readonly DomainCommitWriter<PgTx>[];
+}
+
+export function createPgMutationDependencies(wiring: Pick<PgCommitWiring, 'pool' | 'audit' | 'clock' | 'logger'>): MutationDependencies<PgTx> {
+  return {
+    unitOfWork: new PgUnitOfWork(wiring.pool),
+    batches: new PgBatchStore(),
+    authorizer: new PgCommitAuthorizer(),
+    audit: new PgCommitAuditWriter(wiring.audit, wiring.clock),
+    clock: wiring.clock,
+    logger: wiring.logger,
+  };
+}
+
+export function createPgCommitDependencies(wiring: PgCommitWiring): CommitDependencies<PgTx> {
+  return {
+    ...createPgMutationDependencies(wiring),
+    previews: wiring.previews,
+    references: wiring.references,
+    writers: wiring.writers,
+    idempotency: new PgIdempotencyStore(),
+  };
+}
