@@ -17,12 +17,32 @@ export interface AuthActor {
   sessionRevoked?: boolean;
 }
 
+/**
+ * Konteks otorisasi. Seluruh nilai WAJIB berasal dari sumber tepercaya di sisi server,
+ * bukan dari payload/query/body klien:
+ *
+ * - `warehouseId`: penugasan gudang pada sesi terautentikasi (`AuthActor.warehouseIds`).
+ *   Untuk staging, nilai ini harus sudah divalidasi server terhadap sesi sebelum dipakai.
+ * - `batchOwnerId`: kolom owner pada baris `import_batches` yang dibaca dari database.
+ * - `mode` dan `batchId`: nilai batch tersimpan, bukan nilai yang dikirim klien.
+ *
+ * `authorize` bersifat fail-closed: nilai yang tidak tersedia atau kosong menghasilkan
+ * `DENY_*`, sehingga pemanggil yang lupa mengisi konteks server tidak pernah mendapat izin.
+ * Kontrak provenance ini diuji pada `authorizer.test.ts` dan `preview-service.test.ts`.
+ */
 export interface AuthzScope {
   warehouseId?: string | null;
   mode: DataMode;
   batchOwnerId?: string | null;
   batchId?: string | null;
 }
+
+/**
+ * Alias dokumentasi untuk `AuthzScope` yang dibangun dari sesi dan baris batch server-side.
+ * Tidak menambah pengecekan runtime; provenance ditegakkan oleh pemanggil dan sifat
+ * fail-closed `authorize`.
+ */
+export type TrustedAuthzScope = AuthzScope;
 
 export interface AuthDecision {
   allowed: boolean;
