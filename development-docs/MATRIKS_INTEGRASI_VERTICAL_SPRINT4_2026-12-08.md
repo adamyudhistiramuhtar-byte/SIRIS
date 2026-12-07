@@ -15,6 +15,7 @@ Pemeriksaan dilakukan pada isolated clone `/private/tmp/siris-srs34`, branch ker
 - Tidak ditemukan middleware autentikasi/otorisasi runtime di `apps/api/src`; matriks akses frontend hanya menyaring menu/route dan tidak dapat menjadi kontrol backend.
 - Modul supplier metrics dan reconciliation adalah fungsi domain yang terisolasi. Modul tersebut belum menjadi endpoint bisnis yang dipanggil dari UI.
 - PR #54 menyediakan kontrak session/authorizer/preview terisolasi dan secara eksplisit tidak mengklaim runtime authentication, endpoint HTTP, persistence, atau integrasi staging.
+- `develop` hanya memiliki migration 001–003. Audit migration 004 dan staging migration 006 hanya ada pada ancestry kandidat PR #27; migration 006 mereferensikan `cutoff_contexts`, yang belum tersedia pada `develop`.
 
 ## Matriks implementasi use case
 
@@ -45,7 +46,7 @@ Pemeriksaan dilakukan pada isolated clone `/private/tmp/siris-srs34`, branch ker
 | Role, warehouse, dan object authorization runtime | Authorizer PR #54 terisolasi; Jira SRS-48 `In Progress` | Luthfi | Hubungkan actor dari session tepercaya ke middleware/API; deny-by-default tetap berlaku. |
 | Staging dan normalized source | Belum ada endpoint bisnis di develop; Jira SRS-50 `In Progress` | Adam | Selesaikan adapter `StageAuthorizer`/`readOwnedStaging`, normalizer, serta route hanya setelah otorisasi tersedia. |
 | Atomic commit/idempotency | Jira SRS-52 `In Progress`; tidak terpasang ke develop | Dwi | Selesaikan persistence transaksi, rollback, retry dan evidence pada PostgreSQL UJI; UC-11/12 bukan mutasi. |
-| UI import | PR #17 open, target `develop`, komponen wizard terisolasi | Vassell/kontributor PR | Review serta pasang route/page melalui integrasi yang tidak menggandakan komponen; pastikan wizard mengirim request ke API nyata. |
+| UI import | PR #17 open, head `e10b0f5497ccf744247f16da8c3746fba2d32a21`, base SHA `28b85013184750a67e8a7ef816a68ed4c068d454` | Vassell/kontributor PR | Review serta pasang route/page melalui integrasi yang tidak menggandakan komponen; pastikan wizard mengirim request ke API nyata. Base PR belum sama dengan baseline develop sesi ini. |
 | History API | PR #74 open, target `develop`, 3 file berubah | Kontributor PR #74 | Tinjau service domain dan sediakan endpoint setelah auth/warehouse scope aktif; pindahkan sumber data UC-07 dari fixture browser ke API. |
 | API inbound lainnya | PR #72/#73/#75 open, target `develop` | Pemilik PR masing-masing | Review kontrak dan implementasi domain; belum ada bukti route/auth/persistence lengkap. |
 
@@ -55,11 +56,33 @@ Belum ada vertical business flow yang dapat dipasang dengan aman pada `develop`:
 
 Ini bukan klaim bahwa implementasi paralel harus berhenti. Implementasi komponen/service terisolasi tetap dapat berjalan pada branch pemiliknya sesuai Jira. Handoff untuk integrasi runtime adalah: (1) session middleware nyata, (2) actor tepercaya dan authorization adapter, (3) staging/repository yang konsisten, lalu (4) vertical flow UC-01 dari upload hingga preview/history. Sebelum seluruh gate tersebut tersedia, status user-facing use case tidak boleh dinaikkan menjadi COMPLETE atau READY FOR SPRINT 5 QA.
 
+## Implementasi paralel SRS-50 — pembaruan sesi
+
+Pada branch kerja terpisah berbasis `cf83dc46647dbc6baef2f679bd1a1cc1e84ece47`, dua source file staging dipilih secara eksplisit dari commit `5223bd3ef7df79768e25e35d1810eef58fbdb1b4` (candidate PR #27): `staging-contract.ts` dan `fixture-source-adapter.ts`. Branch PR #27 tidak di-cherry-pick secara keseluruhan. PR #27 live masih berbasis `integration/adam-20261121` (`17e0a1a…`) dan diff-nya menghapus modul yang tersedia di baseline develop; branch tersebut tidak aman untuk digabung utuh.
+
+Ditambahkan `validation-bridge.ts` sebagai orkestrator internal tanpa route atau persistence. Bridge memeriksa scope batch UJI dan memerlukan resolver eksplisit untuk memetakan versi source adapter ke normalized contract version; hasil dan error validator diteruskan tanpa membuat success palsu. Resolver belum dihubungkan ke implementasi SRS-34 pada PR #70.
+
+**Contract gap ditemukan:** source adapter memakai versi `uji-fixture/proposed-0.1`, sedangkan validator kandidat PR #70 menerima normalized `contractVersion: proposed-0.1`. Kandidat staging menyimpan satu `contract_version` untuk memilih adapter. Sebelum integrasi runtime, SRS-50/SRS-34/SRS-58 perlu menyetujui mapping kedua versi ini dan memastikan identitas adapter tetap dapat ditelusuri. Bridge menolak jika mapping tidak diinjeksi; tidak ada mapping default.
+
+| Tahap pipeline | Status | Batas |
+|---|---|---|
+| Parse fixture JSON dan structural validation | **IMPLEMENTED** | Hanya UJI `proposed-0.1`; bukan parser CSV/XLSX mitra. |
+| Normalisasi row | **IMPLEMENTED** | Decimal tetap string; COUNT null berbeda dari nol. |
+| Mapping staged rows ke validator | **PARTIAL / READY FOR INTEGRATION** | Bridge internal siap, tetapi memerlukan resolver versi dan service #70 terintegrasi. |
+| Business validation | **BLOCKED** | Implementasi validator masih PR #70, belum ada di develop. |
+| Persistence/staging DB | **BLOCKED** | Kandidat memerlukan migration audit 004 dan staging 006; migration 006 bergantung pada `cutoff_contexts` yang belum tersedia di develop. |
+| Preview/API/authorization runtime | **BLOCKED** | Tidak ada route bisnis/auth middleware di develop; PR #54 belum runtime. |
+| Commit, audit, history | **BLOCKED** | Memerlukan SRS-52, integrasi database, dan otorisasi runtime. |
+
+Tes unit parser/bridge: 14 PASS. Tes mencakup lima fixture UJI, unknown field, row-number duplicate, component mismatch, decimal/null handling, penolakan ACTUAL, mapping versi eksplisit, fail-closed saat mapping hilang, dan propagasi error validator. Validator spy hanya digunakan pada unit boundary; bukan bukti validator runtime SRS-34.
+
 ## Verifikasi dan batas
 
 - Baseline GitHub `develop`: `cf83dc46647dbc6baef2f679bd1a1cc1e84ece47`.
 - CI `push` pada baseline: GitHub Actions run `47674142544`, conclusion `success`.
 - Combined commit status saat diperiksa tidak menampilkan status checks (`statuses: []`); run Actions di atas adalah evidence CI yang ditemukan.
-- PR #17, #54, #70, #72, #73, #74, dan #75 terverifikasi open, base `develop`, non-draft, dan mergeable pada saat audit. Status tersebut tidak berarti review/acceptance selesai.
-- Tidak ada perubahan kode atau test yang dilakukan pada sesi ini; karenanya tidak ada klaim PASS baru.
-- Browser E2E, PostgreSQL integration, dan business-flow acceptance: **NOT RUN** pada audit ini.
+- PR #17, #27, #50, #52, #54, #70, #71, #72, #73, #74, dan #75 live masih open. #27, #50, #52, dan #71 stacked pada branch kandidat; #54 memakai base SHA lama `0ff9e4a…`, #17 base SHA `28b8501…`, sedangkan #70 dan #72–75 memakai baseline develop `cf83dc4…`. Mergeable tidak berarti sudah direview atau aman diintegrasikan.
+- CI PR #70 pada HEAD `b3253627b6ac63d80b18485f7d4167bd10cd3f99`: run `47893056683`, success. PR tersebut tetap terpisah dari branch kerja ini.
+- File pada branch kerja: `staging-contract.ts`, `fixture-source-adapter.ts`, `fixture-source-adapter.test.ts`, `validation-bridge.ts`, dan `validation-bridge.test.ts`; pipeline ini belum dipasang ke route API.
+- API tests: **143 PASS, 0 FAIL**; workspace typecheck, lint, build, dan repository check **PASS**; repository check setelah semua lima file baru ditambahkan ke index: 172 file, 0 findings. `git diff --check` **PASS**.
+- PostgreSQL integration, browser E2E, dan business-flow acceptance: **NOT RUN**. Full web test suite tidak dijalankan karena perubahan sesi ini hanya menyentuh API internal.
