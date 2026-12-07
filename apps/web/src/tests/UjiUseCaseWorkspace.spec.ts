@@ -72,6 +72,26 @@ describe('UjiUseCaseWorkspace', () => {
     expect(wrapper.get('main').attributes('aria-busy')).toBe('false');
   });
 
+  it('merender finding batch dan committed snapshot sebagai baris berbeda', async () => {
+    harness.post.mockResolvedValueOnce({ data: {
+      status: 'VALID', errorCount: 0, warningCount: 2, rowCount: 2, fingerprint: 'b'.repeat(64),
+      issues: [
+        { id: 'warn-current-batch', severity: 'WARNING', code: 'DUPLICATE_SOURCE', message: 'Duplicate dalam batch.', decisionStatus: 'PROPOSED', diagnosticOrigin: 'CURRENT_BATCH' },
+        { id: 'warn-committed-snapshot', severity: 'WARNING', code: 'DUPLICATE_SOURCE', message: 'Ada pada committed snapshot.', decisionStatus: 'PROPOSED', diagnosticOrigin: 'COMMITTED_SNAPSHOT' },
+      ],
+      structural_validation: 'NOT RUN', scenario: 'valid', selected_case: null,
+    } });
+    const wrapper = mount(UjiUseCaseWorkspace);
+    await flushPromises();
+    await wrapper.get('button').trigger('click');
+    await flushPromises();
+
+    expect(wrapper.get('tbody').findAll('tr')).toHaveLength(2);
+    expect(wrapper.text()).toContain('CURRENT_BATCH');
+    expect(wrapper.text()).toContain('COMMITTED_SNAPSHOT');
+    expect(wrapper.text()).toContain('2 warning');
+  });
+
   it('mempertahankan pesan sukses reset setelah data UC-15 dimuat ulang', async () => {
     harness.route.meta = { ucId: 'UC-15', title: 'Audit Proses' };
     harness.post.mockResolvedValueOnce({ data: { clearedAuditEvents: 2 } });

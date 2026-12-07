@@ -116,6 +116,7 @@ export function createImportValidationService(dependencies: ImportValidationServ
       businessKey?: string;
       businessKeyValue?: string;
       component?: string;
+      diagnosticOrigin?: 'CURRENT_BATCH' | 'COMMITTED_SNAPSHOT';
     }): void => {
       issues.push(buildIssue({
         batchId: input.batchId,
@@ -243,6 +244,7 @@ export function createImportValidationService(dependencies: ImportValidationServ
       for (const duplicate of findDuplicateGroups(rows, (row) => JSON.stringify([row.payload.inbound_source_ref, row.payload.event_ref]))) {
         addIssue({
           code: 'DUPLICATE_SOURCE', severity: 'WARNING', decisionStatus: 'PROPOSED', rowNumbers: duplicate.rows.map((row) => row.rowNumber),
+          diagnosticOrigin: 'CURRENT_BATCH',
           businessKey: 'inbound_source_ref+event_ref', businessKeyValue: duplicate.key,
           component: duplicate.rows[0]?.component,
           message: 'Kandidat kunci event COMMITMENT berulang pada batch UJI; temuan tidak memblokir batch.',
@@ -266,6 +268,7 @@ export function createImportValidationService(dependencies: ImportValidationServ
         for (const [key, rowsWithCommittedDuplicate] of committedConflicts) {
           addIssue({
             code: 'DUPLICATE_SOURCE', severity: 'WARNING', decisionStatus: 'PROPOSED',
+            diagnosticOrigin: 'COMMITTED_SNAPSHOT',
             rowNumbers: rowsWithCommittedDuplicate.map((row) => row.rowNumber),
             businessKey: 'inbound_source_ref+event_ref', businessKeyValue: key,
             component: rowsWithCommittedDuplicate[0]?.component,

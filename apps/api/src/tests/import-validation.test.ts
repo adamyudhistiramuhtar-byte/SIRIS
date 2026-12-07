@@ -117,6 +117,58 @@ describe('SRS-34 business/reference validator Fase A', () => {
     expect(issue?.severity).toBe('WARNING');
   });
 
+  it('memberi identity berbeda pada duplicate batch dan committed snapshot yang overlap', async () => {
+    const input = fixtureInput('COMMITMENT');
+    const firstRow = input.rows[0];
+    const secondRow = input.rows[1];
+    expect(firstRow).toBeDefined();
+    expect(secondRow).toBeDefined();
+    const duplicatedRows = [
+      { ...firstRow!, component: 'commitment-source' },
+      {
+        ...secondRow!,
+        component: 'commitment-source',
+        normalized: {
+          ...secondRow!.normalized,
+          inbound_source_ref: firstRow!.normalized.inbound_source_ref,
+          event_ref: firstRow!.normalized.event_ref,
+        },
+      },
+    ] as typeof input.rows;
+    const committedSnapshot: ReferenceSnapshot = {
+      ...referenceSnapshot,
+      commitments: [{
+        inboundSourceRef: firstRow!.normalized.inbound_source_ref,
+        eventRef: firstRow!.normalized.event_ref,
+        eventType: 'INITIAL',
+        eventAt: '2026-11-09T08:00:00+07:00',
+        committed: true,
+        warehouseId: input.warehouseId,
+        mode: 'UJI',
+      }],
+    };
+
+    const result = await service.validate({
+      ...replaceRows(input, duplicatedRows),
+      referenceSnapshot: committedSnapshot,
+    });
+    const repeatedResult = await service.validate({
+      ...replaceRows(input, duplicatedRows),
+      referenceSnapshot: committedSnapshot,
+    });
+    const duplicateFindings = result.issues.filter((issue) => issue.code === 'DUPLICATE_SOURCE');
+
+    expect(duplicateFindings).toHaveLength(2);
+    expect(new Set(duplicateFindings.map((issue) => issue.id)).size).toBe(2);
+    expect(duplicateFindings.map((issue) => issue.diagnosticOrigin)).toEqual(expect.arrayContaining(['CURRENT_BATCH', 'COMMITTED_SNAPSHOT']));
+    expect(duplicateFindings.map((issue) => issue.id)).toEqual(repeatedResult.issues
+      .filter((issue) => issue.code === 'DUPLICATE_SOURCE')
+      .map((issue) => issue.id));
+    expect(result.warningCount).toBe(duplicateFindings.length);
+    expect(result.errorCount).toBe(0);
+    expect(result.status).toBe('VALID');
+  });
+
   it('melaporkan event_ref yang berulang terhadap committed snapshot secara nonblocking', async () => {
     const input = fixtureInput('COMMITMENT');
     const snapshot = {

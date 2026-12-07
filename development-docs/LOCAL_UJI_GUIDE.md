@@ -1,6 +1,6 @@
 # Panduan Lokal UJI SIRIS
 
-Panduan ini menjelaskan workbench sintetis UJI pada branch `feature/SRS-34-business-validator`. Snapshot PR #70 yang diperiksa untuk remediasi menargetkan `develop` dan berstatus Draft; panduan ini tidak menyatakan PR telah merged atau terintegrasi ke `develop`. Periksa metadata PR sebelum menggunakan branch atau commit tertentu.
+Panduan ini menjelaskan workbench sintetis UJI pada branch `feature/SRS-34-business-validator`. Pemeriksaan live 8 Desember 2026 mendapati PR #70 Open, non-Draft, dan menargetkan `develop`; PR belum merged. Periksa metadata PR sebelum menggunakan branch atau commit tertentu.
 
 ## Prasyarat dan instalasi
 
@@ -57,7 +57,7 @@ Hash password pada SQL seed adalah hash dummy. Aplikasi saat ini belum memverifi
 2. Lewati layar masuk simulasi dengan input nonkosong bila halaman login ditampilkan.
 3. Pilih role demo yang sesuai. Navigasi mengikuti matriks PURCHASING, WAREHOUSE, PRODUCTION, dan MANAGEMENT. Header `X-SIRIS-UJI-Role` dapat diubah oleh client dan hanya dipakai untuk simulasi UJI. Pemeriksaan role API pada workbench bukan autentikasi atau authorization produksi dan bukan security boundary.
 4. Gunakan pencarian baris dan **Lihat detail** untuk memeriksa dataset pada layar.
-5. Untuk UC-01, UC-02, UC-03, UC-09, dan UC-10, pilih skenario fixture lalu klik **Jalankan validasi UJI**. Hasil berisi issue bisnis, status, versi, dan fingerprint yang dihitung backend.
+5. Untuk UC-01, UC-02, UC-03, UC-09, dan UC-10, pilih skenario fixture lalu klik **Jalankan validasi UJI**. Hasil berisi issue bisnis, status, versi, dan fingerprint yang dihitung backend. Diagnostic COMMITMENT dapat menampilkan asal `CURRENT_BATCH` atau `COMMITTED_SNAPSHOT`; keduanya tetap warning PROPOSED dan bukan aturan keunikan final.
 6. Pada UC-15, **Reset dataset UJI** menghapus event audit simulasi in-memory. Fixture sumber bersifat tetap. Restart API juga mengosongkan event audit.
 
 | Use case | Role yang dapat membuka | Interaksi UJI dan batas |

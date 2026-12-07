@@ -66,4 +66,12 @@ Status `VALID`/`INVALID`, identitas issue deterministik, dan fingerprint diberi 
 
 ## Validasi yang dieksekusi
 
-Pada verifikasi remediation branch ini, unit test `apps/api/src/tests/import-validation.test.ts`: **31/31 PASS**. Full API suite **179 PASS, 13 migration tests SKIPPED** karena database migrasi tidak dikonfigurasi; full web suite **197 PASS**. Typecheck, lint tanpa warning, build, `git diff --check`, dan repository check `182 file / 0 temuan` PASS. PostgreSQL integration, browser E2E, dan business-flow acceptance tidak dijalankan; hasil tersebut bukan bagian dari unit/API suite.
+## Investigasi P2 — identity collision lintas sumber diagnostic
+
+**Hasil: REPRODUCED dan diperbaiki.** Dengan dua baris COMMITMENT yang memiliki pasangan `(inbound_source_ref, event_ref)` sama, serta pasangan itu ada dalam committed snapshot scope yang sama, service menghasilkan dua finding: duplicate current batch dan conflict committed snapshot. Sebelum perbaikan, keduanya memiliki semua field identity sama karena origin tidak disertakan; test service memperlihatkan dua finding dengan satu `issue.id`. Karena UI menggunakan `:key="issue.id"`, ini berisiko menjadi duplicate Vue key. `warningCount` saat itu tetap menghitung dua objek finding, tetapi tidak dapat membedakan asalnya.
+
+Perbaikan menambahkan diagnostic origin deterministik `CURRENT_BATCH` dan `COMMITTED_SNAPSHOT` pada identity dan hasil finding. Kedua warning tetap terpisah karena berasal dari dua sumber evidence; masing-masing mempertahankan severity WARNING dan status keputusan PROPOSED. `warningCount` tetap dua dan selaras dengan dua baris yang dirender. Origin adalah metadata diagnostic internal Fase A, bukan keputusan business rule atau klaim kontrak publik SRS-51. Input sama menghasilkan IDs sama; kedua origin menghasilkan IDs berbeda.
+
+Regression service-level menjalankan overlap kedua jalur, memeriksa dua ID unik dan deterministik, dua warning, `errorCount` nol, serta status batch VALID. Regression web memeriksa kedua baris dan origin tampil tanpa key collision.
+
+Pada verifikasi terbaru setelah P2, unit test `apps/api/src/tests/import-validation.test.ts` memiliki **32/32 PASS**, API suite **180 PASS / 13 migration tests SKIPPED**, dan web suite **198 PASS**. Typecheck, lint, build, `git diff --check`, dan repository check **183 file / 0 temuan** PASS. Hasil GitHub Actions pada commit baru dicatat di laporan sesi setelah push. PostgreSQL integration, browser E2E, dan business-flow acceptance tidak dijalankan; hasil tersebut bukan bagian dari unit/API suite.

@@ -3,6 +3,7 @@ export type ImportKind = typeof importKinds[number];
 export type ValidationMode = 'UJI' | 'ACTUAL';
 export type ValidationSeverity = 'ERROR' | 'WARNING';
 export type DecisionStatus = 'ACCEPTED' | 'PROPOSED' | 'OPEN DECISION' | 'SOURCE REQUIRED';
+export type ValidationDiagnosticOrigin = 'CURRENT_BATCH' | 'COMMITTED_SNAPSHOT';
 
 export interface ExpectedRow {
   source_ref: string;
@@ -161,6 +162,7 @@ export interface BusinessValidationIssue {
   reason: string;
   decisionStatus: DecisionStatus;
   component: string;
+  diagnosticOrigin?: ValidationDiagnosticOrigin;
 }
 
 export interface ValidationBatchContext {

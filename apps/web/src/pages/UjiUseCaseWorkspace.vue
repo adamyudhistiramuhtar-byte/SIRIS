@@ -15,7 +15,7 @@ interface WorkbenchModel {
 }
 interface ValidationResult {
   status: string; errorCount: number; warningCount: number; rowCount: number; fingerprint: string;
-  issues: Array<{ id: string; severity: 'ERROR' | 'WARNING'; code: string; message: string; rowNumber?: number; field?: string; decisionStatus: string }>;
+  issues: Array<{ id: string; severity: 'ERROR' | 'WARNING'; code: string; message: string; rowNumber?: number; field?: string; decisionStatus: string; diagnosticOrigin?: 'CURRENT_BATCH' | 'COMMITTED_SNAPSHOT' }>;
   structural_validation: string; scenario: string; selected_case: { case_id: string; description: string; expected_issue?: string } | null;
 }
 
@@ -259,13 +259,13 @@ onMounted(load);
         class="uji-workspace__table-wrap"
       >
         <table>
-          <thead><tr><th>Severity</th><th>Code</th><th>Baris</th><th>Field</th><th>Status aturan</th><th>Pesan</th></tr></thead>
+          <thead><tr><th>Severity</th><th>Code</th><th>Baris</th><th>Field</th><th>Status aturan</th><th>Asal diagnosis</th><th>Pesan</th></tr></thead>
           <tbody>
             <tr
               v-for="issue in validation.issues"
               :key="issue.id"
             >
-              <td>{{ issue.severity }}</td><td>{{ issue.code }}</td><td>{{ issue.rowNumber ?? '—' }}</td><td>{{ issue.field ?? '—' }}</td><td>{{ issue.decisionStatus }}</td><td>{{ issue.message }}</td>
+              <td>{{ issue.severity }}</td><td>{{ issue.code }}</td><td>{{ issue.rowNumber ?? '—' }}</td><td>{{ issue.field ?? '—' }}</td><td>{{ issue.decisionStatus }}</td><td>{{ issue.diagnosticOrigin ?? '—' }}</td><td>{{ issue.message }}</td>
             </tr>
           </tbody>
         </table>

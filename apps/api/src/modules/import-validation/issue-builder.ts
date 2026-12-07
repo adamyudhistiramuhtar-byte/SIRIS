@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { BusinessValidationIssue, DecisionStatus, ValidationSeverity } from './types.js';
+import type { BusinessValidationIssue, DecisionStatus, ValidationDiagnosticOrigin, ValidationSeverity } from './types.js';
 
 export interface IssueInput {
   batchId: string;
@@ -16,13 +16,14 @@ export interface IssueInput {
   message: string;
   reason: string;
   decisionStatus: DecisionStatus;
+  diagnosticOrigin?: ValidationDiagnosticOrigin;
 }
 
 export function buildIssue(input: IssueInput): BusinessValidationIssue {
   const affectedRowNumbers = [...new Set(input.rowNumbers ?? [])].sort((a, b) => a - b);
   const component = input.component ?? 'file';
   const scopeKey = `${input.kind}|warehouse:${input.warehouseId}|mode:${input.mode}`;
-  const identity = [
+  const identityParts = [
     input.batchId,
     input.kind,
     scopeKey,
@@ -33,7 +34,9 @@ export function buildIssue(input: IssueInput): BusinessValidationIssue {
     input.businessKeyValue ?? '',
     affectedRowNumbers.join(','),
     input.field ?? '',
-  ].join('|');
+  ];
+  if (input.diagnosticOrigin) identityParts.push(`origin:${input.diagnosticOrigin}`);
+  const identity = identityParts.join('|');
   const prefix = input.severity === 'WARNING' ? 'warn_' : 'err_';
   const id = `${prefix}${createHash('sha1').update(identity).digest('hex').slice(0, 16)}`;
   return {
@@ -49,6 +52,7 @@ export function buildIssue(input: IssueInput): BusinessValidationIssue {
     reason: input.reason,
     decisionStatus: input.decisionStatus,
     component,
+    ...(input.diagnosticOrigin ? { diagnosticOrigin: input.diagnosticOrigin } : {}),
   };
 }
 
