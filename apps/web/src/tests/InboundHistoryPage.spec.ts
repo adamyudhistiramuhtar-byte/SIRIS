@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mount } from '@vue/test-utils';
 import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
+import UjiUseCaseWorkspace from '../pages/UjiUseCaseWorkspace.vue';
 import { router } from '../router';
 import expectedFixture from '../../../../database/fixtures/uji/expected.proposed-0.1.json';
 import commitmentFixture from '../../../../database/fixtures/uji/commitment.proposed-0.1.json';
@@ -172,7 +173,7 @@ describe('InboundHistoryPage', () => {
 
   it('terdaftar pada rute inbound-history', () => {
     const route = router.getRoutes().find((item) => item.name === 'inbound-history');
-    expect(route?.components?.default).toBe(InboundHistoryPage);
+    expect(route?.components?.default).toBe(UjiUseCaseWorkspace);
     expect(route?.meta.ucId).toBe('UC-07');
   });
 });

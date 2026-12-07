@@ -2,8 +2,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import AppShell from '../layouts/AppShell.vue';
 import HomePage from '../pages/HomePage.vue';
 import LoginPage from '../pages/LoginPage.vue';
-import PlaceholderPage from '../pages/PlaceholderPage.vue';
-import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
+import UjiUseCaseWorkspace from '../pages/UjiUseCaseWorkspace.vue';
 import ForbiddenPage from '../pages/ForbiddenPage.vue';
 import { sessionStore } from '../shared/session/session-context';
 import { FORBIDDEN_ROUTE_NAME, installAccessGuard } from './access-guard';
@@ -46,10 +45,10 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/import-reference',
         name: 'inbound-import-reference',
-        component: PlaceholderPage,
+        component: UjiUseCaseWorkspace,
         meta: {
           title: 'Impor Referensi Inbound',
-          description: 'Impor referensi PO/Inbound EXPECTED dari Erasoft',
+          description: 'Pilih fixture EXPECTED normalized berlabel UJI dan jalankan validasi bisnis.',
           ucId: 'UC-01',
           sprint: 'Sprint 1 (S1-06)',
           role: 'Purchasing',
@@ -58,10 +57,10 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/import-commitment',
         name: 'inbound-import-commitment',
-        component: PlaceholderPage,
+        component: UjiUseCaseWorkspace,
         meta: {
           title: 'Impor Janji Supplier',
-          description: 'Impor komitmen tanggal/jumlah supplier (INITIAL / CHANGE)',
+          description: 'Jalankan fixture event komitmen INITIAL / CHANGE berlabel UJI.',
           ucId: 'UC-02',
           sprint: 'Sprint 2',
           role: 'Purchasing',
@@ -70,10 +69,10 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/import-receiving',
         name: 'inbound-import-receiving',
-        component: PlaceholderPage,
+        component: UjiUseCaseWorkspace,
         meta: {
           title: 'Impor Penerimaan',
-          description: 'Impor data kedatangan fisik RECEIVING dari gudang',
+          description: 'Jalankan fixture penerimaan normalized berlabel UJI.',
           ucId: 'UC-03',
           sprint: 'Sprint 2',
           role: 'Warehouse',
@@ -82,7 +81,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/exceptions',
         name: 'inbound-exceptions',
-        component: PlaceholderPage,
+        component: UjiUseCaseWorkspace,
         meta: {
           title: 'Exception Inbound',
           description: 'Pemeriksaan delivery delay dan quantity mismatch supplier',
@@ -94,7 +93,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/notices',
         name: 'inbound-notices',
-        component: PlaceholderPage,
+        component: UjiUseCaseWorkspace,
         meta: {
           title: 'Pemberitahuan Inbound',
           description: 'Prioritas pemantauan inbound dan peringatan keterlambatan',
@@ -106,7 +105,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'materials/work-orders',
         name: 'materials-work-orders',
-        component: PlaceholderPage,
+        component: UjiUseCaseWorkspace,
         meta: {
           title: 'Referensi Material WO',
           description: 'Pembacaan referensi kebutuhan material work order',
@@ -118,7 +117,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/history',
         name: 'inbound-history',
-        component: InboundHistoryPage,
+        component: UjiUseCaseWorkspace,
         meta: {
           title: 'Riwayat Inbound',
           description: 'Penelusuran kronologis seluruh event inbound terpilih',
@@ -130,7 +129,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/metrics',
         name: 'inbound-metrics',
-        component: PlaceholderPage,
+        component: UjiUseCaseWorkspace,
         meta: {
           title: 'Metrik Supplier',
           description: 'Pemantauan indikator keandalan inbound pemasok',
@@ -143,10 +142,10 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/import-stock',
         name: 'inventory-import-stock',
-        component: PlaceholderPage,
+        component: UjiUseCaseWorkspace,
         meta: {
           title: 'Impor Data Stok',
-          description: 'Impor snapshot saldo akhir stok (QTY AKHIR) gudang',
+          description: 'Tampilkan fixture saldo STOCK dan cutoff UJI tanpa menjumlahkan movement.',
           ucId: 'UC-09',
           sprint: 'Sprint 1 (S1-07)',
           role: 'Warehouse',
@@ -155,10 +154,10 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/import-count',
         name: 'inventory-import-count',
-        component: PlaceholderPage,
+        component: UjiUseCaseWorkspace,
         meta: {
           title: 'Impor Hasil Hitung Fisik',
-          description: 'Impor hasil stock count fisik gudang',
+          description: 'Tampilkan fixture COUNT UJI dengan nilai nol dan null yang dibedakan.',
           ucId: 'UC-10',
           sprint: 'Sprint 2',
           role: 'Warehouse',
@@ -167,7 +166,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/evidence',
         name: 'inventory-evidence',
-        component: PlaceholderPage,
+        component: UjiUseCaseWorkspace,
         meta: {
           title: 'Arsip Bukti Kartu Stok',
           description: 'Pengunggahan bukti foto/dokumen kartu stok fisik',
@@ -180,7 +179,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/reconcile',
         name: 'inventory-reconcile',
-        component: PlaceholderPage,
+        component: UjiUseCaseWorkspace,
         meta: {
           title: 'Rekonsiliasi Stok',
           description: 'Eksekusi perbandingan stok sistem dengan hitung fisik',
@@ -193,7 +192,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/history',
         name: 'inventory-history',
-        component: PlaceholderPage,
+        component: UjiUseCaseWorkspace,
         meta: {
           title: 'Riwayat Selisih Stok',
           description: 'Penelusuran riwayat rekonsiliasi dan hasil selisih',
@@ -205,7 +204,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/metrics',
         name: 'inventory-metrics',
-        component: PlaceholderPage,
+        component: UjiUseCaseWorkspace,
         meta: {
           title: 'Metrik Persediaan',
           description: 'Pemantauan akurasi persediaan dan tingkat selisih stok',
@@ -218,7 +217,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'audit',
         name: 'audit',
-        component: PlaceholderPage,
+        component: UjiUseCaseWorkspace,
         meta: {
           title: 'Audit Proses',
           description: 'Audit log penelusuran proses impor dan rekonsiliasi',

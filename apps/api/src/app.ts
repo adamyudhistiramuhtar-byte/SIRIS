@@ -23,7 +23,7 @@ export function createApp(): Application {
       origin: env.ALLOWED_ORIGIN === '*' ? true : env.ALLOWED_ORIGIN.split(',').map((o) => o.trim()),
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-Correlation-ID'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Correlation-ID', 'X-SIRIS-UJI-Role', 'X-SIRIS-UJI-Mode'],
       exposedHeaders: ['X-Correlation-ID'],
     }),
   );

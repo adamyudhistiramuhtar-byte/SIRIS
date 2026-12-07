@@ -101,7 +101,7 @@ describe('AppShell Component Smoke Test', () => {
   it('Context Strip selalu menampilkan peran, gudang, dan mode', async () => {
     sessionStore.setRole('MANAGEMENT');
     const text = mountShell().text();
-    expect(text).toContain('Peran:');
+    expect(text).toContain('Role demo UJI');
     expect(text).toContain('Management');
     expect(text).toContain('Gudang Bahan Baku (WH-01)');
     expect(text).toContain('MODE UJI');
