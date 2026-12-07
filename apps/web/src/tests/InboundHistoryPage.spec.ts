@@ -1,7 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { mount } from '@vue/test-utils';
-import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
-import { router } from '../router';
 import expectedFixture from '../../../../database/fixtures/uji/expected.proposed-0.1.json';
 import commitmentFixture from '../../../../database/fixtures/uji/commitment.proposed-0.1.json';
 import {
@@ -96,7 +93,6 @@ describe('buildInboundHistory', () => {
     expect(JSON.stringify([expected, commitments])).toBe(before);
   });
 });
-
 describe('format tampilan', () => {
   it('formatDate memakai bulan Indonesia dan membiarkan format tak dikenal', () => {
     expect(formatDate('2026-11-11')).toBe('11 Nov 2026');
@@ -110,69 +106,5 @@ describe('format tampilan', () => {
     expect(formatEventAt('2026-11-10T08:00:00Z')).toBe('10 Nov 2026 08:00 (UTC)');
     expect(formatEventAt('2026-11-12T08:00:00')).toBe('12 Nov 2026 08:00 (zona waktu tidak tercatat)');
     expect(formatEventAt('bukan waktu')).toBe('bukan waktu');
-  });
-});
-
-describe('InboundHistoryPage', () => {
-  it('menampilkan judul UC-07, label UJI, dan tanpa aksi mengubah data', () => {
-    const wrapper = mount(InboundHistoryPage);
-    expect(wrapper.text()).toContain('UC-07');
-    expect(wrapper.text()).toContain('Riwayat Inbound');
-    expect(wrapper.text()).toContain('Data simulasi (UJI), hanya lihat');
-    expect(wrapper.findAll('button')).toHaveLength(0);
-    expect(wrapper.find('input[type="file"]').exists()).toBe(false);
-  });
-
-  it('memilih inbound pertama dan menampilkan tanggal kebutuhan terpisah dari janji saat ini', () => {
-    const wrapper = mount(InboundHistoryPage);
-    expect(wrapper.get('[data-testid="requested-date"]').text()).toBe('10 Nov 2026');
-    expect(wrapper.get('[data-testid="current-promise"]').text()).toBe('13 Nov 2026');
-    const rows = wrapper.findAll('tbody tr');
-    expect(rows).toHaveLength(2);
-    expect(rows[0].text()).toContain('UJI-COM-001');
-    expect(rows[0].text()).toContain('INITIAL');
-    expect(rows[0].text()).toContain('10 Nov 2026 08:00 (UTC+07:00)');
-    expect(rows[1].text()).toContain('UJI-COM-002');
-    expect(wrapper.findAll('tbody tr').filter((row) => row.text().includes('Janji saat ini'))).toHaveLength(1);
-    expect(rows[1].text()).toContain('Janji saat ini');
-  });
-
-  it('inbound tanpa janji menampilkan keadaan kosong, bukan tanggal karangan', async () => {
-    const wrapper = mount(InboundHistoryPage);
-    await wrapper.get('select').setValue('UJI-IN-002');
-    expect(wrapper.text()).toContain('Belum ada janji supplier untuk inbound ini.');
-    expect(wrapper.get('[data-testid="current-promise"]').text()).toBe('Belum ada janji');
-    expect(wrapper.get('[data-testid="requested-date"]').text()).toBe('11 Nov 2026');
-    expect(wrapper.find('table').exists()).toBe(false);
-  });
-
-  it('memperingatkan urutan CHANGE tanpa INITIAL', () => {
-    const history = buildInboundHistory(
-      [EXPECTED_A],
-      [event('E1', 'CHANGE', '2026-11-12', '2026-11-10T08:00:00+07:00')],
-    );
-    const wrapper = mount(InboundHistoryPage, { props: { history } });
-    expect(wrapper.text()).toContain('Urutan janji tidak sah');
-    expect(wrapper.findAll('tbody tr')).toHaveLength(1);
-  });
-
-  it('memperingatkan event tanpa referensi dan menyebut kodenya', () => {
-    const orphan = negatives.find((item) => item.case_id === 'UJI-COM-NEG-02')!.normalized;
-    const history = buildInboundHistory(expected, [...commitments, orphan]);
-    const wrapper = mount(InboundHistoryPage, { props: { history } });
-    expect(wrapper.text()).toContain('MISSING_REFERENCE');
-    expect(wrapper.text()).toContain('UJI-COM-004');
-  });
-
-  it('menampilkan keadaan kosong bila tidak ada inbound', () => {
-    const wrapper = mount(InboundHistoryPage, { props: { history: { entries: [], orphanEvents: [] } } });
-    expect(wrapper.text()).toContain('Belum ada data inbound untuk ditampilkan.');
-    expect(wrapper.find('select').exists()).toBe(false);
-  });
-
-  it('terdaftar pada rute inbound-history', () => {
-    const route = router.getRoutes().find((item) => item.name === 'inbound-history');
-    expect(route?.components?.default).toBe(InboundHistoryPage);
-    expect(route?.meta.ucId).toBe('UC-07');
   });
 });

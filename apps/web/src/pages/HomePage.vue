@@ -14,14 +14,14 @@ import { sessionStore } from '../shared/session/session-context';
 const allQuickTasks = [
   {
     title: 'Impor Referensi Inbound',
-    description: 'Unggah file referensi PO/Inbound EXPECTED dari Erasoft.',
+    description: 'Pilih fixture normalized EXPECTED berlabel UJI.',
     path: '/inbound/import-reference',
     icon: FileSpreadsheet,
     badge: 'UC-01',
   },
   {
     title: 'Impor Data Stok',
-    description: 'Unggah snapshot saldo akhir stok (QTY AKHIR) gudang.',
+    description: 'Pilih fixture STOCK normalized UJI dan lihat saldo cutoff.',
     path: '/inventory/import-stock',
     icon: Boxes,
     badge: 'UC-09',
@@ -52,15 +52,15 @@ const quickTasks = computed(() =>
 
 <template>
   <div class="space-y-6">
-    <!-- Status Banner Fondasi Sprint 1 -->
+    <!-- Status kemampuan lingkungan UJI -->
     <div class="p-4 rounded-lg bg-blue-50 border border-blue-200 flex items-start gap-3">
       <CheckCircle2 class="w-5 h-5 text-siris-primary shrink-0 mt-0.5" />
       <div>
         <h2 class="text-sm font-semibold text-siris-primary">
-          Status Fondasi S1-02 Aktif
+          Ruang Kerja UJI
         </h2>
         <p class="text-xs text-siris-muted mt-0.5">
-          Fondasi monorepo (Vue 3, Express.js, TypeScript, shared contracts) telah siap. Modul aplikasi beroperasi dalam lingkungan pengujian berlabel UJI.
+          Pilih use case melalui navigasi untuk mencoba dataset sintetis UJI. Status pada setiap halaman menjelaskan kemampuan yang tersedia dan batas sumber datanya.
         </p>
       </div>
     </div>
@@ -68,7 +68,7 @@ const quickTasks = computed(() =>
     <!-- Quick Tasks Section: disembunyikan bila tidak ada pintasan yang diizinkan bagi role ini -->
     <div v-if="quickTasks.length > 0">
       <h2 class="text-sm font-bold uppercase tracking-wider text-siris-muted mb-3">
-        Alur Kerja Utama (Sprint 1)
+        Akses Use Case UJI
       </h2>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <router-link

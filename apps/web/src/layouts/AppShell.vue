@@ -3,8 +3,10 @@ import { ref, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Menu, X, LogOut, Warehouse } from 'lucide-vue-next';
 import { ROLE_LABELS } from '../shared/access/access-matrix';
+import { canViewPage, USER_ROLES } from '../shared/access/access-matrix';
 import { getNavigationFor } from '../shared/access/navigation';
 import { sessionStore } from '../shared/session/session-context';
+import type { UserRole } from '@siris/contracts';
 
 const route = useRoute();
 const router = useRouter();
@@ -30,6 +32,12 @@ const currentDescription = computed(() => {
 
 function handleLogout() {
   router.push('/login');
+}
+
+function setDemoRole(role: UserRole) {
+  sessionStore.setRole(role);
+  const ucId = route.meta.ucId as string | undefined;
+  if (ucId && !canViewPage(role, ucId, session.mode)) void router.replace('/');
 }
 </script>
 
@@ -158,13 +166,27 @@ function handleLogout() {
             <!-- Context Strip: design.md §2 signature element -->
             <div class="mt-3 py-1.5 px-3 bg-siris-canvas rounded border border-siris-border flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-siris-muted">
               <span class="font-medium text-siris-ink">Konteks:</span>
-              <span>Peran: <strong class="text-siris-ink font-semibold">{{ roleLabel }}</strong></span>
+              <label class="flex items-center gap-1">Role demo UJI
+                <select
+                  :value="session.role"
+                  aria-label="Ganti role simulasi UJI"
+                  class="rounded border border-siris-border bg-white px-1 py-0.5"
+                  @change="setDemoRole(($event.target as HTMLSelectElement).value as UserRole)"
+                >
+                  <option
+                    v-for="role in USER_ROLES"
+                    :key="role"
+                    :value="role"
+                  >{{ ROLE_LABELS[role] }}</option>
+                </select>
+              </label>
+              <span class="text-amber-800">Simulasi role; bukan autentikasi</span>
               <span class="text-slate-300">|</span>
               <span>Gudang: <strong class="text-siris-ink font-semibold">{{ warehouseName }} ({{ warehouseCode }})</strong></span>
               <span class="text-slate-300">|</span>
               <span>Mode: <strong class="text-amber-700 font-semibold">{{ modeLabel }}</strong></span>
               <span class="text-slate-300">|</span>
-              <span>Periode: <strong class="text-siris-ink font-semibold">Sprint 1 (9–15 Nov 2026)</strong></span>
+              <span>Data: <strong class="text-siris-ink font-semibold">Dataset sintetis berlabel UJI</strong></span>
               <span class="text-slate-300">|</span>
               <span>Koneksi Erasoft: <strong class="text-siris-ink font-semibold">Berkas Impor (Bukan Online Sync)</strong></span>
             </div>
