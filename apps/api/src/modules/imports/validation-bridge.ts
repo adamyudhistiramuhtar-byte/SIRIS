@@ -29,6 +29,7 @@ export interface NormalizedContractResolver {
 
 export interface ValidationBridgeInput {
   batch: StageResult;
+  sourceAdapterVersion: string;
   metadata: StageMetadata;
   rows: readonly {
     row_number: number;
@@ -69,6 +70,7 @@ export function createStagedValidationBridge<Result>(dependencies: {
         batch.kind !== metadata.kind ||
         batch.warehouse_id !== metadata.warehouse_id ||
         batch.contract_version !== metadata.contract_version ||
+        batch.source_adapter_version !== input.sourceAdapterVersion ||
         !/^[0-9a-f]{64}$/.test(batch.source_hash) ||
         !input.validationVersion.trim() ||
         batch.row_count !== input.rows.length
@@ -78,7 +80,7 @@ export function createStagedValidationBridge<Result>(dependencies: {
 
       const normalizedContractVersion = dependencies.resolveContract.resolve(
         batch.kind,
-        batch.contract_version,
+        batch.source_adapter_version,
       );
       if (!normalizedContractVersion?.trim()) throw new StageError('SOURCE_REQUIRED');
 
@@ -103,7 +105,7 @@ export function createStagedValidationBridge<Result>(dependencies: {
       const validation = await dependencies.validate(validationInput);
       return {
         batchId: batch.batch_id,
-        sourceAdapterVersion: batch.contract_version,
+        sourceAdapterVersion: batch.source_adapter_version,
         normalizedContractVersion,
         rowCount: input.rows.length,
         validation,

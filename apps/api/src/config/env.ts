@@ -48,6 +48,10 @@ const envSchema = z.object({
     .default('8')
     .transform((value) => Number(value))
     .pipe(z.number().int().min(1).max(24)),
+  // Zero disables the corresponding UJI import operation. Values are explicit
+  // operational safeguards; DOC-08 import limits/expiry remain PROPOSED.
+  SIRIS_UJI_IMPORT_MAX_BYTES: z.string().default('0').transform(Number).pipe(z.number().int().min(0).max(100_000_000)),
+  SIRIS_UJI_PREVIEW_TTL_SECONDS: z.string().default('0').transform(Number).pipe(z.number().int().min(0).max(86_400)),
   ALLOWED_ORIGIN: z.string().default('http://localhost:5173'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   APP_TIMEZONE: z.string().default('Asia/Jakarta'),

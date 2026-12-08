@@ -23,22 +23,57 @@ const schemas = {
 };
 const rowSchema = z.object({ row_number: z.number().int().positive().safe(),
   component: z.string().optional(), normalized: z.unknown() }).passthrough();
+const fixtureMetadata = z.object({
+  kind: z.enum(['EXPECTED', 'COMMITMENT', 'RECEIVING', 'STOCK', 'COUNT']),
+  warehouse_id: z.string().uuid(),
+  mode: z.literal('UJI'),
+  source_name: z.string().min(1).max(255),
+  source_reference: z.string().min(1).max(128),
+  source_timezone: z.string().min(1).max(64).optional(),
+  cutoff_id: z.string().uuid().optional(),
+  contract_version: z.literal('proposed-0.1'),
+}).passthrough();
+const fixturePackage = (kind: ImportKind) => z.object({
+  kind: z.literal(kind),
+  contract_version: z.literal('proposed-0.1'),
+  metadata: fixtureMetadata,
+  rows: z.array(rowSchema).min(1),
+}).passthrough();
+
+export interface ParsedFixturePackage {
+  kind: ImportKind;
+  source_adapter_version: string;
+  contract_version: string;
+  metadata: Record<string, unknown>;
+  rows: NormalizedSourceRow[];
+}
 
 /** Parser fixture sintetis SRS-37. Bukan parser CSV/XLSX atau header mitra. */
 export class FixtureSourceAdapter implements SourceAdapter {
   readonly version = 'uji-fixture/proposed-0.1';
   readonly components: readonly string[];
   constructor(readonly kind: ImportKind) { this.components = [kind === 'STOCK' ? 'balance' : 'file']; }
-  parse(bytes: Buffer, component: string): NormalizedSourceRow[] {
+  parsePackage(bytes: Buffer, component: string): ParsedFixturePackage {
     try {
-      const file = z.object({ kind: z.literal(this.kind), contract_version: z.literal('proposed-0.1'),
-        rows: z.array(rowSchema).min(1) }).passthrough().parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
+      const file = fixturePackage(this.kind).parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
+      if (file.metadata.kind !== file.kind || file.metadata.contract_version !== file.contract_version) throw new Error();
       const seen = new Set<number>();
-      return file.rows.map((row) => {
+      const rows = file.rows.map((row) => {
         if (seen.has(row.row_number) || (row.component && row.component !== component)) throw new Error();
         seen.add(row.row_number);
-        return { row_number: row.row_number, raw: row, normalized: schemas[this.kind].parse(row.normalized) };
+        return { row_number: row.row_number, component, raw: row, normalized: schemas[this.kind].parse(row.normalized) };
       });
+      return {
+        kind: file.kind,
+        source_adapter_version: this.version,
+        contract_version: file.contract_version,
+        metadata: file.metadata,
+        rows,
+      };
     } catch { throw new StageError('INVALID_FILE'); }
+  }
+
+  parse(bytes: Buffer, component: string): NormalizedSourceRow[] {
+    return this.parsePackage(bytes, component).rows;
   }
 }

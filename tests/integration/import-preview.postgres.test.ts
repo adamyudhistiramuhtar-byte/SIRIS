@@ -1,0 +1,179 @@
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { afterAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { createApp } from '../../apps/api/src/app.js';
+import { env } from '../../apps/api/src/config/env.js';
+import { closeDbPool, getDbPool } from '../../apps/api/src/shared/db/pool.js';
+
+const enabled = process.env.SIRIS_RUN_PG_IMPORT_TESTS === 'true';
+const app = createApp();
+const fixtureUrl = new URL('../../database/fixtures/uji/expected.proposed-0.1.json', import.meta.url);
+
+interface AuthenticatedClient { cookie: string; csrf: string; warehouseIds: string[]; role: string; }
+
+async function login(username: string, password: string): Promise<AuthenticatedClient> {
+  const response = await request(app).post('/api/v1/auth/login')
+    .set('Origin', env.ALLOWED_ORIGIN)
+    .send({ username, password });
+  expect(response.status).toBe(200);
+  const cookies = response.headers['set-cookie'] as unknown as string[];
+  const cookie = cookies.map((item) => item.split(';')[0]).join('; ');
+  const csrf = cookie.match(/(?:^|;\s*)siris_csrf=([^;]+)/)?.[1];
+  expect(csrf).toBeTruthy();
+  return {
+    cookie,
+    csrf: decodeURIComponent(csrf ?? ''),
+    warehouseIds: (response.body.data?.actor?.warehouses ?? []).map((warehouse: { id: string }) => warehouse.id),
+    role: response.body.data?.actor?.role as string,
+  };
+}
+
+function csrfHeaders(client: AuthenticatedClient) {
+  return { Cookie: client.cookie, 'X-CSRF-Token': client.csrf, Origin: env.ALLOWED_ORIGIN };
+}
+
+describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () => {
+  afterAll(async () => closeDbPool());
+
+  it('mengunggah fixture UJI, menyimpan staging, memvalidasi, membaca ulang preview dan menolak scope lain', async () => {
+    const names = ['PURCHASING', 'WAREHOUSE', 'PRODUCTION', 'MANAGEMENT'] as const;
+    const credentials = names.map((role) => ({
+      username: process.env[`SIRIS_UJI_${role}_USERNAME`] ?? '',
+      password: process.env[`SIRIS_UJI_${role}_PASSWORD`] ?? '',
+    }));
+    expect(credentials.every(({ username, password }) => username.length > 0 && password.length > 0)).toBe(true);
+    const [purchasing, warehouse, _production, management] = await Promise.all(
+      credentials.map(({ username, password }) => login(username, password)),
+    );
+    expect([purchasing.role, warehouse.role, _production.role, management.role]).toEqual(names);
+    const bytes = await readFile(fileURLToPath(fixtureUrl));
+    const fixture = JSON.parse(bytes.toString('utf8')) as { metadata: Record<string, unknown> };
+    expect(purchasing.warehouseIds.length).toBeGreaterThan(0);
+    const requestMetadata = { ...fixture.metadata, warehouse_id: purchasing.warehouseIds[0] };
+    let batchId: string | undefined;
+
+    try {
+      const withoutCsrf = await request(app).post('/api/v1/imports')
+        .set('Cookie', purchasing.cookie).set('Origin', env.ALLOWED_ORIGIN)
+        .field('metadata', JSON.stringify(requestMetadata))
+        .attach('file', bytes, 'expected.proposed-0.1.json');
+      expect(withoutCsrf.status).toBe(403);
+
+      const wrongOrigin = await request(app).post('/api/v1/imports')
+        .set('Cookie', purchasing.cookie).set('X-CSRF-Token', purchasing.csrf)
+        .set('Origin', 'https://origin-not-allowed.invalid')
+        .field('metadata', JSON.stringify(requestMetadata))
+        .attach('file', bytes, 'expected.proposed-0.1.json');
+      expect(wrongOrigin.status).toBe(403);
+
+      const forbiddenRole = await request(app).post('/api/v1/imports')
+        .set(csrfHeaders(warehouse))
+        .field('metadata', JSON.stringify(requestMetadata))
+        .attach('file', bytes, 'expected.proposed-0.1.json');
+      expect(forbiddenRole.status, JSON.stringify(forbiddenRole.body)).toBe(403);
+      const productionDenied = await request(app).post('/api/v1/imports')
+        .set(csrfHeaders(_production))
+        .field('metadata', JSON.stringify(requestMetadata))
+        .attach('file', bytes, 'expected.proposed-0.1.json');
+      expect(productionDenied.status).toBe(403);
+
+      const wrongWarehouseMetadata = {
+        ...requestMetadata,
+        warehouse_id: '00000000-0000-4000-8000-000000000099',
+      };
+      const wrongWarehouse = await request(app).post('/api/v1/imports')
+        .set(csrfHeaders(purchasing))
+        .field('metadata', JSON.stringify(wrongWarehouseMetadata))
+        .attach('file', bytes, 'expected.proposed-0.1.json');
+      expect(wrongWarehouse.status).toBe(403);
+
+      const staged = await request(app).post('/api/v1/imports')
+        .set(csrfHeaders(purchasing))
+        .field('metadata', JSON.stringify(requestMetadata))
+        .attach('file', bytes, 'expected.proposed-0.1.json');
+      expect(staged.status).toBe(201);
+      expect(staged.body.data).toMatchObject({
+        kind: 'EXPECTED', mode: 'UJI', status: 'STAGED', row_count: 2,
+        contract_version: 'proposed-0.1', source_adapter_version: 'uji-fixture/proposed-0.1',
+      });
+      batchId = staged.body.data.batch_id as string;
+
+      const persisted = await getDbPool().query(
+        `SELECT b.id, b.created_by, b.warehouse_id, b.source_hash, b.row_count,
+                count(r.id)::int AS persisted_rows
+         FROM import_batches b JOIN staging_rows r ON r.batch_id=b.id
+         WHERE b.id=$1 GROUP BY b.id`, [batchId],
+      );
+      expect(persisted.rows[0]).toMatchObject({ row_count: 2, persisted_rows: 2 });
+
+      const sourceScope = await getDbPool().query(
+        'SELECT source_metadata->>\'warehouse_id\' AS source_warehouse_id, warehouse_id::text AS target_warehouse_id FROM import_batches WHERE id=$1',
+        [batchId],
+      );
+      expect(sourceScope.rows[0]).toMatchObject({
+        source_warehouse_id: fixture.metadata.warehouse_id,
+        target_warehouse_id: requestMetadata.warehouse_id,
+      });
+
+      const validation = await request(app).post(`/api/v1/imports/${batchId}/validation`)
+        .set(csrfHeaders(purchasing)).send({});
+      expect(validation.status, JSON.stringify(validation.body)).toBe(200);
+      expect(validation.body.data).toMatchObject({
+        batch_id: batchId, kind: 'EXPECTED', status: 'VALID', row_count: 2,
+        commit_enabled: false, reference_revision: null, reference_revision_status: 'SOURCE REQUIRED',
+      });
+      expect(validation.body.data.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+
+      const readBack = await request(app).get(`/api/v1/imports/${batchId}/preview`)
+        .set('Cookie', purchasing.cookie);
+      expect(readBack.status).toBe(200);
+      expect(readBack.body.data).toMatchObject({
+        batch_id: batchId,
+        fingerprint: validation.body.data.fingerprint,
+        normalized_rows: validation.body.data.normalized_rows,
+        issues: validation.body.data.issues,
+        commit_enabled: false,
+      });
+
+      await getDbPool().query(
+        `UPDATE staging_rows SET normalized_payload=jsonb_set(normalized_payload,'{expected_quantity}','"11.000000"')
+         WHERE batch_id=$1 AND row_number=1`, [batchId],
+      );
+      const stale = await request(app).get(`/api/v1/imports/${batchId}/preview`).set('Cookie', purchasing.cookie);
+      expect(stale.status).toBe(409);
+      expect(stale.body.error.code).toBe('PREVIEW_STALE');
+
+      const refreshed = await request(app).post(`/api/v1/imports/${batchId}/validation`)
+        .set(csrfHeaders(purchasing)).send({});
+      expect(refreshed.status).toBe(200);
+      expect(refreshed.body.data.fingerprint).not.toBe(validation.body.data.fingerprint);
+
+      const wrongOwner = await request(app).get(`/api/v1/imports/${batchId}/preview`)
+        .set('Cookie', management.cookie);
+      expect(wrongOwner.status).toBe(404);
+
+      const invalidSession = await request(app).get(`/api/v1/imports/${batchId}/preview`)
+        .set('Cookie', 'siris_session=invalid-token');
+      expect(invalidSession.status).toBe(401);
+
+      const missingPreview = await request(app).get('/api/v1/imports/00000000-0000-4000-8000-000000000099/preview')
+        .set('Cookie', purchasing.cookie);
+      expect(missingPreview.status).toBe(404);
+
+      const expiry = await getDbPool().query(
+        "UPDATE import_batches SET preview_expires_at=CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE id=$1", [batchId],
+      );
+      expect(expiry.rowCount).toBe(1);
+      const expired = await request(app).get(`/api/v1/imports/${batchId}/preview`)
+        .set('Cookie', purchasing.cookie);
+      expect(expired.status).toBe(410);
+
+      const commitRoute = await request(app).post(`/api/v1/imports/${batchId}/commit`)
+        .set(csrfHeaders(purchasing)).send({});
+      expect(commitRoute.status).toBe(404);
+    } finally {
+      if (batchId) await getDbPool().query('DELETE FROM import_batches WHERE id=$1', [batchId]);
+    }
+  });
+});

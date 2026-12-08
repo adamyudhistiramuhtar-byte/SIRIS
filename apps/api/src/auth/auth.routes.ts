@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { env } from '../config/env.js';
 import { AppError, BadRequestError, UnauthorizedError } from '../errors/app-error.js';
@@ -10,6 +10,7 @@ import {
   clearSessionCookies,
   cookieOptions,
   createRequireAuth,
+  createRequireCsrf,
   readCookie,
 } from './auth.middleware.js';
 import type { AuthRepository } from './auth.types.js';
@@ -118,6 +119,10 @@ export const authRouter = createAuthRouter({
   repository: postgresRepository,
 });
 
-export function authMiddleware() {
-  return createRequireAuth(postgresRepository());
+export function authMiddleware(): RequestHandler {
+  return (req, res, next) => createRequireAuth(postgresRepository())(req, res, next);
+}
+
+export function authCsrfMiddleware(): RequestHandler {
+  return (req, res, next) => createRequireCsrf(postgresRepository())(req, res, next);
 }

@@ -1,0 +1,204 @@
+import { randomUUID } from 'node:crypto';
+import { readFile, rm } from 'node:fs/promises';
+import { basename } from 'node:path';
+import { Router, type Request, type RequestHandler } from 'express';
+import formidable, { type File, type Fields, type Files } from 'formidable';
+import type { Pool } from 'pg';
+import { z } from 'zod';
+import { authCsrfMiddleware, authMiddleware } from '../../auth/auth.routes.js';
+import { isUseCaseRoleAllowed } from '../../auth/auth.middleware.js';
+import { AppError, BadRequestError, ForbiddenError } from '../../errors/app-error.js';
+import { env } from '../../config/env.js';
+import { getDbPool } from '../../shared/db/pool.js';
+import { FixtureSourceAdapter } from './fixture-source-adapter.js';
+import { PostgresImportStagingRepository, sourceHash } from './import-staging.repository.js';
+import { PostgresImportPreviewService } from './import-preview.service.js';
+import { StageError, stageMetadata, type ImportKind, type StageActor, type StageMetadata } from './staging-contract.js';
+
+interface UploadPayload { fields: Fields; files: Files; }
+interface ImportsRouterDependencies {
+  getPool: () => Pool;
+  maxBytes: number;
+  previewTtlSeconds: number;
+  authenticate: RequestHandler;
+  csrf: RequestHandler;
+}
+
+const useCaseByKind: Record<ImportKind, string> = {
+  EXPECTED: 'UC-01', COMMITMENT: 'UC-02', RECEIVING: 'UC-03', STOCK: 'UC-09', COUNT: 'UC-10',
+};
+const batchIdSchema = z.string().uuid();
+
+function parseForm(req: Request, maxBytes: number): Promise<UploadPayload> {
+  const form = formidable({
+    multiples: false,
+    maxFiles: 1,
+    maxFileSize: maxBytes,
+    maxTotalFileSize: maxBytes,
+    maxFields: 1,
+    maxFieldsSize: 16 * 1024,
+    allowEmptyFiles: false,
+    keepExtensions: false,
+  });
+  return new Promise((resolve, reject) => form.parse(req, (error, fields, files) => {
+    if (error) {
+      const partialFiles = Object.values(files).flatMap((value) => value ? (Array.isArray(value) ? value : [value]) : []);
+      void Promise.all(partialFiles.map((file) => rm(file.filepath, { force: true }).catch(() => undefined)))
+        .then(() => reject(error));
+      return;
+    }
+    resolve({ fields, files });
+  }));
+}
+
+function singleFile(files: Files): File {
+  const entries = Object.entries(files);
+  if (entries.length !== 1 || entries[0]?.[0] !== 'file') throw new BadRequestError('Unggah tepat satu file pada field file.', 'INVALID_MULTIPART');
+  const file = Array.isArray(entries[0]?.[1]) ? entries[0]?.[1]?.[0] : entries[0]?.[1];
+  if (!file) throw new BadRequestError('File impor tidak ditemukan.', 'INVALID_MULTIPART');
+  return file;
+}
+
+function metadataField(fields: Fields): StageMetadata {
+  const values = fields.metadata;
+  const value = Array.isArray(values) ? (values.length === 1 ? values[0] : undefined) : values;
+  if (!value || typeof value !== 'string') throw new BadRequestError('Field metadata harus berupa JSON tunggal.', 'INVALID_METADATA');
+  let parsed: unknown;
+  try { parsed = JSON.parse(value); } catch { throw new BadRequestError('Format metadata bukan JSON yang valid.', 'INVALID_METADATA'); }
+  const result = stageMetadata.safeParse(parsed);
+  if (!result.success) throw new BadRequestError('Metadata impor UJI tidak sesuai kontrak.', 'INVALID_METADATA');
+  return result.data;
+}
+
+function assertMetadataMatchesFixture(metadata: StageMetadata, fixture: Record<string, unknown>): void {
+  const keys: Array<keyof StageMetadata> = [
+    'kind', 'warehouse_id', 'mode', 'contract_version', 'source_name', 'source_reference', 'source_timezone', 'cutoff_id',
+  ];
+  for (const key of keys) {
+    // Fixture warehouse metadata is only a synthetic source annotation. The target
+    // warehouse comes from request metadata and is independently checked against
+    // the trusted server-side actor assignment before staging.
+    if (key === 'warehouse_id') continue;
+    const inFixture = fixture[key];
+    const inRequest = metadata[key];
+    if (inFixture !== inRequest && !(inFixture === undefined && inRequest === undefined)) {
+      throw new BadRequestError('Metadata unggahan tidak sama dengan metadata fixture UJI.', 'METADATA_MISMATCH');
+    }
+  }
+}
+
+function trustedActor(req: Request): StageActor {
+  const session = req.authContext;
+  if (!session) throw new AppError(401, 'UNAUTHORIZED', 'Sesi tidak sah atau tidak ditemukan.');
+  const warehouseIds = session.actor.warehouses.map((warehouse) => warehouse.id);
+  return { actor_id: session.actor.accountId, role: session.actor.role, warehouse_ids: warehouseIds };
+}
+
+function actorFor(req: Request, metadata: Pick<StageMetadata, 'kind' | 'warehouse_id'>): StageActor {
+  const actor = trustedActor(req);
+  if (!isUseCaseRoleAllowed(useCaseByKind[metadata.kind], actor.role)) throw new ForbiddenError();
+  if (!actor.warehouse_ids.includes(metadata.warehouse_id)) throw new ForbiddenError('Gudang berada di luar assignment sesi.');
+  return actor;
+}
+
+function errorForFormidable(error: unknown): AppError {
+  const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+  if (code === 'maxFileSizeExceeded' || code === 'maxTotalFileSizeExceeded') {
+    return new AppError(413, 'UPLOAD_LIMIT_EXCEEDED', 'Ukuran file melampaui batas operasional UJI yang dikonfigurasi.');
+  }
+  return new BadRequestError('Format multipart tidak valid.', 'INVALID_MULTIPART');
+}
+
+function stageError(error: StageError): AppError {
+  switch (error.code) {
+    case 'INVALID_METADATA': return new BadRequestError('Metadata impor UJI tidak valid.', error.code);
+    case 'ACCESS_DENIED': return new ForbiddenError();
+    case 'SOURCE_REQUIRED': return new AppError(422, error.code, 'Kontrak atau sumber yang diperlukan belum tersedia.');
+    case 'INVALID_FILE': return new AppError(422, error.code, 'File UJI tidak sesuai format normalized yang didukung.');
+    case 'LIMIT_EXCEEDED': return new AppError(413, error.code, 'Batas operasional impor UJI terlampaui.');
+    case 'OUTCOME_UNKNOWN': return new AppError(503, error.code, 'Hasil staging belum dapat dipastikan; periksa status batch sebelum mencoba kembali.');
+    default: return new AppError(500, 'STAGING_FAILED', 'Penyimpanan staging UJI gagal.');
+  }
+}
+
+export function createImportsRouter(dependencies: ImportsRouterDependencies) {
+  const router = Router();
+  const previews = new PostgresImportPreviewService(dependencies.previewTtlSeconds);
+
+  router.post('/imports', dependencies.authenticate, dependencies.csrf, async (req, res, next) => {
+    let temporaryFile: string | undefined;
+    try {
+      if (dependencies.maxBytes <= 0) throw new AppError(503, 'IMPORT_LIMIT_NOT_CONFIGURED', 'Batas ukuran unggah UJI belum dikonfigurasi.');
+      let payload: UploadPayload;
+      try { payload = await parseForm(req, dependencies.maxBytes); }
+      catch (error) { throw errorForFormidable(error); }
+      const file = singleFile(payload.files);
+      temporaryFile = file.filepath;
+      const metadata = metadataField(payload.fields);
+      const actor = actorFor(req, metadata);
+      if (file.size <= 0 || file.size > dependencies.maxBytes) throw new AppError(413, 'UPLOAD_LIMIT_EXCEEDED', 'Ukuran file tidak diizinkan.');
+      const bytes = await readFile(file.filepath);
+      const component = metadata.kind === 'STOCK' ? 'balance' : 'file';
+      const adapter = new FixtureSourceAdapter(metadata.kind);
+      const parsed = adapter.parsePackage(bytes, component);
+      if (parsed.contract_version !== metadata.contract_version || parsed.kind !== metadata.kind) {
+        throw new BadRequestError('Versi atau jenis fixture tidak sama dengan metadata permintaan.', 'CONTRACT_MISMATCH');
+      }
+      assertMetadataMatchesFixture(metadata, parsed.metadata);
+      const repository = new PostgresImportStagingRepository(dependencies.getPool());
+      const staged = await repository.createBatch({
+        actor, metadata, rows: parsed.rows, fileName: basename(file.originalFilename ?? 'uji-fixture.json'),
+        fileSize: file.size, sourceAdapterVersion: parsed.source_adapter_version,
+        sourceMetadata: parsed.metadata, sourceHash: sourceHash(bytes), correlationId: req.correlationId ?? randomUUID(),
+      });
+      res.status(201).json({ data: staged, meta: { correlation_id: req.correlationId } });
+    } catch (error) {
+      next(error instanceof StageError ? stageError(error) : error);
+    } finally {
+      if (temporaryFile) await rm(temporaryFile, { force: true }).catch(() => undefined);
+    }
+  });
+
+  router.post('/imports/:batchId/validation', dependencies.authenticate, dependencies.csrf, async (req, res, next) => {
+    try {
+      if (dependencies.previewTtlSeconds <= 0) throw new AppError(503, 'PREVIEW_EXPIRY_NOT_CONFIGURED', 'Masa berlaku preview UJI belum dikonfigurasi.');
+      const parsedBatchId = batchIdSchema.safeParse(req.params.batchId);
+      if (!parsedBatchId.success) throw new BadRequestError('ID batch tidak valid.', 'INVALID_BATCH_ID');
+      const repository = new PostgresImportStagingRepository(dependencies.getPool());
+      const result = await repository.withClient(async (client) => {
+        const actor = trustedActor(req);
+        const batch = await PostgresImportStagingRepository.findOwnedBatch(client, parsedBatchId.data, actor);
+        if (!batch) throw new AppError(404, 'NOT_FOUND', 'Batch UJI tidak ditemukan.');
+        const authorizedActor = actorFor(req, { kind: batch.kind, warehouse_id: batch.warehouse_id });
+        return previews.validate(client, authorizedActor, batch.batch_id);
+      });
+      res.json({ data: result, meta: { correlation_id: req.correlationId } });
+    } catch (error) { next(error); }
+  });
+
+  router.get('/imports/:batchId/preview', dependencies.authenticate, async (req, res, next) => {
+    try {
+      const parsedBatchId = batchIdSchema.safeParse(req.params.batchId);
+      if (!parsedBatchId.success) throw new BadRequestError('ID batch tidak valid.', 'INVALID_BATCH_ID');
+      const repository = new PostgresImportStagingRepository(dependencies.getPool());
+      const result = await repository.withClient(async (client) => {
+        const actor = trustedActor(req);
+        const batch = await PostgresImportStagingRepository.findOwnedBatch(client, parsedBatchId.data, actor);
+        if (!batch) throw new AppError(404, 'NOT_FOUND', 'Preview UJI tidak ditemukan.');
+        const authorizedActor = actorFor(req, { kind: batch.kind, warehouse_id: batch.warehouse_id });
+        return previews.getPreview(client, authorizedActor, batch.batch_id);
+      });
+      res.json({ data: result, meta: { correlation_id: req.correlationId } });
+    } catch (error) { next(error); }
+  });
+
+  return router;
+}
+
+export const importsRouter = createImportsRouter({
+  getPool: getDbPool,
+  maxBytes: env.SIRIS_UJI_IMPORT_MAX_BYTES,
+  previewTtlSeconds: env.SIRIS_UJI_PREVIEW_TTL_SECONDS,
+  authenticate: authMiddleware(),
+  csrf: authCsrfMiddleware(),
+});

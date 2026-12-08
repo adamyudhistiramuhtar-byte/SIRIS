@@ -20,6 +20,8 @@ describe('Environment Configuration Validation Tests', () => {
     expect(loaded.APP_TIMEZONE).toBe('Asia/Jakarta');
     expect(loaded.ALLOWED_ORIGIN).toBe('http://localhost:5173');
     expect(loaded.API_PREFIX).toBe('/api/v1');
+    expect(loaded.SIRIS_UJI_IMPORT_MAX_BYTES).toBe(0);
+    expect(loaded.SIRIS_UJI_PREVIEW_TTL_SECONDS).toBe(0);
   });
 
   it('Harus menolak konfigurasi PORT yang tidak valid', () => {

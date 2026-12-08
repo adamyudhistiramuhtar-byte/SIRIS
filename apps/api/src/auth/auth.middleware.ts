@@ -75,8 +75,7 @@ export function requireRole(...roles: UserRole[]): RequestHandler {
   };
 }
 
-export function requireUseCaseAccess(ucId: string): RequestHandler {
-  const roleMap: Record<string, UserRole[]> = {
+const useCaseRoleMap: Record<string, UserRole[]> = {
     'UC-01': ['PURCHASING'],
     'UC-02': ['PURCHASING'],
     'UC-03': ['WAREHOUSE'],
@@ -93,10 +92,15 @@ export function requireUseCaseAccess(ucId: string): RequestHandler {
     'UC-14': ['WAREHOUSE', 'MANAGEMENT'],
     'UC-15': ['WAREHOUSE'],
   };
-  const allowed = roleMap[ucId];
+
+export function isUseCaseRoleAllowed(ucId: string, role: UserRole): boolean {
+  return useCaseRoleMap[ucId]?.includes(role) ?? false;
+}
+
+export function requireUseCaseAccess(ucId: string): RequestHandler {
   return (req, _res, next) => {
     if (!req.authContext) return next(new UnauthorizedError());
-    if (!allowed || !allowed.includes(req.authContext.actor.role))
+    if (!isUseCaseRoleAllowed(ucId, req.authContext.actor.role))
       return next(new ForbiddenError());
     next();
   };

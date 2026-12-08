@@ -23,6 +23,7 @@ export interface StageAuthorizer {
 }
 export interface NormalizedSourceRow {
   row_number: number;
+  component: string;
   raw: Record<string, unknown>;
   normalized: Record<string, unknown>;
 }
@@ -36,7 +37,7 @@ export interface UploadPart { component: string; content: AsyncIterable<Uint8Arr
 export interface StageLimits { max_bytes: number; max_rows: number; max_files: number; }
 export interface StageResult {
   batch_id: string; kind: ImportKind; warehouse_id: string; mode: 'UJI';
-  status: 'STAGED'; contract_version: string; source_hash: string; row_count: number;
+  status: 'STAGED'; contract_version: string; source_adapter_version: string; source_hash: string; row_count: number;
   correlation_id: string;
 }
 export type StageErrorCode = 'INVALID_METADATA' | 'ACCESS_DENIED' | 'SOURCE_REQUIRED' |

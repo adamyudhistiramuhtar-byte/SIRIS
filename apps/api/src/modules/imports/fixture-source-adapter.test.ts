@@ -96,12 +96,22 @@ describe('FixtureSourceAdapter', () => {
       kind: 'EXPECTED',
       warehouse_id: '00000000-0000-4000-8000-000000000001',
       mode: 'UJI',
-      contract_version: 'uji-fixture/proposed-0.1',
+      contract_version: 'proposed-0.1',
       source_name: 'UJI-expected.json',
       source_reference: 'UJI-SRC-EXP-001',
     };
 
     expect(stageMetadata.safeParse(metadata).success).toBe(true);
     expect(stageMetadata.safeParse({ ...metadata, mode: 'ACTUAL' }).success).toBe(false);
+  });
+
+  it('keeps adapter version separate from the normalized contract version and returns source metadata', async () => {
+    const parsed = new FixtureSourceAdapter('EXPECTED').parsePackage(await readFixture('EXPECTED'), 'file');
+    expect(parsed).toMatchObject({
+      kind: 'EXPECTED',
+      source_adapter_version: 'uji-fixture/proposed-0.1',
+      contract_version: 'proposed-0.1',
+      metadata: { mode: 'UJI', contract_version: 'proposed-0.1' },
+    });
   });
 });

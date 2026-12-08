@@ -9,7 +9,7 @@ const metadata: StageMetadata = {
   kind: 'EXPECTED',
   warehouse_id: '00000000-0000-4000-8000-000000000001',
   mode: 'UJI',
-  contract_version: 'uji-fixture/proposed-0.1',
+  contract_version: 'proposed-0.1',
   source_name: 'UJI-expected.json',
   source_reference: 'UJI-SRC-EXP-001',
 };
@@ -21,6 +21,7 @@ const source = {
   mode: 'UJI',
   status: 'STAGED',
   contract_version: metadata.contract_version,
+  source_adapter_version: 'uji-fixture/proposed-0.1',
   source_hash: 'a'.repeat(64),
   row_count: 2,
   correlation_id: '00000000-0000-4000-8000-000000000011',
@@ -48,7 +49,7 @@ describe('staged validation bridge', () => {
       }),
     });
 
-    const result = await bridge.validate({ batch: source, metadata, rows, validationVersion: 'uji-validator-1' });
+    const result = await bridge.validate({ batch: source, sourceAdapterVersion: source.source_adapter_version, metadata, rows, validationVersion: 'uji-validator-1' });
 
     expect(result).toMatchObject({
       batchId: source.batch_id,
@@ -83,6 +84,7 @@ describe('staged validation bridge', () => {
 
     await expect(bridge.validate({
       batch: source,
+      sourceAdapterVersion: source.source_adapter_version,
       metadata,
       rows: await parseExpectedFixture(),
       validationVersion: 'uji-validator-1',
@@ -96,12 +98,14 @@ describe('staged validation bridge', () => {
 
     await expect(bridge.validate({
       batch: { ...source, mode: 'ACTUAL' } as unknown as StageResult,
+      sourceAdapterVersion: source.source_adapter_version,
       metadata,
       rows: await parseExpectedFixture(),
       validationVersion: 'uji-validator-1',
     })).rejects.toBeInstanceOf(StageError);
     await expect(bridge.validate({
       batch: { ...source, row_count: 1 },
+      sourceAdapterVersion: source.source_adapter_version,
       metadata,
       rows: await parseExpectedFixture(),
       validationVersion: 'uji-validator-1',
@@ -118,6 +122,7 @@ describe('staged validation bridge', () => {
 
     await expect(bridge.validate({
       batch: source,
+      sourceAdapterVersion: source.source_adapter_version,
       metadata,
       rows: await parseExpectedFixture(),
       validationVersion: 'uji-validator-1',
