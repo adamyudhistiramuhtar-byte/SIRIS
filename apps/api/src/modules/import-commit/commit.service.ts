@@ -20,12 +20,14 @@ import { assertCanCancel, assertCanCommit, assertRetentionMs, decideIdempotency,
 import { assertIdempotencyKey, commitRequestHash, isUuid } from './request-hash.js';
 import {
   UnitOfWorkOutcomeUnknownError,
+  UnitOfWorkUnavailableError,
   IdempotencyKeyTakenError,
   type BatchStore,
   type CancelResult,
   type Clock,
   type CommitActor,
   type CommitAuditEvent,
+  type CommitAuditReason,
   type CommitAuditWriter,
   type CommitAuthorizer,
   type CommitResult,
@@ -102,6 +104,29 @@ function parseCancelBody(body: unknown): void {
   }
 }
 
+/**
+ * reason_code audit FAILURE/DENIED. Hanya padanan yang tepat secara semantik pada allowlist
+ * #22 yang dipakai; selain itu `undefined` (field dihilangkan), bukan TRANSACTION_FAILED.
+ * Kode error tetap terlihat di respons HTTP; audit tidak mengarang alasan.
+ */
+export function auditReasonFor(error: unknown, code: ImportCommitErrorCode): CommitAuditReason | undefined {
+  if (error instanceof UnitOfWorkUnavailableError) return 'DATABASE_UNAVAILABLE';
+  switch (code) {
+    case 'FORBIDDEN':
+    case 'NOT_FOUND':
+      return 'ACCESS_DENIED';
+    case 'SOURCE_REQUIRED':
+      return 'SOURCE_REQUIRED';
+    case 'TRANSACTION_FAILED':
+      return 'TRANSACTION_FAILED';
+    default:
+      // IDEMPOTENCY_CONFLICT, PREVIEW_CHANGED, PREVIEW_EXPIRED, STATE_CONFLICT,
+      // WARNING_ACKNOWLEDGEMENT_OPEN, MODE_NOT_ENABLED, BAD_REQUEST,
+      // TRANSACTION_OUTCOME_UNKNOWN: tidak ada padanan tepat di allowlist #22.
+      return undefined;
+  }
+}
+
 function assertCommand(actor: CommitActor, batchId: string, correlationId: string): void {
   if (!isUuid(actor?.actor_id) || !isUuid(batchId) || !isUuid(correlationId)) throw new ImportCommitError('BAD_REQUEST');
 }
@@ -127,6 +152,7 @@ abstract class ImportMutationService<Tx, D extends MutationDependencies<Tx>> {
       this.deps.logger.error({ code: 'IMPORT_MUTATION_FAILED', correlation_id: correlationId });
     }
     const denied = code === 'FORBIDDEN' || code === 'NOT_FOUND';
+    const reason = auditReasonFor(error, code);
     const event: CommitAuditEvent = {
       action,
       outcome: denied ? 'DENIED' : 'FAILURE',
@@ -136,7 +162,7 @@ abstract class ImportMutationService<Tx, D extends MutationDependencies<Tx>> {
       batch_id: code === 'NOT_FOUND' ? null : batch?.id ?? null,
       warehouse_id: code === 'NOT_FOUND' ? null : batch?.warehouse_id ?? null,
       mode: code === 'NOT_FOUND' ? null : batch?.mode ?? null,
-      context_safe: { reason_code: denied ? 'ACCESS_DENIED' : 'TRANSACTION_FAILED' },
+      context_safe: reason === undefined ? {} : { reason_code: reason },
     };
     try {
       await this.deps.audit.recordAfterRollback(event);
@@ -191,7 +217,13 @@ export class CommitService<Tx> extends ImportMutationService<Tx, CommitDependenc
         });
         const decision = decideIdempotency(existing, requestHash);
         // Replay boleh dikembalikan walaupun preview sekarang sudah kedaluwarsa (#20 API-04).
-        if (decision.kind === 'REPLAY') return decision.response;
+        if (decision.kind === 'REPLAY') {
+          // Hash sudah mengikat batch; ini pertahanan berlapis terhadap record yang tidak konsisten.
+          if (existing?.batch_id !== batch.id || decision.response.batch_id !== batch.id) {
+            throw new Error('IDEMPOTENCY_RECORD_INVALID');
+          }
+          return decision.response;
+        }
         if (decision.kind === 'CONFLICT') throw new ImportCommitError('IDEMPOTENCY_CONFLICT');
 
         assertCanCommit(batch.state);

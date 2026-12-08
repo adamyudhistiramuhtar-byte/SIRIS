@@ -23,6 +23,7 @@ import { ImportCommitError } from './commit-errors.js';
 import {
   IdempotencyKeyTakenError,
   UnitOfWorkOutcomeUnknownError,
+  UnitOfWorkUnavailableError,
   type BatchStore,
   type Clock,
   type CommitActor,
@@ -87,7 +88,13 @@ export class PgUnitOfWork implements UnitOfWork<PgTx> {
   constructor(private readonly pool: Pick<pg.Pool, 'connect'>) {}
 
   async transaction<T>(work: (tx: PgTx) => Promise<T>): Promise<T> {
-    const client = await this.pool.connect();
+    let client: pg.PoolClient;
+    try {
+      client = await this.pool.connect();
+    } catch {
+      // Belum ada BEGIN: pasti tidak ada yang tersimpan. Pesan driver tidak dibawa.
+      throw new UnitOfWorkUnavailableError();
+    }
     let discard = false;
     try {
       let result: T;
@@ -193,11 +200,19 @@ export class PgCommitAuthorizer implements CommitAuthorizer<PgTx> {
   }
 }
 
-function toCommitResult(value: unknown): CommitResult {
+const COMMIT_RESULT_KEYS = ['batch_id', 'committed_count', 'state'] as const;
+
+/**
+ * Validasi fail-closed respons tersimpan sebelum dipakai sebagai replay. Payload harus tepat
+ * berbentuk CommitResult (DOC-09, additionalProperties: false) dan `batch_id`-nya harus sama
+ * dengan kolom `batch_id` record. Record yang tidak konsisten tidak pernah dikembalikan.
+ */
+export function toCommitResult(value: unknown, recordBatchId: string): CommitResult {
   const payload = value as Record<string, unknown> | null;
   if (
     typeof payload !== 'object' || payload === null || Array.isArray(payload) ||
-    typeof payload.batch_id !== 'string' || payload.state !== 'COMMITTED' ||
+    Object.keys(payload).sort().join(',') !== COMMIT_RESULT_KEYS.join(',') ||
+    typeof payload.batch_id !== 'string' || payload.batch_id !== recordBatchId || payload.state !== 'COMMITTED' ||
     !Number.isSafeInteger(payload.committed_count) || (payload.committed_count as number) < 0
   ) {
     throw new Error('IDEMPOTENCY_RECORD_INVALID');
@@ -219,10 +234,12 @@ export class PgIdempotencyStore implements IdempotencyStore<PgTx> {
     if (typeof row.request_hash !== 'string' || typeof row.batch_id !== 'string') {
       throw new Error('IDEMPOTENCY_RECORD_INVALID');
     }
-    return { request_hash: row.request_hash, batch_id: row.batch_id, response: toCommitResult(row.response_payload) };
+    return { request_hash: row.request_hash, batch_id: row.batch_id, response: toCommitResult(row.response_payload, row.batch_id) };
   }
 
   async insertSucceeded(tx: PgTx, record: NewIdempotencyRecord): Promise<void> {
+    // Jangan pernah menyimpan record yang nanti ditolak saat dibaca.
+    toCommitResult(record.response, record.batch_id);
     try {
       await tx.query(
         `INSERT INTO idempotency_records
@@ -242,12 +259,16 @@ export class PgIdempotencyStore implements IdempotencyStore<PgTx> {
 
 /**
  * Memetakan event port SRS-52 ke skema audit #22.
- * `committed_count` tidak ada di allowlist `context_safe` #22 (strict), sehingga dipetakan
- * ke `row_count` (jumlah baris yang ter-commit). Pemetaan ini PROPOSED; menambah field
- * baru memerlukan perubahan file audit milik #22 (10215 butir 1).
+ *
+ * `committed_count` SENGAJA TIDAK dipetakan ke `row_count`. Pada #22 dan staging,
+ * `row_count` berarti jumlah baris sumber yang di-stage (`import_batches.row_count`),
+ * sedangkan `committed_count` adalah jumlah record yang ditulis DomainCommitWriter per kind;
+ * kesamaan keduanya tidak dijamin kontrak mana pun. Field ini dibuang dari audit sampai
+ * pemilik schema audit #22 memutuskan (menambah field ke allowlist = perubahan shared
+ * audit schema, perlu review). Nilainya tetap tersimpan di respons idempotency.
  */
 export function toAuditInput(event: CommitAuditEvent): AuditInput {
-  const { committed_count: committedCount, ...context } = event.context_safe;
+  const { committed_count: _committedCount, ...context } = event.context_safe;
   return {
     actor_id: event.actor_id,
     warehouse_id: event.warehouse_id,
@@ -256,7 +277,7 @@ export function toAuditInput(event: CommitAuditEvent): AuditInput {
     action: event.action,
     outcome: event.outcome,
     correlation_id: event.correlation_id,
-    context_safe: committedCount === undefined ? context : { ...context, row_count: committedCount },
+    context_safe: context,
   };
 }
 

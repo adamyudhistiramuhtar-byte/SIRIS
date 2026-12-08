@@ -1,8 +1,8 @@
 /**
  * SRS-52 Fase B — commit/cancel idempotency di atas PostgreSQL 16.6 UJI.
  *
- * Status: DITULIS, BELUM DIJALANKAN. Tanpa DATABASE_URL/DATABASE_MIGRATION_URL seluruh
- * suite di-skip (bukan PASS). Eksekusi formal ditunda ke fase QA Sprint 5.
+ * Tanpa DATABASE_URL/DATABASE_MIGRATION_URL seluruh suite di-skip (bukan PASS).
+ * Status eksekusi dicatat di development-docs/SERAH_TERIMA_PERSISTENCE_SRS-52.md.
  *
  * Setiap test memakai schema terisolasi dari `createUjiDatabase` (001–008), lalu
  * menerapkan migrasi PROPOSED 012 dari database/migrations/proposed/ secara eksplisit
@@ -54,6 +54,17 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.DATABASE_MIGRATION_URL
   async function apply012(): Promise<void> {
     const sql = await readFile(MIGRATION_012, 'utf8');
     await asMigrator((client) => client.query(sql));
+  }
+
+  async function idempotencyColumns(): Promise<string[]> {
+    return (await db.pool.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'idempotency_records'`, [db.schema],
+    )).rows.map((r) => r.column_name);
+  }
+
+  /** 012 gagal dengan kode drift tertentu dan tidak meninggalkan perubahan apa pun. */
+  async function expect012Rejected(message: string): Promise<void> {
+    await expect(apply012()).rejects.toMatchObject({ code: 'P0001', message });
   }
 
   async function insertBatch(status = 'VALIDATED', createdBy = owner.actor_id): Promise<string> {
@@ -155,6 +166,67 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.DATABASE_MIGRATION_URL
       expect(columns).not.toContain('request_hash');
     });
 
+    it.each([
+      ['non-unique dengan kolom lain', 'CREATE INDEX uq_srs52_idempotency_scope ON idempotency_records (actor_id)'],
+      ['unique tanpa predicate', 'CREATE UNIQUE INDEX uq_srs52_idempotency_scope ON idempotency_records (actor_id, action_type, idempotency_key)'],
+      ['unique dengan urutan kolom berbeda', 'CREATE UNIQUE INDEX uq_srs52_idempotency_scope ON idempotency_records (idempotency_key, action_type, actor_id) WHERE actor_id IS NOT NULL'],
+      ['unique dengan DESC', 'CREATE UNIQUE INDEX uq_srs52_idempotency_scope ON idempotency_records (actor_id, action_type, idempotency_key DESC) WHERE actor_id IS NOT NULL'],
+      ['index batch pada kolom lain', 'CREATE INDEX ix_srs52_idempotency_batch ON idempotency_records (created_at)'],
+      ['index batch berupa unique', 'CREATE UNIQUE INDEX ix_srs52_idempotency_batch ON idempotency_records (id)'],
+      ['index batch pada tabel lain', 'CREATE INDEX ix_srs52_idempotency_batch ON import_batches (id)'],
+      ['nama index dipakai tabel', 'CREATE TABLE ix_srs52_idempotency_batch (id int)'],
+    ])('index bernama sama tetapi berbeda definisi (%s) ditolak IDEMPOTENCY012_INDEX_DRIFT secara atomik', async (_label, ddl) => {
+      await asMigrator((client) => client.query(ddl));
+      await expect012Rejected('IDEMPOTENCY012_INDEX_DRIFT');
+      expect(await idempotencyColumns()).not.toContain('request_hash');
+      expect(await idempotencyColumns()).not.toContain('batch_id');
+    });
+
+    it('drift index setelah 012 diterapkan terdeteksi saat reapply', async () => {
+      await apply012();
+      await asMigrator(async (client) => {
+        await client.query('DROP INDEX uq_srs52_idempotency_scope');
+        await client.query('CREATE INDEX uq_srs52_idempotency_scope ON idempotency_records (actor_id, action_type, idempotency_key)');
+      });
+      await expect012Rejected('IDEMPOTENCY012_INDEX_DRIFT');
+    });
+
+    it('UNIQUE global 001 yang hilang ditolak IDEMPOTENCY012_GLOBAL_UNIQUE_DRIFT, tidak dibuat ulang diam-diam', async () => {
+      await asMigrator((client) => client.query('ALTER TABLE idempotency_records DROP CONSTRAINT idempotency_records_idempotency_key_key'));
+      await expect012Rejected('IDEMPOTENCY012_GLOBAL_UNIQUE_DRIFT');
+      expect(await idempotencyColumns()).not.toContain('request_hash');
+    });
+
+    it('tipe kolom 001 yang berubah ditolak IDEMPOTENCY012_UNKNOWN_TABLE_SHAPE', async () => {
+      await asMigrator((client) => client.query('ALTER TABLE idempotency_records ALTER COLUMN action_type TYPE text'));
+      await expect012Rejected('IDEMPOTENCY012_UNKNOWN_TABLE_SHAPE');
+    });
+
+    it.each([
+      ['NOT NULL', 'ALTER TABLE idempotency_records ALTER COLUMN request_hash SET NOT NULL'],
+      ['DEFAULT', "ALTER TABLE idempotency_records ALTER COLUMN batch_id SET DEFAULT '00000000-0000-4000-8000-000000000000'"],
+      ['tipe', 'ALTER TABLE idempotency_records ALTER COLUMN request_hash TYPE text'],
+    ])('drift kolom 012 (%s) terdeteksi saat reapply', async (_label, ddl) => {
+      await apply012();
+      await asMigrator((client) => client.query(ddl));
+      await expect012Rejected('IDEMPOTENCY012_UNKNOWN_TABLE_SHAPE');
+    });
+
+    it('tabel dicari hanya di current_schema(), tidak jatuh ke schema lain lewat search_path', async () => {
+      const empty = `${db.schema}_empty`;
+      const sql = await readFile(MIGRATION_012, 'utf8');
+      await asMigrator(async (client) => {
+        await client.query(`CREATE SCHEMA ${empty}`);
+        try {
+          await client.query(`SET search_path TO ${empty},${db.schema},public`);
+          await expect(client.query(sql)).rejects.toMatchObject({ code: 'P0001', message: 'IDEMPOTENCY012_BASE_SCHEMA_MISSING' });
+        } finally {
+          await client.query(`DROP SCHEMA ${empty} CASCADE`);
+        }
+      });
+      expect(await idempotencyColumns()).not.toContain('request_hash');
+    });
+
     it('CHECK menolak record import.commit tanpa hash/batch/actor dan hash bukan hex 64', async () => {
       await apply012();
       const batchId = await insertBatch();
@@ -178,7 +250,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.DATABASE_MIGRATION_URL
       expect(writer.calls).toBe(1);
       expect((await db.pool.query('SELECT status FROM import_batches WHERE id = $1', [batchId])).rows[0].status).toBe('COMMITTED');
       expect((await db.pool.query(`SELECT outcome, context_safe FROM audit_events WHERE action = 'import.commit'`)).rows)
-        .toEqual([{ outcome: 'SUCCESS', context_safe: { kind: 'COUNT', row_count: 2 } }]);
+        .toEqual([{ outcome: 'SUCCESS', context_safe: { kind: 'COUNT' } }]); // committed_count tidak dipetakan ke row_count
       expect(await count(`idempotency_records WHERE batch_id = $1 AND status = 'SUCCEEDED'`, [batchId])).toBe(1);
     });
 
@@ -190,6 +262,44 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.DATABASE_MIGRATION_URL
       await expect(commit.commit(commitCommand(batchId))).resolves.toEqual(first);
       expect(writer.calls).toBe(1);
       expect(await count(`audit_events WHERE action = 'import.commit' AND outcome = 'SUCCESS'`)).toBe(1);
+      expect(await count(`audit_events WHERE action = 'import.commit' AND outcome = 'FAILURE'`)).toBe(0);
+    });
+
+    it('response_payload.batch_id yang tidak sama dengan kolom batch_id tidak dikembalikan sebagai replay', async () => {
+      const [batchId, other] = [await insertBatch(), await insertBatch()];
+      const { commit, writer } = services();
+      await commit.commit(commitCommand(batchId));
+      await asMigrator((client) => client.query(
+        `UPDATE idempotency_records SET response_payload = jsonb_set(response_payload, '{batch_id}', to_jsonb($1::text)) WHERE batch_id = $2`,
+        [other, batchId],
+      ));
+      await expect(commit.commit(commitCommand(batchId))).rejects.toMatchObject({ code: 'TRANSACTION_FAILED' });
+      expect(writer.calls).toBe(1);
+      expect((await db.pool.query(`SELECT outcome, context_safe FROM audit_events WHERE action = 'import.commit' ORDER BY created_at, id`)).rows
+        .map((r) => r.outcome).sort()).toEqual(['FAILURE', 'SUCCESS']);
+    });
+
+    it('record lama action_type lain dengan key sama: UNIQUE global 001 tetap menolak (IDEMPOTENCY_CONFLICT) tanpa data parsial', async () => {
+      await db.pool.query(`INSERT INTO idempotency_records (idempotency_key, actor_id, action_type, status, expires_at)
+        VALUES ('key-1', NULL, 'auth.login', 'DONE', now())`);
+      const batchId = await insertBatch();
+      const { commit } = services();
+      await expect(commit.commit(commitCommand(batchId))).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+      expect(await count('srs52_test_domain_writes')).toBe(0);
+      expect((await db.pool.query('SELECT status FROM import_batches WHERE id = $1', [batchId])).rows[0].status).toBe('VALIDATED');
+      expect(await count(`audit_events WHERE outcome = 'SUCCESS'`)).toBe(0);
+      expect((await db.pool.query(`SELECT outcome, context_safe FROM audit_events WHERE action = 'import.commit'`)).rows)
+        .toEqual([{ outcome: 'FAILURE', context_safe: {} }]);
+    });
+
+    it('dua koneksi paralel pada dua batch berbeda dengan key berbeda: keduanya sukses', async () => {
+      const [a, b] = [await insertBatch(), await insertBatch()];
+      const { commit } = services(testWriter({ delayMs: 200 }));
+      const results = await Promise.all([commit.commit(commitCommand(a, 'key-a')), commit.commit(commitCommand(b, 'key-b'))]);
+      expect(results.map((r) => r.batch_id).sort()).toEqual([a, b].sort());
+      expect(await count('srs52_test_domain_writes')).toBe(2);
+      expect(await count(`import_batches WHERE status = 'COMMITTED'`)).toBe(2);
+      expect(await count(`audit_events WHERE action = 'import.commit' AND outcome = 'SUCCESS'`)).toBe(2);
     });
 
     it('dua koneksi paralel key sama + body sama: satu domain write, respons identik', async () => {
@@ -216,6 +326,9 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.DATABASE_MIGRATION_URL
       const { commit } = services();
       await commit.commit(commitCommand(batchId));
       await expect(commit.commit(commitCommand(batchId, 'key-1', 'e'.repeat(64)))).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+      // Penolakan bisnis tanpa padanan di allowlist #22: tanpa reason_code, bukan TRANSACTION_FAILED.
+      expect((await db.pool.query(`SELECT outcome, context_safe FROM audit_events WHERE action = 'import.commit' AND outcome = 'FAILURE'`)).rows)
+        .toEqual([{ outcome: 'FAILURE', context_safe: {} }]);
     });
 
     it('fault injection setelah domain write tidak meninggalkan data parsial; audit FAILURE di koneksi baru', async () => {
@@ -224,6 +337,7 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.DATABASE_MIGRATION_URL
       await expect(commit.commit(commitCommand(batchId))).rejects.toMatchObject({ code: 'TRANSACTION_FAILED' });
       expect(await count('srs52_test_domain_writes')).toBe(0);
       expect(await count('idempotency_records')).toBe(0);
+      expect(await count(`audit_events WHERE outcome = 'SUCCESS'`)).toBe(0); // audit SUCCESS ikut rollback
       expect((await db.pool.query('SELECT status FROM import_batches WHERE id = $1', [batchId])).rows[0].status).toBe('VALIDATED');
       expect((await db.pool.query(`SELECT outcome, context_safe FROM audit_events WHERE action = 'import.commit'`)).rows)
         .toEqual([{ outcome: 'FAILURE', context_safe: { reason_code: 'TRANSACTION_FAILED' } }]);

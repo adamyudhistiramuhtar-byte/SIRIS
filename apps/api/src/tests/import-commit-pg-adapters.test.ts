@@ -15,11 +15,19 @@ import {
   sourceRequiredPreviewReader,
   sourceRequiredReferenceReader,
   toAuditInput,
+  toCommitResult,
 } from '../modules/import-commit/commit-pg.adapters.js';
-import { IdempotencyKeyTakenError, UnitOfWorkOutcomeUnknownError, type LockedBatch } from '../modules/import-commit/commit-ports.js';
+import {
+  IdempotencyKeyTakenError,
+  UnitOfWorkOutcomeUnknownError,
+  UnitOfWorkUnavailableError,
+  type LockedBatch,
+} from '../modules/import-commit/commit-ports.js';
+import { createAuditRecord } from '../modules/audit/audit-event.js';
 import { ImportCommitError } from '../modules/import-commit/commit-errors.js';
 
 const BATCH = '20000000-0000-4000-8000-000000000001';
+const OTHER_BATCH = '20000000-0000-4000-8000-000000000002';
 const ACTOR = '30000000-0000-4000-8000-000000000001';
 const WAREHOUSE = '10000000-0000-4000-8000-000000000001';
 
@@ -61,6 +69,16 @@ describe('PgUnitOfWork', () => {
     await expect(new PgUnitOfWork({ connect: async () => client }).transaction(async () => { throw failure; })).rejects.toBe(failure);
     expect(calls).toEqual(['BEGIN ISOLATION', 'ROLLBACK']);
     expect(release).toHaveBeenCalledWith(false);
+  });
+
+  it('pool.connect gagal → UnitOfWorkUnavailableError tanpa pesan driver dan tanpa menjalankan work', async () => {
+    const work = vi.fn();
+    const pool = { connect: vi.fn(async () => { throw new Error('ECONNREFUSED password=rahasia'); }) };
+    const error = await new PgUnitOfWork(pool).transaction(work).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(UnitOfWorkUnavailableError);
+    expect(String((error as Error).message)).not.toContain('rahasia');
+    expect((error as Error).cause).toBeUndefined();
+    expect(work).not.toHaveBeenCalled();
   });
 
   it('membuang client bila ROLLBACK juga gagal', async () => {
@@ -179,6 +197,43 @@ describe('PgIdempotencyStore', () => {
     await expect(new PgIdempotencyStore().find(client, scope)).rejects.toThrow('IDEMPOTENCY_RECORD_INVALID');
   });
 
+  it('response_payload.batch_id berbeda dari kolom batch_id record → IDEMPOTENCY_RECORD_INVALID, bukan replay', async () => {
+    const { client } = fakeClient(async () => ({
+      rowCount: 1, rows: [{ request_hash: 'a'.repeat(64), batch_id: BATCH, response_payload: { ...response, batch_id: OTHER_BATCH } }],
+    }));
+    await expect(new PgIdempotencyStore().find(client, scope)).rejects.toThrow('IDEMPOTENCY_RECORD_INVALID');
+  });
+
+  it.each([
+    ['batch_id hilang', { state: 'COMMITTED', committed_count: 2 }],
+    ['batch_id bukan string', { batch_id: 1, state: 'COMMITTED', committed_count: 2 }],
+    ['field tambahan (additionalProperties: false)', { batch_id: BATCH, state: 'COMMITTED', committed_count: 2, extra: true }],
+    ['state bukan COMMITTED', { batch_id: BATCH, state: 'CANCELLED', committed_count: 2 }],
+    ['committed_count negatif', { batch_id: BATCH, state: 'COMMITTED', committed_count: -1 }],
+    ['committed_count pecahan', { batch_id: BATCH, state: 'COMMITTED', committed_count: 1.5 }],
+    ['committed_count string', { batch_id: BATCH, state: 'COMMITTED', committed_count: '2' }],
+    ['array', [BATCH]],
+    ['null', null],
+  ])('toCommitResult menolak payload: %s', (_label, payload) => {
+    expect(() => toCommitResult(payload, BATCH)).toThrow('IDEMPOTENCY_RECORD_INVALID');
+  });
+
+  it('toCommitResult membandingkan batch_id persis (beda huruf besar/kecil ditolak)', () => {
+    const lower = 'abcdef00-0000-4000-8000-00000000000a';
+    expect(() => toCommitResult({ batch_id: lower.toUpperCase(), state: 'COMMITTED', committed_count: 2 }, lower)).toThrow('IDEMPOTENCY_RECORD_INVALID');
+  });
+
+  it('toCommitResult menerima payload yang tepat dan mengembalikan salinan bersih', () => {
+    expect(toCommitResult({ committed_count: 0, state: 'COMMITTED', batch_id: BATCH }, BATCH)).toEqual({ batch_id: BATCH, state: 'COMMITTED', committed_count: 0 });
+  });
+
+  it('insertSucceeded menolak record yang response.batch_id-nya berbeda tanpa mengirim INSERT', async () => {
+    const { client } = fakeClient(ok);
+    const record = { ...scope, request_hash: 'a'.repeat(64), batch_id: BATCH, response: { ...response, batch_id: OTHER_BATCH }, expires_at: new Date() };
+    await expect(new PgIdempotencyStore().insertSucceeded(client, record)).rejects.toThrow('IDEMPOTENCY_RECORD_INVALID');
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
   it.each(['idempotency_records_idempotency_key_key', 'uq_srs52_idempotency_scope'])(
     '23505 pada %s dipetakan ke IdempotencyKeyTakenError',
     async (constraint) => {
@@ -207,9 +262,24 @@ describe('PgCommitAuditWriter', () => {
     context_safe: { kind: 'COUNT' as const, committed_count: 3 },
   };
 
-  it('committed_count dipetakan ke row_count agar lolos allowlist audit #22', () => {
-    expect(toAuditInput(event).context_safe).toEqual({ kind: 'COUNT', row_count: 3 });
+  it('committed_count TIDAK dipetakan ke row_count (makna berbeda) dan event tetap lolos allowlist #22', () => {
+    const input = toAuditInput(event);
+    expect(input.context_safe).toEqual({ kind: 'COUNT' });
+    expect(input.context_safe).not.toHaveProperty('row_count');
+    expect(() => createAuditRecord(input)).not.toThrow();
     expect(toAuditInput({ ...event, context_safe: { reason_code: 'USER_CANCELLED' } }).context_safe).toEqual({ reason_code: 'USER_CANCELLED' });
+  });
+
+  it.each(['TRANSACTION_FAILED', 'ACCESS_DENIED', 'USER_CANCELLED', 'SOURCE_REQUIRED', 'DATABASE_UNAVAILABLE'] as const)(
+    'reason_code %s yang dipakai SRS-52 ada di allowlist #22',
+    (reasonCode) => {
+      const input = toAuditInput({ ...event, outcome: 'FAILURE', context_safe: { reason_code: reasonCode } });
+      expect(() => createAuditRecord(input)).not.toThrow();
+    },
+  );
+
+  it('event FAILURE tanpa reason_code tetap lolos allowlist #22', () => {
+    expect(() => createAuditRecord(toAuditInput({ ...event, outcome: 'FAILURE', context_safe: {} }))).not.toThrow();
   });
 
   it('menulis audit di client transaksi yang sama', async () => {

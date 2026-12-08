@@ -108,8 +108,14 @@ export interface IdempotencyStore<Tx> {
   insertSucceeded(tx: Tx, record: NewIdempotencyRecord): Promise<void>;
 }
 
-/** reason_code dibatasi ke nilai yang sudah ada pada audit-event #22; kode baru menunggu butir 1. */
-export type CommitAuditReason = 'TRANSACTION_FAILED' | 'ACCESS_DENIED' | 'USER_CANCELLED';
+/**
+ * reason_code dibatasi ke nilai yang SUDAH ADA pada allowlist audit-event #22; tidak ada kode
+ * baru (10198 butir 1). Penolakan bisnis yang tidak punya padanan tepat di allowlist
+ * (IDEMPOTENCY_CONFLICT, PREVIEW_CHANGED, PREVIEW_EXPIRED, STATE_CONFLICT,
+ * WARNING_ACKNOWLEDGEMENT_OPEN, MODE_NOT_ENABLED) dicatat tanpa reason_code, bukan dengan
+ * kode yang salah secara semantik.
+ */
+export type CommitAuditReason = 'TRANSACTION_FAILED' | 'ACCESS_DENIED' | 'USER_CANCELLED' | 'SOURCE_REQUIRED' | 'DATABASE_UNAVAILABLE';
 
 export interface CommitAuditEvent {
   action: ImportOperation;
@@ -138,7 +144,20 @@ export class UnitOfWorkOutcomeUnknownError extends Error {
 }
 
 /**
+ * Koneksi transaksi tidak dapat dibuka (sebelum BEGIN): tidak ada transaksi yang berjalan,
+ * sehingga hasilnya pasti tidak tersimpan. Respons tetap TRANSACTION_FAILED; audit memakai
+ * reason_code DATABASE_UNAVAILABLE yang sudah ada di allowlist #22.
+ */
+export class UnitOfWorkUnavailableError extends Error {
+  constructor() {
+    super('UNIT_OF_WORK_UNAVAILABLE');
+    this.name = 'UnitOfWorkUnavailableError';
+  }
+}
+
+/**
  * BEGIN → work(tx) → COMMIT. Bila work melempar: ROLLBACK lalu error yang sama dilempar ulang.
+ * Bila koneksi tidak dapat dibuka: lempar UnitOfWorkUnavailableError.
  * Bila COMMIT gagal/terputus: lempar UnitOfWorkOutcomeUnknownError.
  */
 export interface UnitOfWork<Tx> {

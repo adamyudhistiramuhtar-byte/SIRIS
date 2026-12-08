@@ -29,36 +29,70 @@
 -- Seluruh isi berada dalam satu blok DO sehingga atomik. Aman diulang: constraint
 -- bernama di-drop lalu dibuat ulang, kolom/index memakai IF NOT EXISTS dengan
 -- pemeriksaan bentuk.
+--
+-- Deteksi schema drift (review SRS-52 Fase B, 8 Des 2026):
+--   * Tabel dicari HANYA di current_schema(), bukan lewat search_path, agar schema
+--     uji yang belum lengkap tidak diam-diam memakai tabel di public.
+--   * Kolom 001 yang dipakai adapter diperiksa nama DAN tipenya.
+--   * UNIQUE global 001 (idempotency_records_idempotency_key_key) wajib ada dengan
+--     definisi persis; hilang/berubah = drift, migrasi berhenti.
+--   * Saat reapply, kolom request_hash/batch_id wajib nullable tanpa default.
+--   * CREATE INDEX IF NOT EXISTS melewati relasi bernama sama apa pun bentuknya,
+--     sehingga setiap index diperiksa strukturnya setelah dibuat: tabel, unik/tidak,
+--     metode btree, urutan kolom, predicate, tanpa expression/INCLUDE/opsi urutan/
+--     opclass atau collation non-default, valid. Index bernama sama tetapi berbeda
+--     definisi menghentikan migrasi (IDEMPOTENCY012_INDEX_DRIFT) dan seluruh
+--     perubahan blok ini dibatalkan.
+-- Kode error konstan: IDEMPOTENCY012_BASE_SCHEMA_MISSING, _UNKNOWN_TABLE_SHAPE,
+-- _GLOBAL_UNIQUE_DRIFT, _LEGACY_IMPORT_ROWS_REVIEW_REQUIRED, _INDEX_DRIFT.
+-- Baseline PostgreSQL 16.6 (pg_index.indnullsnotdistinct memerlukan PostgreSQL 15+).
 -- ============================================================================
 
 DO $idempotency012$
 DECLARE
-    v_table regclass := to_regclass('idempotency_records');
+    v_table regclass := to_regclass(format('%I.idempotency_records', current_schema()));
+    v_namespace oid;
     v_missing text[];
+    v_index record;
 BEGIN
-    IF v_table IS NULL OR to_regclass('import_batches') IS NULL THEN
+    IF v_table IS NULL OR to_regclass(format('%I.import_batches', current_schema())) IS NULL THEN
         RAISE EXCEPTION 'IDEMPOTENCY012_BASE_SCHEMA_MISSING' USING ERRCODE = 'P0001';
     END IF;
+    SELECT relnamespace INTO v_namespace FROM pg_class WHERE oid = v_table;
 
-    -- Bentuk kolom 001 yang dipakai adapter harus persis ada.
+    -- Kolom 001 yang dipakai adapter harus ada dengan tipe persis (DOC-07 §15 / 001).
     SELECT array_agg(expected.name ORDER BY expected.name) INTO v_missing
-    FROM (VALUES ('idempotency_key'), ('actor_id'), ('action_type'), ('status'),
-                 ('response_payload'), ('created_at'), ('expires_at')) AS expected(name)
+    FROM (VALUES ('idempotency_key', 'character varying(128)'), ('actor_id', 'uuid'),
+                 ('action_type', 'character varying(64)'), ('status', 'character varying(32)'),
+                 ('response_payload', 'jsonb'), ('created_at', 'timestamp with time zone'),
+                 ('expires_at', 'timestamp with time zone')) AS expected(name, type_name)
     WHERE NOT EXISTS (
         SELECT 1 FROM pg_attribute a
         WHERE a.attrelid = v_table AND a.attname = expected.name AND a.attnum > 0 AND NOT a.attisdropped
+          AND format_type(a.atttypid, a.atttypmod) = expected.type_name
     );
     IF v_missing IS NOT NULL THEN
         RAISE EXCEPTION 'IDEMPOTENCY012_UNKNOWN_TABLE_SHAPE' USING ERRCODE = 'P0001';
     END IF;
 
+    -- UNIQUE global 001 dipertahankan (fail-closed) dan dipakai adapter untuk memetakan 23505.
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint c
+        WHERE c.conrelid = v_table AND c.conname = 'idempotency_records_idempotency_key_key'
+          AND c.contype = 'u' AND pg_get_constraintdef(c.oid) = 'UNIQUE (idempotency_key)'
+    ) THEN
+        RAISE EXCEPTION 'IDEMPOTENCY012_GLOBAL_UNIQUE_DRIFT' USING ERRCODE = 'P0001';
+    END IF;
+
     LOCK TABLE idempotency_records IN ACCESS EXCLUSIVE MODE;
 
-    -- Kolom yang sudah ada (reapply) wajib bertipe sama; bentuk lain dihentikan.
+    -- Kolom yang sudah ada (reapply) wajib bertipe sama, nullable, tanpa default.
     IF EXISTS (
         SELECT 1 FROM pg_attribute a
         WHERE a.attrelid = v_table AND a.attnum > 0 AND NOT a.attisdropped
-          AND ((a.attname = 'request_hash' AND format_type(a.atttypid, a.atttypmod) <> 'character varying(64)')
+          AND a.attname IN ('request_hash', 'batch_id')
+          AND (a.attnotnull OR a.atthasdef
+            OR (a.attname = 'request_hash' AND format_type(a.atttypid, a.atttypmod) <> 'character varying(64)')
             OR (a.attname = 'batch_id' AND format_type(a.atttypid, a.atttypmod) <> 'uuid'))
     ) THEN
         RAISE EXCEPTION 'IDEMPOTENCY012_UNKNOWN_TABLE_SHAPE' USING ERRCODE = 'P0001';
@@ -100,5 +134,51 @@ BEGIN
         ON idempotency_records (actor_id, action_type, idempotency_key)
         WHERE actor_id IS NOT NULL;
     CREATE INDEX IF NOT EXISTS ix_srs52_idempotency_batch ON idempotency_records (batch_id);
+
+    -- IF NOT EXISTS tidak memeriksa definisi: verifikasi struktur setiap index.
+    FOR v_index IN
+        SELECT * FROM (VALUES
+            ('uq_srs52_idempotency_scope', true, ARRAY['actor_id', 'action_type', 'idempotency_key'], '(actor_id IS NOT NULL)'),
+            ('ix_srs52_idempotency_batch', false, ARRAY['batch_id'], NULL::text)
+        ) AS expected(name, is_unique, columns, predicate)
+    LOOP
+        IF NOT EXISTS (
+            SELECT 1
+            FROM pg_class c
+            JOIN pg_index i ON i.indexrelid = c.oid
+            JOIN pg_am am ON am.oid = c.relam
+            WHERE c.relname = v_index.name AND c.relnamespace = v_namespace AND c.relkind = 'i'
+              AND i.indrelid = v_table
+              AND i.indisunique = v_index.is_unique
+              AND NOT i.indisprimary AND NOT i.indisexclusion AND NOT i.indnullsnotdistinct
+              AND i.indisvalid AND i.indisready AND i.indimmediate
+              AND am.amname = 'btree'
+              AND c.reloptions IS NULL
+              AND i.indexprs IS NULL
+              AND i.indnatts = cardinality(v_index.columns) AND i.indnkeyatts = cardinality(v_index.columns)
+              AND pg_get_expr(i.indpred, i.indrelid) IS NOT DISTINCT FROM v_index.predicate
+              AND ARRAY(
+                    SELECT a.attname::text
+                    FROM unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord)
+                    JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+                    ORDER BY k.ord
+                  ) = v_index.columns
+              AND NOT EXISTS (SELECT 1 FROM unnest(i.indoption::int2[]) AS o(flag) WHERE o.flag <> 0)
+              AND NOT EXISTS (
+                    SELECT 1 FROM unnest(i.indclass::oid[]) AS oc(opclass)
+                    JOIN pg_opclass op ON op.oid = oc.opclass
+                    WHERE NOT op.opcdefault
+                  )
+              AND NOT EXISTS (
+                    SELECT 1
+                    FROM unnest(i.indcollation::oid[]) WITH ORDINALITY AS ic(collation_oid, ord)
+                    JOIN unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord) ON k.ord = ic.ord
+                    JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+                    WHERE ic.collation_oid <> a.attcollation
+                  )
+        ) THEN
+            RAISE EXCEPTION 'IDEMPOTENCY012_INDEX_DRIFT' USING ERRCODE = 'P0001';
+        END IF;
+    END LOOP;
 END;
 $idempotency012$;

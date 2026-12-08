@@ -1,7 +1,9 @@
 import { inspect } from 'node:util';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { isImportCommitError } from '../modules/import-commit/commit-errors.js';
-import { CancelService, CommitService, type CommitCommand } from '../modules/import-commit/commit.service.js';
+import { CancelService, CommitService, auditReasonFor, type CommitCommand } from '../modules/import-commit/commit.service.js';
+import { ImportCommitError, type ImportCommitErrorCode } from '../modules/import-commit/commit-errors.js';
+import { UnitOfWorkUnavailableError } from '../modules/import-commit/commit-ports.js';
 import {
   FAULT_STEPS,
   FakeClock,
@@ -106,6 +108,30 @@ describe('SRS-52 commit: jalur sukses dan replay', () => {
     expect(db.committed.auditInTx).toHaveLength(1);
   });
 
+  it('replay identik berulang tidak membuat business SUCCESS kedua maupun audit FAILURE', async () => {
+    const service = commitService();
+    await service.commit(command());
+    await service.commit(command());
+    await service.commit(command());
+    expect(db.committed.auditInTx.filter((event) => event.action === 'import.commit' && event.outcome === 'SUCCESS')).toHaveLength(1);
+    expect(db.auditAfterRollback).toHaveLength(0);
+    expect(db.committed.domainRows).toHaveLength(1);
+  });
+
+  it.each([
+    ['response.batch_id', (record: { batch_id: string; response: { batch_id: string } }) => { record.response.batch_id = UJI_BATCH_ID_2; }],
+    ['kolom batch_id record', (record: { batch_id: string; response: { batch_id: string } }) => { record.batch_id = UJI_BATCH_ID_2; }],
+  ])('record idempotency dengan %s milik batch lain tidak dikembalikan sebagai replay (fail-closed)', async (_label, corrupt) => {
+    const service = commitService();
+    await service.commit(command());
+    const [record] = [...db.committed.idempotency.values()];
+    corrupt(record);
+    expect(await errorCode(service.commit(command()))).toBe('TRANSACTION_FAILED');
+    expect(db.writerCalls).toBe(1);
+    expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe])).toEqual([['FAILURE', { reason_code: 'TRANSACTION_FAILED' }]]);
+    expectSafeLogs();
+  });
+
   it('replay tetap dikembalikan setelah preview kedaluwarsa atau berubah', async () => {
     const service = commitService();
     const first = await service.commit(command());
@@ -130,7 +156,8 @@ describe('SRS-52 commit: konflik idempotency', () => {
     const code = await errorCode(service.commit(command({ body: { preview_fingerprint: 'UJI-fingerprint-2', acknowledged_warnings: [] } })));
     expect(code).toBe('IDEMPOTENCY_CONFLICT');
     expect(db.writerCalls).toBe(1);
-    expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe.reason_code])).toEqual([['FAILURE', 'TRANSACTION_FAILED']]);
+    // Tidak ada padanan tepat di allowlist #22: reason_code dihilangkan, bukan TRANSACTION_FAILED.
+    expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe])).toEqual([['FAILURE', {}]]);
   });
 
   it('key sama untuk batch lain → IDEMPOTENCY_CONFLICT (hash mengikat batch)', async () => {
@@ -214,8 +241,8 @@ describe('SRS-52 commit: penolakan ACTUAL eksplisit (kode placeholder MODE_NOT_E
     expect(db.committed.domainRows).toHaveLength(0);
     expect(db.committed.idempotency.size).toBe(0);
     expect(db.committed.batches.get(UJI_BATCH_ID)?.state).toBe('VALIDATED');
-    expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe.reason_code, event.mode])).toEqual([
-      ['FAILURE', 'TRANSACTION_FAILED', 'ACTUAL'],
+    expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe, event.mode])).toEqual([
+      ['FAILURE', {}, 'ACTUAL'],
     ]);
     expectSafeLogs();
   });
@@ -232,6 +259,69 @@ describe('SRS-52 commit: penolakan ACTUAL eksplisit (kode placeholder MODE_NOT_E
     db.preview = ujiPreview();
     expect(await errorCode(commitService().commit(command()))).toBe('MODE_NOT_ENABLED');
     expect(db.calls).not.toContain('preview.read');
+  });
+});
+
+describe('SRS-52 audit mapping: reason_code hanya dari allowlist #22 dan tepat secara semantik', () => {
+  const EXPECTED: Record<ImportCommitErrorCode, string | undefined> = {
+    BAD_REQUEST: undefined,
+    NOT_FOUND: 'ACCESS_DENIED',
+    FORBIDDEN: 'ACCESS_DENIED',
+    IDEMPOTENCY_CONFLICT: undefined,
+    PREVIEW_CHANGED: undefined,
+    PREVIEW_EXPIRED: undefined,
+    STATE_CONFLICT: undefined,
+    WARNING_ACKNOWLEDGEMENT_OPEN: undefined,
+    SOURCE_REQUIRED: 'SOURCE_REQUIRED',
+    MODE_NOT_ENABLED: undefined,
+    TRANSACTION_FAILED: 'TRANSACTION_FAILED',
+    TRANSACTION_OUTCOME_UNKNOWN: undefined,
+  };
+
+  it.each(Object.entries(EXPECTED))('%s → %s', (code, reason) => {
+    expect(auditReasonFor(new ImportCommitError(code as ImportCommitErrorCode), code as ImportCommitErrorCode)).toBe(reason);
+  });
+
+  it('hanya penolakan bisnis tanpa padanan yang kehilangan reason_code; tidak ada yang dipetakan ke TRANSACTION_FAILED', () => {
+    const businessRejections: ImportCommitErrorCode[] = ['IDEMPOTENCY_CONFLICT', 'PREVIEW_CHANGED', 'PREVIEW_EXPIRED',
+      'STATE_CONFLICT', 'WARNING_ACKNOWLEDGEMENT_OPEN', 'MODE_NOT_ENABLED'];
+    for (const code of businessRejections) expect(auditReasonFor(new ImportCommitError(code), code)).not.toBe('TRANSACTION_FAILED');
+  });
+
+  it.each([
+    ['STATE_CONFLICT', () => { db.addBatch(ujiBatch({ state: 'STAGED' })); }],
+    ['PREVIEW_EXPIRED', () => { clock.current = new Date(db.preview!.expires_at.getTime()); }],
+    ['PREVIEW_CHANGED', () => { db.preview = ujiPreview({ fingerprint: 'UJI-fingerprint-lain' }); }],
+    ['WARNING_ACKNOWLEDGEMENT_OPEN', () => { db.preview = ujiPreview({ warning_issue_ids: ['w-1'] }); }],
+  ])('%s end-to-end: audit FAILURE tanpa reason_code', async (expected, arrange) => {
+    arrange();
+    expect(await errorCode(commitService().commit(command()))).toBe(expected);
+    expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe])).toEqual([['FAILURE', {}]]);
+  });
+
+  it('SOURCE_REQUIRED end-to-end: audit FAILURE dengan reason_code SOURCE_REQUIRED', async () => {
+    db.addBatch(ujiBatch({ kind: 'STOCK' }));
+    expect(await errorCode(commitService().commit(command()))).toBe('SOURCE_REQUIRED');
+    expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe])).toEqual([['FAILURE', { reason_code: 'SOURCE_REQUIRED' }]]);
+  });
+
+  it('koneksi tidak dapat dibuka → respons TRANSACTION_FAILED, audit DATABASE_UNAVAILABLE, log aman', async () => {
+    const service = new CommitService<FakeTx>({
+      unitOfWork: { transaction: async () => { throw new UnitOfWorkUnavailableError(); } },
+      batches: db.batches, authorizer: db.authorizer, previews: db.previews, references: db.references,
+      writers: [db.writer('COUNT')], idempotency: db.idempotency, audit: db.audit, clock, logger,
+    }, { idempotencyRetentionMs: RETENTION_MS });
+    expect(await errorCode(service.commit(command()))).toBe('TRANSACTION_FAILED');
+    expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe, event.batch_id]))
+      .toEqual([['FAILURE', { reason_code: 'DATABASE_UNAVAILABLE' }, null]]);
+    expectSafeLogs();
+  });
+
+  it('cancel STATE_CONFLICT: audit FAILURE tanpa reason_code', async () => {
+    db.addBatch(ujiBatch({ state: 'COMMITTED' }));
+    expect(await errorCode(cancelService().cancel({ actor: UJI_ACTOR, batch_id: UJI_BATCH_ID, correlation_id: UJI_CORRELATION, body: { reason: 'UJI' } })))
+      .toBe('STATE_CONFLICT');
+    expect(db.auditAfterRollback.map((event) => [event.action, event.outcome, event.context_safe])).toEqual([['import.cancel', 'FAILURE', {}]]);
   });
 });
 
