@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { findRepositoryRoot } from '../../config/env.js';
 import type { SupplierMetricsFixtureFile } from '../../features/supplier-metrics/index.js';
 import type { IVarLineInput, IVarRunInput } from '../inventory-metrics/i-var.js';
+import type { CountFixture, StockFixture } from '../reconciliation/reconciliation-preview.js';
 
 /**
  * Pembaca fixture metrik UJI dari `database/fixtures/uji`.
@@ -46,4 +47,12 @@ export function readSupplierMetricsFixture(): SupplierMetricsFixture {
 
 export function readInventoryMetricsFixture(): InventoryMetricsFixture {
   return readFixture<InventoryMetricsFixture>('i-var.uji.proposed-0.1.json');
+}
+
+export function readStockFixture(): StockFixture {
+  return readFixture<StockFixture>('stock.proposed-0.1.json');
+}
+
+export function readCountFixture(): CountFixture {
+  return readFixture<CountFixture>('count.proposed-0.1.json');
 }

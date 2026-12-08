@@ -7,6 +7,7 @@ import UjiInboundImportPage from '../pages/inbound/UjiInboundImportPage.vue';
 import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
 import SupplierMetricsPage from '../pages/inbound/SupplierMetricsPage.vue';
 import InventoryMetricsPage from '../pages/inventory/InventoryMetricsPage.vue';
+import ReconciliationPreviewPage from '../pages/inventory/ReconciliationPreviewPage.vue';
 import AuditEventsPage from '../pages/AuditEventsPage.vue';
 import ForbiddenPage from '../pages/ForbiddenPage.vue';
 import { sessionStore } from '../shared/session/session-context';
@@ -188,7 +189,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/reconcile',
         name: 'inventory-reconcile',
-        component: IntegrationStatusPage,
+        component: ReconciliationPreviewPage,
         meta: {
           title: 'Rekonsiliasi Stok',
           description: 'Eksekusi perbandingan stok sistem dengan hitung fisik',

@@ -4,6 +4,17 @@ import { authMiddleware, authRouter } from '../auth/auth.routes.js';
 import { importsRouter } from '../modules/imports/imports.routes.js';
 import { auditRouter } from '../modules/audit/audit.routes.js';
 import { createMetricsRouter } from '../modules/metrics/metrics.routes.js';
+import { createReconciliationRouter } from '../modules/reconciliation/reconciliation.routes.js';
+import { getDbPool } from '../shared/db/pool.js';
+
+async function resolveUjiMaterialIds(codes: readonly string[]): Promise<Map<string, string>> {
+  if (codes.length === 0) return new Map();
+  const result = await getDbPool().query<{ code: string; id: string }>(
+    "SELECT code, id::text AS id FROM materials WHERE mode = 'UJI' AND code = ANY($1::text[])",
+    [codes],
+  );
+  return new Map(result.rows.map((row) => [row.code, row.id]));
+}
 
 export const v1Router = Router();
 
@@ -13,3 +24,4 @@ v1Router.use(authRouter);
 v1Router.use(importsRouter);
 v1Router.use(auditRouter);
 v1Router.use(createMetricsRouter({ authenticate: authMiddleware() }));
+v1Router.use(createReconciliationRouter({ authenticate: authMiddleware(), resolveMaterialIds: resolveUjiMaterialIds }));
