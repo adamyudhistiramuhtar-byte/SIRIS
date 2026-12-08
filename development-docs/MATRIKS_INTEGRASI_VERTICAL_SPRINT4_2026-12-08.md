@@ -100,4 +100,48 @@ Perubahan lokal setelah snapshot audit di atas menutup sebagian fondasi teknis, 
 
 Validasi aktual setelah perubahan: seluruh unit/API/web suite terakhir **356 PASS**; typecheck, build, dan lint **PASS**. API development server dan Vite berhasil dijalankan; `GET /health` dan `GET /` masing-masing mengembalikan HTTP 200. Permintaan HMR `/socket.io/*` pada API dicatat sebagai 404 dan bukan bagian dari alur aplikasi.
 
-Integrasi PostgreSQL, migration execution, runtime login memakai DB, browser interaction automation, dan UC-01 sampai history masih **NOT RUN/BLOCKED**. Environment tidak menyediakan `psql`, Docker, atau konfigurasi database yang dapat digunakan. HTTP root check bukan bukti bahwa route aplikasi sudah dirender di browser atau business flow dapat dijalankan.
+Integrasi PostgreSQL, migration execution, runtime login memakai DB, browser interaction automation, dan UC-01 sampai history masih **NOT RUN/BLOCKED pada snapshot tersebut**. Addendum berikut mencatat pemeriksaan runtime yang kemudian berhasil; pernyataan lama dipertahankan sebagai histori.
+
+## Addendum runtime UJI — 8 Desember 2026, 16.50 WIB
+
+Addendum ini memperbarui status runtime pada baseline yang sama; tabel awal tetap menjadi snapshot audit sebelumnya. Semua layanan dan data berikut berada di cluster UJI lokal terisolasi di `/private/tmp`, bukan database bersama atau production.
+
+### Perubahan implementasi
+
+- `apps/api/src/config/env.ts` kini menemukan `.env` repository dari lokasi modul. Ini diperlukan karena npm menjalankan workspace API dengan current working directory `apps/api`; sebelumnya konfigurasi root tidak terbaca dan `/auth/login` menjawab `AUTH_DISABLED` walaupun opt-in lokal sudah aktif.
+- Default auth tetap nonaktif, production menolak auth UJI, dan `.env` tetap tidak dilacak Git.
+
+### Database dan session runtime
+
+- PostgreSQL 18.6 lokal, database `siris_uji`, terikat ke loopback, runtime role `siris_app` non-superuser dan role migrasi `siris_migrator` terpisah.
+- Migration runner berhasil menerapkan `001_initial_schema.sql`, `002_reference_masters.sql`, `003_import_batches_kind.sql`, dan `004_z_auth_sessions.sql`.
+- Seed sintetis dijalankan: 2 warehouse, 3 material UJI, 2 supplier UJI, serta 4 akun untuk role PURCHASING, WAREHOUSE, PRODUCTION, MANAGEMENT; semua mendapat assignment WH-01. Password dibaca dari `.env` lokal dan tidak dicetak. Seeder dinonaktifkan kembali setelah setup.
+- Pemeriksaan runtime melakukan 36 assertion: login tiap role, role dan assignment hasil lookup DB, pemulihan sesi, cookie CSRF/session, logout, revocation, cookie invalid, password salah, origin tidak tepercaya, CSRF hilang, dan session expiry. Semuanya **PASS**. Token dan password tidak dicetak.
+- Middleware/API test suite juga lulus. Route bisnis UC belum dipasang; karena itu hasil runtime ini membuktikan authentication/session, bukan otorisasi business endpoint end-to-end.
+
+### Browser dan modul
+
+- Headless Chrome mengisi dan mengirim form login Purchasing melalui UI, lalu menavigasi 22 kombinasi role-use-case yang diizinkan dan 4 kombinasi role-use-case terlarang. Login dan seluruh pemeriksaan route **PASS**.
+- Semua UC-01–UC-15 tampil melalui route dan role matrix. Halaman selain UC-07 menyatakan API/alur bisnis belum tersedia; keberhasilan render tidak dihitung sebagai business-flow acceptance.
+- UC-11 dan UC-12 diuji pada browser: label hanya lihat tampil dan tidak ada tombol aksi bisnis pada konten halaman. UC-16 tidak memiliki route publik; sesi mengembalikan mode UJI. ACTUAL tidak diaktifkan.
+- UC-01 tetap **PARTIAL**: parser fixture UJI dan bridge internal tersedia, tetapi business validator #70 belum terhubung; preview belum persisten; source reference revision, domain writer, commit, audit, dan history belum dirangkai menjadi satu alur.
+
+### Verifikasi setelah koreksi konfigurasi
+
+| Pemeriksaan | Hasil aktual |
+|---|---|
+| `npm test -- --reporter=dot` tanpa izin koneksi lokal | 11 gagal karena sandbox `EPERM` pada koneksi PostgreSQL/bind loopback; 347 PASS dan 13 SKIPPED. Ini batas izin eksekusi, bukan hasil kode setelah tes dijalankan dengan akses yang sesuai. |
+| `npm test -- --reporter=dot` dengan izin koneksi lokal | 29 file PASS; 372 test PASS, 0 FAIL. PostgreSQL terdeteksi aktif. |
+| `npm run lint` | PASS |
+| `npm run typecheck` | PASS |
+| `npm run build` | PASS (contracts, API, web) |
+| `npm run check:repo` | PASS, 188 file terlacak, 0 temuan |
+| PostgreSQL 18.6 / migration 001–004 / akun UJI | PASS pada cluster lokal terisolasi |
+| Browser Chrome login dan route matrix | PASS, 22 diizinkan dan 4 ditolak |
+| UC-01 business-flow dan business API | NOT RUN / belum tersedia |
+
+### PR #71 dan batas integrasi
+
+Pemeriksaan live PR #71: Open, Draft, base `feature/SRS-52-commit-idempotency` pada `6cf5bbf63e36e697e65759285434be084bcbecbc`, head `c66bff99d96db9e6f16d1cf75d1ab5ff657dc06b`; belum merged dan belum memiliki review maupun review thread. PR mencakup stacked dependency dan migration 012 berstatus PROPOSED. Adapter Fase B tidak disalin ke branch ini: dependensi schema/audit/staging kandidat belum menjadi bagian branch kerja dan test adapter/PostgreSQL PR #71 belum dijalankan. Commit route tetap tidak dipasang.
+
+Kondisi setelah addendum: authentication UJI lokal **INTEGRATED**; route seluruh 15 modul **RENDERED, alur bisnis PARTIAL/BLOCKED**; business authorization belum dapat diuji pada endpoint bisnis karena endpoint tersebut belum tersedia; integrasi UC-01 end-to-end **BLOCKED** oleh preview persistence/reference source/domain writer serta integrasi validator.

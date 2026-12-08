@@ -1,8 +1,31 @@
 import { config } from 'dotenv';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 
-// Muat .env jika file ada
-config();
+export function findRepositoryRoot(startDirectory: string): string {
+  let directory = startDirectory;
+  while (true) {
+    try {
+      const packageJson = JSON.parse(readFileSync(resolve(directory, 'package.json'), 'utf8')) as {
+        workspaces?: unknown;
+      };
+      if (Array.isArray(packageJson.workspaces)) return directory;
+    } catch {
+      // Terus telusuri parent; package di atas workspace tidak selalu tersedia.
+    }
+
+    const parent = dirname(directory);
+    if (parent === directory) return startDirectory;
+    directory = parent;
+  }
+}
+
+// Cari root dari modul, agar dev (src) dan build (dist) menemukan .env root
+// meskipun npm menjalankan workspace dengan current working directory apps/api.
+const repositoryRoot = findRepositoryRoot(dirname(fileURLToPath(import.meta.url)));
+config({ path: resolve(repositoryRoot, '.env') });
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),

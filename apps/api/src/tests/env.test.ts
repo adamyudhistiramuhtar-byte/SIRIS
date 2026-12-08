@@ -1,7 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { loadEnv } from '../config/env.js';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { findRepositoryRoot, loadEnv } from '../config/env.js';
+
+const testDirectory = dirname(fileURLToPath(import.meta.url));
+const repositoryRoot = resolve(testDirectory, '../../../..');
 
 describe('Environment Configuration Validation Tests', () => {
+  it('menemukan root repository dari layout source dan hasil build workspace', () => {
+    expect(findRepositoryRoot(resolve(repositoryRoot, 'apps/api/src/config'))).toBe(repositoryRoot);
+    expect(findRepositoryRoot(resolve(repositoryRoot, 'apps/api/dist/config'))).toBe(repositoryRoot);
+  });
+
   it('Harus memuat nilai default yang aman saat env kosong', () => {
     const loaded = loadEnv({});
 
