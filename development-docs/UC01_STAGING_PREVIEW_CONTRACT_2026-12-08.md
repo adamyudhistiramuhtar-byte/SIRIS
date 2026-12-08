@@ -58,9 +58,9 @@ Nilai default `SIRIS_UJI_IMPORT_MAX_BYTES=0` dan `SIRIS_UJI_PREVIEW_TTL_SECONDS=
 
 ## Implementasi antarmuka pada branch feature
 
-Pada `feature/adam-sprint4-vertical-integration`, route UC-01 memakai `UjiInboundImportPage.vue`. Halaman menerima fixture EXPECTED normalized JSON `proposed-0.1`, mengambil warehouse dari sesi server yang dipulihkan (bukan dari fixture), mengirim fixture ke endpoint staging, lalu meminta validasi dan membaca ulang preview tersimpan. Halaman menampilkan error/warning, baris normalized, expiry, dan status SOURCE REQUIRED; tidak ada aksi commit atau riwayat bisnis karena endpoint untuk keduanya belum tersedia.
+Pada `feature/adam-sprint4-vertical-integration`, route UC-01, UC-02, UC-03, UC-09, dan UC-10 memakai `UjiInboundImportPage.vue` dengan kind yang ditentukan route. Halaman menerima normalized JSON fixture `proposed-0.1`, mengambil warehouse target dari sesi frontend yang dipulihkan (backend tetap memeriksa assignment tepercaya), mengirim fixture ke endpoint staging, lalu meminta validasi dan membaca ulang preview tersimpan. STOCK/COUNT meneruskan cutoff yang berasal dari fixture; backend memeriksa kesesuaiannya. Halaman menampilkan error/warning, baris normalized, expiry, dan status SOURCE REQUIRED; tidak ada aksi commit atau riwayat bisnis karena endpoint untuk keduanya belum tersedia.
 
-Komponen dan API adapter test memverifikasi route UC-01, metadata UJI yang dikirim, urutan stage → validate → GET persisted preview, dan state commit nonaktif. Ini bukan browser E2E atau bukti UAT. File yang dipilih hanya dibaca di browser untuk memperoleh metadata fixture; parsing dan validasi keseluruhan tetap dilakukan backend.
+Komponen dan API adapter test memverifikasi route UC-01, metadata semua lima kind, urutan stage → validate → GET persisted preview, dan state commit nonaktif. Ini bukan browser E2E atau bukti UAT. File yang dipilih hanya dibaca di browser untuk memperoleh metadata fixture; parsing dan validasi keseluruhan tetap dilakukan backend. Upload/preview untuk kind selain EXPECTED belum dibuktikan dengan browser acceptance runtime.
 
 ## Handoff review (Luthfi)
 

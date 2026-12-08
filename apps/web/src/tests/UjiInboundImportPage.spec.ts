@@ -6,6 +6,8 @@ import { sessionStore } from '../shared/session/session-context';
 import { router } from '../router';
 
 const warehouseId = '10000000-0000-4000-8000-000000000001';
+const mountPage = (kind?: 'EXPECTED' | 'COMMITMENT' | 'RECEIVING' | 'STOCK' | 'COUNT') =>
+  mount(UjiInboundImportPage, { ...(kind ? { props: { kind } } : {}), global: { plugins: [router] } });
 
 describe('UjiInboundImportPage', () => {
   afterEach(() => {
@@ -17,6 +19,34 @@ describe('UjiInboundImportPage', () => {
     const route = router.getRoutes().find((item) => item.name === 'inbound-import-reference');
     expect(route?.path).toBe('/inbound/import-reference');
     expect(route?.components?.default).toBe(UjiInboundImportPage);
+  });
+
+  it.each([
+    { kind: 'COMMITMENT' as const, source: 'UJI-commitment.csv', reference: 'UJI-SRC-COM-001' },
+    { kind: 'RECEIVING' as const, source: 'UJI-receiving.csv', reference: 'UJI-SRC-RCV-001' },
+    { kind: 'STOCK' as const, source: 'UJI-stock.csv', reference: 'UJI-SRC-STK-001', cutoff: '20000000-0000-4000-8000-000000000002' },
+    { kind: 'COUNT' as const, source: 'UJI-count.csv', reference: 'UJI-SRC-CNT-001', cutoff: '20000000-0000-4000-8000-000000000002' },
+  ])('mengirim metadata $kind sesuai fixture ke API staging bersama', async ({ kind, source, reference, cutoff }) => {
+    sessionStore.setAccount({
+      accountId: 'uji-actor', displayName: 'UJI', role: kind === 'COMMITMENT' ? 'PURCHASING' : 'WAREHOUSE',
+      warehouses: [{ id: warehouseId, code: 'WH-UJI', name: 'Gudang UJI' }], activeWarehouseId: warehouseId, mode: 'UJI',
+    });
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({
+      data: { batch_id: 'batch-uji', kind, warehouse_id: warehouseId, mode: 'UJI', status: 'STAGED', source_hash: 'b'.repeat(64), row_count: 1 },
+    } as never);
+    const wrapper = mountPage(kind);
+    const metadata = { kind, mode: 'UJI', contract_version: 'proposed-0.1', source_name: source, source_reference: reference, ...(cutoff ? { cutoff_id: cutoff } : {}) };
+    const fixtureText = JSON.stringify({ kind, contract_version: 'proposed-0.1', metadata, rows: [] });
+    const fixture = new File([fixtureText], `${kind.toLowerCase()}.proposed-0.1.json`, { type: 'application/json' });
+    Object.defineProperty(fixture, 'text', { value: async () => fixtureText });
+    const input = wrapper.get('input[type="file"]');
+    Object.defineProperty(input.element, 'files', { value: [fixture] });
+    await input.trigger('change');
+    await flushPromises();
+    await wrapper.findAll('button')[0].trigger('click');
+    await flushPromises();
+    const form = post.mock.calls[0][1] as FormData;
+    expect(JSON.parse(String(form.get('metadata')))).toMatchObject({ kind, warehouse_id: warehouseId, mode: 'UJI', source_name: source, source_reference: reference, ...(cutoff ? { cutoff_id: cutoff } : {}) });
   });
 
   it('stages an EXPECTED UJI fixture, validates it, then reads the persisted preview', async () => {
@@ -43,7 +73,7 @@ describe('UjiInboundImportPage', () => {
       .mockResolvedValueOnce({ data: staged } as never)
       .mockResolvedValueOnce({ data: preview } as never);
     const get = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: preview } as never);
-    const wrapper = mount(UjiInboundImportPage);
+    const wrapper = mountPage();
     const fixtureText = JSON.stringify({
       contract_version: 'proposed-0.1', kind: 'EXPECTED',
       metadata: { kind: 'EXPECTED', mode: 'UJI', contract_version: 'proposed-0.1', source_name: 'UJI-expected.csv', source_reference: 'UJI-SRC-EXP-001' },

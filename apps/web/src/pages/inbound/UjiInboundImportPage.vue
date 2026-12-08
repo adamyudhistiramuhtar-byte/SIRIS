@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { AlertCircle, CheckCircle2, CircleHelp, LoaderCircle, Upload, TriangleAlert } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
 import { sessionStore } from '../../shared/session/session-context';
+
+type ImportKind = 'EXPECTED' | 'COMMITMENT' | 'RECEIVING' | 'STOCK' | 'COUNT';
+const props = withDefaults(defineProps<{ kind?: ImportKind }>(), { kind: 'EXPECTED' });
 
 type FixtureMetadata = {
   kind?: string;
@@ -10,10 +14,12 @@ type FixtureMetadata = {
   contract_version?: string;
   source_name?: string;
   source_reference?: string;
+  source_timezone?: string;
+  cutoff_id?: string;
 };
 type StagedBatch = {
   batch_id: string;
-  kind: 'EXPECTED';
+  kind: ImportKind;
   warehouse_id: string;
   mode: 'UJI';
   status: 'STAGED';
@@ -45,6 +51,17 @@ type PersistedPreview = {
 };
 
 const session = computed(() => sessionStore.state);
+const route = useRoute();
+const useCaseId = computed(() => route.meta.ucId as string);
+const pageTitle = computed(() => route.meta.title as string);
+const kindLabel: Record<ImportKind, string> = {
+  EXPECTED: 'Referensi inbound',
+  COMMITMENT: 'Janji supplier',
+  RECEIVING: 'Penerimaan inbound',
+  STOCK: 'Saldo stok',
+  COUNT: 'Hasil hitung fisik',
+};
+const inputId = computed(() => `fixture-${props.kind.toLowerCase()}`);
 const file = ref<File | null>(null);
 const fixtureMetadata = ref<FixtureMetadata | null>(null);
 const batch = ref<StagedBatch | null>(null);
@@ -79,8 +96,11 @@ async function selectFile(event: Event) {
     const metadata = (parsed as { metadata?: unknown }).metadata;
     if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) throw new Error('Metadata fixture tidak tersedia.');
     const candidate = metadata as FixtureMetadata;
-    if (candidate.kind !== 'EXPECTED' || candidate.mode !== 'UJI' || candidate.contract_version !== 'proposed-0.1' || !candidate.source_name || !candidate.source_reference) {
-      throw new Error('Pilih fixture EXPECTED UJI proposed-0.1 yang didukung.');
+    if (candidate.kind !== props.kind || candidate.mode !== 'UJI' || candidate.contract_version !== 'proposed-0.1' || !candidate.source_name || !candidate.source_reference) {
+      throw new Error(`Pilih fixture ${props.kind} UJI proposed-0.1 yang didukung.`);
+    }
+    if (['STOCK', 'COUNT'].includes(props.kind) && !candidate.cutoff_id) {
+      throw new Error('Fixture STOCK/COUNT harus mencantumkan cutoff UJI sesuai kontrak.');
     }
     fixtureMetadata.value = candidate;
   } catch (error) {
@@ -110,12 +130,14 @@ async function stageFixture() {
   batch.value = null;
   preview.value = null;
   const metadata = {
-    kind: 'EXPECTED',
+    kind: props.kind,
     warehouse_id: warehouse.value.id,
     mode: 'UJI',
     contract_version: 'proposed-0.1',
     source_name: fixtureMetadata.value.source_name,
     source_reference: fixtureMetadata.value.source_reference,
+    ...(fixtureMetadata.value.source_timezone ? { source_timezone: fixtureMetadata.value.source_timezone } : {}),
+    ...(fixtureMetadata.value.cutoff_id ? { cutoff_id: fixtureMetadata.value.cutoff_id } : {}),
   };
   const body = new FormData();
   body.set('metadata', JSON.stringify(metadata));
@@ -169,14 +191,14 @@ function formatValue(value: unknown): string {
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div class="flex items-center gap-2">
-            <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">UC-01</span>
+            <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">{{ useCaseId }}</span>
             <span class="rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900">UJI — fixture normalized</span>
           </div>
           <h1 class="mt-3 text-xl font-semibold text-siris-ink">
-            Impor referensi inbound
+            {{ pageTitle }}
           </h1>
           <p class="mt-1 max-w-3xl text-sm text-siris-muted">
-            Unggah fixture EXPECTED sintetis, simpan sebagai staging, lalu jalankan validasi dan baca ulang preview tersimpan. CSV/XLSX mitra belum didukung.
+            Unggah fixture {{ kindLabel[props.kind] }} sintetis, simpan sebagai staging, lalu jalankan validasi dan baca ulang preview tersimpan. CSV/XLSX mitra belum didukung.
           </p>
         </div>
         <div class="rounded border border-siris-border bg-slate-50 px-3 py-2 text-sm">
@@ -187,12 +209,12 @@ function formatValue(value: unknown): string {
 
       <div class="grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
         <label
-          for="expected-fixture"
+          :for="inputId"
           class="block text-sm font-medium text-siris-ink"
         >
-          Fixture EXPECTED JSON UJI
+          Fixture {{ props.kind }} JSON UJI
           <input
-            id="expected-fixture"
+            :id="inputId"
             type="file"
             accept="application/json,.json"
             class="mt-2 block min-h-11 w-full rounded border border-siris-border bg-white p-2 text-sm file:mr-3 file:min-h-8 file:rounded file:border-0 file:bg-slate-100 file:px-3 file:text-sm"

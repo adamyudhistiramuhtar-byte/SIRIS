@@ -59,7 +59,8 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/import-commitment',
         name: 'inbound-import-commitment',
-        component: IntegrationStatusPage,
+        component: UjiInboundImportPage,
+        props: { kind: 'COMMITMENT' },
         meta: {
           title: 'Impor Janji Supplier',
           description: 'Impor komitmen tanggal/jumlah supplier (INITIAL / CHANGE)',
@@ -71,7 +72,8 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/import-receiving',
         name: 'inbound-import-receiving',
-        component: IntegrationStatusPage,
+        component: UjiInboundImportPage,
+        props: { kind: 'RECEIVING' },
         meta: {
           title: 'Impor Penerimaan',
           description: 'Impor data kedatangan fisik RECEIVING dari gudang',
@@ -144,7 +146,8 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/import-stock',
         name: 'inventory-import-stock',
-        component: IntegrationStatusPage,
+        component: UjiInboundImportPage,
+        props: { kind: 'STOCK' },
         meta: {
           title: 'Impor Data Stok',
           description: 'Impor snapshot saldo akhir stok (QTY AKHIR) gudang',
@@ -156,7 +159,8 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/import-count',
         name: 'inventory-import-count',
-        component: IntegrationStatusPage,
+        component: UjiInboundImportPage,
+        props: { kind: 'COUNT' },
         meta: {
           title: 'Impor Hasil Hitung Fisik',
           description: 'Impor hasil stock count fisik gudang',
