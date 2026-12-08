@@ -44,7 +44,26 @@ export function createAuthRouter(options: { enabled: boolean; repository: () => 
           'Nama pengguna dan kata sandi wajib diisi.',
           'INVALID_LOGIN_REQUEST',
         );
-      const result = await service.login(input.data.username, input.data.password);
+      let result: Awaited<ReturnType<typeof service.login>>;
+      try {
+        result = await service.login(input.data.username, input.data.password);
+      } catch (error) {
+        if (error instanceof UnauthorizedError) {
+          // A failed account switch must not leave the prior browser session
+          // authenticated under a different identity.
+          clearSessionCookies(res);
+          const previousToken = readCookie(req, SESSION_COOKIE);
+          if (previousToken) {
+            try {
+              const previous = await service.authenticate(previousToken);
+              await service.logout(previous.tokenHash);
+            } catch (sessionError) {
+              if (!(sessionError instanceof UnauthorizedError)) throw sessionError;
+            }
+          }
+        }
+        throw error;
+      }
       res.cookie(SESSION_COOKIE, result.token, cookieOptions());
       res.cookie(CSRF_COOKIE, result.csrf, { ...cookieOptions(), httpOnly: false });
       const sessionResponse: AuthSessionResponse = {

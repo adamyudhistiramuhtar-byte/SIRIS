@@ -116,6 +116,32 @@ describe('auth HTTP routes and backend access middleware', () => {
     await request(app).get('/protected/warehouse').set('Cookie', cookie).expect(403);
   });
 
+  it('revokes and clears the prior session after a failed second login', async () => {
+    const login = await request(app)
+      .post('/auth/login')
+      .set('Origin', 'http://localhost:5173')
+      .send({ username: 'uji_purchasing', password: 'correct horse battery' })
+      .expect(200);
+    const cookies = setCookies(login);
+    const sessionCookie = cookies
+      .find((cookie) => cookie.startsWith('siris_session='))!
+      .split(';')[0];
+
+    const failedLogin = await request(app)
+      .post('/auth/login')
+      .set('Origin', 'http://localhost:5173')
+      .set('Cookie', cookies.map((cookie) => cookie.split(';')[0]).join('; '))
+      .send({ username: 'uji_purchasing', password: 'incorrect password' })
+      .expect(401);
+
+    expect(setCookies(failedLogin)).toEqual(expect.arrayContaining([
+      expect.stringContaining('siris_session=;'),
+      expect.stringContaining('siris_csrf=;'),
+    ]));
+    await request(app).get('/auth/session').set('Cookie', sessionCookie).expect(401);
+    expect(repository.revoked).toBe(true);
+  });
+
   it('requires CSRF proof and revokes the session on logout', async () => {
     const login = await request(app)
       .post('/auth/login')

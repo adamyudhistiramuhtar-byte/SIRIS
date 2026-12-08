@@ -1,6 +1,6 @@
 # Implementasi Autentikasi UJI — Catatan Teknis
 
-Status: implementasi pada branch `feature/adam-sprint4-vertical-integration`; perlu independent security review dan PostgreSQL integration. Catatan ini merekam kontrak implementasi, bukan mengubah status rekomendasi autentikasi pada DOC-06/DOC-09 menjadi keputusan produksi.
+Status: auth UJI dan route staging/preview berjalan pada branch `feature/adam-sprint4-vertical-integration`; perlu independent security review. Catatan ini merekam kontrak implementasi, bukan mengubah status rekomendasi autentikasi pada DOC-06/DOC-09 menjadi keputusan produksi.
 
 ## Kontrak runtime
 
@@ -8,7 +8,7 @@ Base path: `/api/v1`.
 
 | Method | Path | Fungsi | Syarat |
 |---|---|---|---|
-| POST | `/auth/login` | Verifikasi username/password UJI dan membuat sesi | Auth UJI opt-in; Origin harus allowlisted bila dikirim |
+| POST | `/auth/login` | Verifikasi username/password UJI dan membuat sesi | Auth UJI opt-in; Origin harus allowlisted bila dikirim. Kredensial gagal mencabut sesi lama yang dikirim dan menghapus cookie sesi/CSRF |
 | GET | `/auth/session` | Membaca actor dari sesi server | Cookie sesi valid dan belum kedaluwarsa |
 | POST | `/auth/logout` | Mencabut sesi | Cookie sesi, cookie CSRF dan `X-CSRF-Token` harus cocok; Origin allowlist |
 
@@ -18,10 +18,12 @@ Environment default mematikan auth. Untuk UJI lokal, operator mengaktifkan `SIRI
 
 ## Batas otorisasi
 
-Middleware menyediakan pemeriksaan sesi tepercaya, matriks role untuk UC-01–15, assignment gudang, Origin dan CSRF. UC-16 tetap tidak masuk matriks publik. Saat ini belum ada business route yang dipasang; keberadaan middleware bukan bukti bahwa UC bisnis telah terotorisasi atau berjalan. Route bisnis baru harus dipasang di balik middleware server-side tersebut dan melakukan scope object/warehouse pada query repository.
+Middleware menyediakan pemeriksaan sesi tepercaya, matriks role untuk UC-01–15, assignment gudang, Origin dan CSRF. Route staging/preview impor dipasang di balik middleware server-side dan membatasi kind berdasarkan role, warehouse assignment, serta ownership batch. Route lain belum otomatis terlindungi hanya karena middleware tersedia. UC-16 tetap tidak masuk matriks publik.
 
 UC-11 dan UC-12 tidak diberi handler mutasi. Mode runtime yang dikembalikan hanya `UJI`; ACTUAL tidak diaktifkan.
 
 ## Bukti dan keterbatasan
 
-Unit/API tests menguji login, actor role dari repository, invalid/expired/revoked session, CSRF, Origin, logout, deny-by-default role dan gudang. Uji tersebut memakai repository test-only. PostgreSQL migration, persistence runtime, browser login, security review independen, dan business flow tetap NOT RUN sampai environment DB dan reviewer tersedia.
+Unit/API tests menguji login, actor role dari repository, invalid/expired/revoked session, kredensial gagal pada account switch, CSRF, Origin, logout, serta deny-by-default role/gudang. Route auth terisolasi menggunakan repository test-only; tes integrasi UC-01 terpisah menggunakan empat akun sintetis dan PostgreSQL UJI nyata.
+
+Pada 9 Desember 2026, `SIRIS_RUN_PG_IMPORT_TESTS=true npm test` lulus 409 tes (termasuk 13 migration tests dan satu UC-01 PostgreSQL integration test). Uji HTTP runtime lokal membuktikan login Purchasing, restore sesi, upload/staging, validasi, dan persisted-preview read-back. Browser E2E, security review independen, audit append-only, dan UAT belum dijalankan. Bukti ini tidak menyatakan seluruh use case terintegrasi atau siap produksi.
