@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
   createSessionStore,
   DEFAULT_UJI_CONTEXT,
@@ -306,5 +306,53 @@ describe('Regresi review PM: operasi terlambat dan hasil tidak pasti', () => {
     const flow=useImportFlow(createSessionStore(TWO_WAREHOUSES),makeService({validate:async()=>{throw new Error('network');}}));
     flow.handlers.selectFile(FILE);await flow.handlers.submit();
     expect(flow.state.value.phase).toBe('preparation-unknown');
+  });
+});
+
+describe('Regresi review PM P2: sumber acak untuk kunci idempotensi', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+  async function toPreview(service: ImportFlowService) {
+    const flow = useImportFlow(createSessionStore(DEFAULT_UJI_CONTEXT), service);
+    flow.handlers.selectFile(FILE);
+    await flow.handlers.submit();
+    expect(flow.state.value.phase).toBe('preview');
+    return flow;
+  }
+
+  it('memakai getRandomValues (UUID v4) bila randomUUID tidak tersedia, tanpa Math.random', async () => {
+    vi.stubGlobal('crypto', {
+      getRandomValues: (array: Uint8Array) => {
+        array.fill(0xab);
+        return array;
+      },
+    });
+    const random = vi.spyOn(Math, 'random');
+    const service = makeService();
+    const flow = await toPreview(service);
+    await flow.handlers.confirm([]);
+    const commit = service.commit as ReturnType<typeof vi.fn>;
+    expect(commit).toHaveBeenCalledTimes(1);
+    const arg = (commit.mock.calls[0] as unknown[])[0] as { idempotencyKey: string };
+    expect(arg.idempotencyKey).toMatch(UUID_V4);
+    expect(random).not.toHaveBeenCalled();
+  });
+
+  it('gagal tertutup tanpa sumber acak aman: simpan tidak dikirim dan Math.random tidak dipakai', async () => {
+    vi.stubGlobal('crypto', {});
+    const random = vi.spyOn(Math, 'random');
+    const service = makeService();
+    const flow = await toPreview(service);
+    await flow.handlers.confirm([]);
+    expect(service.commit).not.toHaveBeenCalled();
+    expect(random).not.toHaveBeenCalled();
+    const result = flow.state.value;
+    expect(result.phase).toBe('error');
+    expect(result.phase === 'error' && result.message).toContain('sumber acak');
   });
 });
