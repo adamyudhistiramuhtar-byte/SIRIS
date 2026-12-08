@@ -5,6 +5,8 @@ import LoginPage from '../pages/LoginPage.vue';
 import IntegrationStatusPage from '../pages/IntegrationStatusPage.vue';
 import UjiInboundImportPage from '../pages/inbound/UjiInboundImportPage.vue';
 import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
+import SupplierMetricsPage from '../pages/inbound/SupplierMetricsPage.vue';
+import InventoryMetricsPage from '../pages/inventory/InventoryMetricsPage.vue';
 import AuditEventsPage from '../pages/AuditEventsPage.vue';
 import ForbiddenPage from '../pages/ForbiddenPage.vue';
 import { sessionStore } from '../shared/session/session-context';
@@ -134,7 +136,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/metrics',
         name: 'inbound-metrics',
-        component: IntegrationStatusPage,
+        component: SupplierMetricsPage,
         meta: {
           title: 'Metrik Supplier',
           description: 'Pemantauan indikator keandalan inbound pemasok',
@@ -211,7 +213,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/metrics',
         name: 'inventory-metrics',
-        component: IntegrationStatusPage,
+        component: InventoryMetricsPage,
         meta: {
           title: 'Metrik Persediaan',
           description: 'Pemantauan akurasi persediaan dan tingkat selisih stok',

@@ -9,7 +9,10 @@ import {
 
 /** Fixture sintetis UJI; oracle diambil dari design.md (lihat _keterangan di fixture). */
 const fixture = JSON.parse(
-  readFileSync(new URL('./fixtures/i-var.uji.proposed-0.1.json', import.meta.url), 'utf8'),
+  readFileSync(
+    new URL('../../../../database/fixtures/uji/i-var.uji.proposed-0.1.json', import.meta.url),
+    'utf8',
+  ),
 );
 
 type FixtureLine = IVarLineInput & { material_code: string };
