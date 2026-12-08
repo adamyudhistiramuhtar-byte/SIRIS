@@ -229,9 +229,28 @@ Bila keputusan belum ada, kode memakai asumsi berikut. Semuanya fail-closed dan 
 | Tes Fase A dengan fake (PR #46 @ `6cf5bbf`) | Diverifikasi ulang Adam: 102 PASS / 17 TODO (komentar Jira SRS-52 nomor 10279) |
 | Lint, typecheck API, build API, `check:repo` pada #71 | PASS (lihat deskripsi PR #71) |
 | Tes unit (fake client dan fake database), revisi 0.2, lokal 8 Des 2026 | `npm run test:unit`: 26 file, 490 PASS / 4 TODO. File import-commit: 168 PASS / 4 TODO. Lint, typecheck API, `check:repo`: PASS. `typecheck:harness`: 13 error, semuanya di file Playwright/e2e dan sudah ada sebelum revisi ini |
-| Tes PostgreSQL #71 (`tests/integration/imports/import-commit.test.ts`, 33 tes) | **NOT RUN.** Tanpa `DATABASE_URL`/`DATABASE_MIGRATION_URL` suite di-skip (33 skipped, bukan PASS). Menunggu persetujuan rencana isolasi database |
+| Tes PostgreSQL #71 (`tests/integration/imports/import-commit.test.ts`, 33 tes) pada `d797d85` | **33 PASS / 0 FAIL / 0 SKIPPED**, lokal 8 Des 2026 22.42 WIB (rincian §10.1). Di CI tanpa database suite ini tetap di-skip |
+| Tes unit import-commit (4 file) pada sesi yang sama | 168 PASS / 0 FAIL / 4 TODO (TODO = butir C58-04/C58-05 yang menunggu keputusan Adam, bukan PASS) |
+| CI `repository-checks.yml` (`workflow_dispatch`) pada `d797d85` | Run 48062586226: success (repository-checks, application-ci). 497 passed / 96 skipped / 4 todo; 33 tes PostgreSQL import-commit termasuk yang di-skip. Bukan pengganti tes PostgreSQL. `uji-harness.yml` tidak dijalankan (belum ada di default branch) |
 | CI #71 | Tidak terpicu (base bukan `develop`/`main`); `workflow_dispatch` sudah diminta di 10357 |
 | Integrasi route, sesi, dan preview nyata | Belum ada |
+
+### 10.1 Bukti PostgreSQL UJI (8 Des 2026)
+
+| Atribut | Nilai |
+| --- | --- |
+| Lingkungan | Container disposable dari `npm run test:db:up` (image `postgres:16.6`, label `siris-uji=SRS-54`, `--rm`, hanya 127.0.0.1:55432). Database `siris_uji` **di dalam container disposable itu**, bukan database bersama. Container bersama `siris-pg-uji` tidak dipakai dan tidak dijalankan |
+| PostgreSQL | `PostgreSQL 16.6 (Debian 16.6-1.pgdg120+1) on x86_64-pc-linux-gnu`, `server_version_num` 160006 |
+| Role | `siris_migrator` (DDL) dan `siris_app` (runtime); keduanya `rolsuper`, `rolcreatedb`, `rolcreaterole`, `rolbypassrls` = false. Superuser hanya dipakai bootstrap harness di container disposable (CREATE ROLE/DATABASE, GRANT/REVOKE, `CREATE EXTENSION "uuid-ossp"` untuk `uuid_generate_v4()` di 001) |
+| Schema | Satu schema sementara `srs_test_<32 hex>` per tes; tes `search_path` menambah `<schema>_empty` yang di-drop di `finally` |
+| Migrasi | 001–008 (`database/migrations/`) per schema tes, lalu `proposed/012_import_commit_idempotency.sql` diterapkan eksplisit hanya ke schema tes. 012 tidak dipindahkan dari `proposed/` |
+| Node.js | v24.18.0 lokal (CI memakai Node 22; `test:evidence` mensyaratkan Node 22 sehingga vitest dijalankan langsung) |
+| Pemeriksaan katalog | Snapshot sebelum (15.42.07Z) dan sesudah (15.42.49Z) sebagai `siris_migrator`: schema non-sistem hanya `public`; `public` berisi 0 relasi dan 10 fungsi `uuid-ossp`; extension `plpgsql` 1.0 dan `uuid-ossp` 1.1; ACL database dan `public`; 0 schema `srs_test_%`. SHA-256 katalog sebelum = sesudah (`b8f82725…a417366`) |
+| Audit tanpa `reason_code` | Diterima. Baris FAILURE dengan `context_safe = {}` tersimpan lewat `AuditService.recordOutcome` (tes "key sama + fingerprint beda" dan "record lama action_type lain dengan key sama") |
+| Cleanup | Schema tes di-drop helper; `npm run test:db:down` menghentikan container (label diverifikasi); `docker ps -a --filter label=siris-uji=SRS-54` kosong; tidak ada volume dangling baru; `test-results/` kosong; port 55432 bebas |
+| `siris-pg-uji` | `docker inspect` read-only sebelum dan sesudah identik: status `exited`, `StartedAt` 2026-11-26T05:14:36Z, `FinishedAt` 2026-11-26T06:28:02Z, RestartCount 0, restart policy `no`, volume `siris-pg-uji-data` |
+
+Cakupan daftar tes PM: unit adapter (PASS), migrasi 012 termasuk reapply, drift, dan kegagalan atomik (PASS), replay key/body sama (PASS), key sama/body beda (PASS), konkuren key sama (PASS), konkuren batch berbeda (PASS), commit vs cancel (PASS), rollback (PASS), COMMIT tidak diketahui (PASS, disimulasikan dengan memutus jawaban COMMIT di client, bukan koneksi jaringan nyata), atomisitas audit (PASS), otorisasi (PASS), kompatibilitas record lama (PASS). Writer domain pada tes adalah test double di tabel khusus tes, bukan writer COUNT nyata (SRS-27).
 
 Dokumen ini tidak menyatakan SRS-52 Done atau lulus QA.
 
@@ -241,3 +260,4 @@ Dokumen ini tidak menyatakan SRS-52 Done atau lulus QA.
 | --- | --- | --- | --- |
 | 0.1 | 2026-12-08 | Serah-terima awal untuk layer integrasi | Belum ada; seluruh isi PROPOSED |
 | 0.2 | 2026-12-08 | Validasi `response_payload.batch_id` (§5.2); pemetaan `reason_code` audit (§6.1); `committed_count` tidak lagi dipetakan ke `row_count` (§8 butir 11); dampak owner-only (§8 butir 6); `PREVIEW_EXPIRED` ditandai belum selaras (§6, §8 butir 14); deteksi drift 012 (§9); status verifikasi (§10) | Belum ada; seluruh isi PROPOSED |
+| 0.3 | 2026-12-08 | Bukti PostgreSQL UJI terisolasi dan CI `workflow_dispatch` (§10, §10.1) | Belum ada; seluruh isi PROPOSED |
