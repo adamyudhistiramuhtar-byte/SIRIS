@@ -25,7 +25,11 @@ function routeFor(uc: string) {
   return router.getRoutes().find((record) => record.meta.ucId === uc);
 }
 
-async function mountAt(ucId: string, loader?: () => Promise<readonly unknown[]>) {
+async function mountAt(
+  ucId: string,
+  loader?: () => Promise<readonly unknown[]>,
+  dataSource?: 'SIMULATED',
+) {
   const local = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -38,7 +42,10 @@ async function mountAt(ucId: string, loader?: () => Promise<readonly unknown[]>)
   });
   await local.push('/x');
   await local.isReady();
-  const wrapper = mount(ModuleStatusPage, { props: { loader }, global: { plugins: [local] } });
+  const wrapper = mount(ModuleStatusPage, {
+    props: { loader, dataSource },
+    global: { plugins: [local] },
+  });
   await flushPromises();
   return wrapper;
 }
@@ -178,6 +185,47 @@ describe('ModuleStatusPage: state', () => {
     expect(calls).toBe(2);
     expect(wrapper.text()).toContain('2 baris dimuat');
     expect(wrapper.findAll('button')).toHaveLength(0);
+  });
+
+  it('tidak menyebut data backend bila loader tidak menyatakan asal data', async () => {
+    sessionStore.setRole('WAREHOUSE');
+    const wrapper = await mountAt('UC-12', () => Promise.resolve([{ id: 1 }]));
+    const label = wrapper.find('[data-testid="data-source"]').text();
+    expect(label).toContain('belum dinyatakan');
+    expect(label).not.toContain('SIMULATED');
+    expect(wrapper.text()).not.toContain('Data SIMULATED');
+  });
+
+  it('menandai data SIMULATED sebagai bukan data backend', async () => {
+    sessionStore.setRole('WAREHOUSE');
+    const wrapper = await mountAt('UC-12', () => Promise.resolve([{ id: 1 }]), 'SIMULATED');
+    const label = wrapper.find('[data-testid="data-source"]').text();
+    expect(label).toContain('SIMULATED');
+    expect(label).toContain('bukan data backend');
+    expect(wrapper.text()).toContain('bukan bukti persistence');
+  });
+
+  it('membuang hasil loader lama dan memuat ulang saat konteks sesi berganti', async () => {
+    sessionStore.setRole('WAREHOUSE');
+    const pending: Array<(rows: readonly unknown[]) => void> = [];
+    const wrapper = await mountAt(
+      'UC-12',
+      () =>
+        new Promise((resolve) => {
+          pending.push(resolve);
+        }),
+    );
+    expect(pending).toHaveLength(1);
+    sessionStore.setAccount({ ...DEFAULT_UJI_CONTEXT, accountId: 'uji-akun-lain', role: 'WAREHOUSE' });
+    await flushPromises();
+    expect(pending).toHaveLength(2);
+    pending[0]([{ id: 'lama' }]);
+    await flushPromises();
+    expect(wrapper.text()).toContain('Memuat data');
+    expect(wrapper.text()).not.toContain('1 baris dimuat');
+    pending[1]([{ id: 1 }, { id: 2 }]);
+    await flushPromises();
+    expect(wrapper.text()).toContain('2 baris dimuat');
   });
 
   it('menandai UC-11 dan UC-12 sebagai hanya lihat', async () => {

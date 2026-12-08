@@ -57,6 +57,12 @@ const IMPORT_WIZARD: ModuleDependency = {
   note: 'Ada pada PR #17 dan belum masuk develop.',
 };
 
+const IMPORT_UC01_FLOW: ModuleDependency = {
+  label: 'Alur impor layar UC-01 (SRS-82)',
+  state: 'MENUNGGU_REVIEW',
+  note: 'Halaman impor ada di PR #11 dan memakai ReferenceImportFlow sendiri, belum memakai ImportWizard dari PR #17. Penyambungannya dikerjakan Adam di SRS-82 dan belum masuk develop.',
+};
+
 const IMPORT_COMMIT: ModuleDependency = {
   label: 'Endpoint commit dan cancel impor (SRS-52)',
   state: 'MENUNGGU_REVIEW',
@@ -72,7 +78,7 @@ export const MODULE_REGISTRY: Record<RegistryUcId, ModuleDefinition> = {
   'UC-01': {
     summary: 'Mengimpor referensi PO atau inbound EXPECTED dari Erasoft.',
     status: 'BLOCKED',
-    dependencies: [IMPORT_WIZARD, ENDPOINT_BELUM_ADA, IMPORT_COMMIT, SESI_NYATA],
+    dependencies: [IMPORT_UC01_FLOW, IMPORT_WIZARD, ENDPOINT_BELUM_ADA, IMPORT_COMMIT, SESI_NYATA],
     unavailableActions: AKSI_IMPOR,
   },
   'UC-02': {

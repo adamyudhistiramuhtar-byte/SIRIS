@@ -29,7 +29,12 @@ import { sessionStore } from '../shared/session/session-context';
 // - Pesan error sengaja generik; objek error atau pesan server tidak ditampilkan.
 type ViewState = 'unauthorized' | 'loading' | 'empty' | 'error' | 'ready' | 'unavailable';
 
-const props = defineProps<{ loader?: () => Promise<readonly unknown[]> }>();
+const props = defineProps<{
+  loader?: () => Promise<readonly unknown[]>;
+  // Asal data dari loader. Hanya SIMULATED yang dikenal: data tidak pernah dinyatakan sebagai
+  // data backend dari halaman ini. Tanpa pernyataan, label sumber tetap "belum dinyatakan".
+  dataSource?: 'SIMULATED';
+}>();
 
 const route = useRoute();
 const ucId = computed(() => (route.meta.ucId as string | undefined) ?? '');
@@ -43,6 +48,11 @@ const roleLabels = computed(() =>
     (role) => ROLE_LABELS[role],
   ),
 );
+
+const sourceLabel = computed(() => {
+  if (state.value !== 'ready') return 'belum terhubung';
+  return props.dataSource === 'SIMULATED' ? 'SIMULATED, bukan data backend' : 'belum dinyatakan';
+});
 
 const state = ref<ViewState>('unavailable');
 const rows = ref<readonly unknown[]>([]);
@@ -80,8 +90,15 @@ watch(
   { immediate: true },
 );
 
+// Pergantian akun, role, gudang, atau mode membuang data dan hasil request lama, lalu memuat
+// ulang. Respons lama yang datang terlambat diabaikan oleh requestId di load().
+const stopContextReset = sessionStore.onContextReset(() => {
+  void load();
+});
+
 onBeforeUnmount(() => {
   unmounted = true;
+  stopContextReset();
 });
 
 function dependencyVariant(value: DependencyState): 'success' | 'warning' | 'danger' | 'info' {
@@ -125,7 +142,7 @@ function dependencyVariant(value: DependencyState): 'success' | 'warning' | 'dan
           variant="neutral"
           data-testid="data-source"
         >
-          Sumber data: {{ state === 'ready' ? 'loader halaman' : 'belum terhubung' }}
+          Sumber data: {{ sourceLabel }}
         </StatusBadge>
       </div>
       <p
@@ -181,6 +198,13 @@ function dependencyVariant(value: DependencyState): 'success' | 'warning' | 'dan
       v-else-if="state === 'ready'"
       aria-label="Data halaman"
     >
+      <AlertBanner
+        v-if="dataSource === 'SIMULATED'"
+        variant="warning"
+        title="Data SIMULATED"
+      >
+        Data ini simulasi, bukan data backend, dan bukan bukti persistence maupun integrasi.
+      </AlertBanner>
       <slot
         name="ready"
         :rows="rows"
