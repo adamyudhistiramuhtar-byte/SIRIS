@@ -48,6 +48,18 @@ import type { ImportOperation } from './request-hash.js';
 /** Client transaksi: selalu PoolClient yang sudah BEGIN, tidak pernah Pool. */
 export type PgTx = pg.PoolClient;
 
+/**
+ * COMMIT dijawab ROLLBACK oleh server: transaksi pasti tidak tersimpan. Bukan
+ * ImportCommitError, sehingga service memetakannya ke TRANSACTION_FAILED dan menulis
+ * audit FAILURE di koneksi baru.
+ */
+export class TransactionRolledBackError extends Error {
+  constructor() {
+    super('TRANSACTION_ROLLED_BACK');
+    this.name = 'TransactionRolledBackError';
+  }
+}
+
 const KINDS: readonly ImportKind[] = ['EXPECTED', 'COMMITMENT', 'RECEIVING', 'STOCK', 'COUNT'];
 const STAGE_ROLES: readonly StageActor['role'][] = ['PURCHASING', 'WAREHOUSE', 'PRODUCTION', 'MANAGEMENT'];
 /** Nama constraint unique yang boleh dipetakan ke IdempotencyKeyTakenError. */
@@ -77,25 +89,33 @@ export class PgUnitOfWork implements UnitOfWork<PgTx> {
   async transaction<T>(work: (tx: PgTx) => Promise<T>): Promise<T> {
     const client = await this.pool.connect();
     let discard = false;
-    let committing = false;
     try {
-      await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
-      const result = await work(client);
-      committing = true;
-      await client.query('COMMIT');
-      return result;
-    } catch (error) {
-      if (committing) {
+      let result: T;
+      try {
+        await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+        result = await work(client);
+      } catch (error) {
+        try {
+          await client.query('ROLLBACK');
+        } catch {
+          discard = true;
+        }
+        throw error;
+      }
+
+      let outcome: { command?: unknown };
+      try {
+        outcome = await client.query('COMMIT');
+      } catch {
         // COMMIT terkirim tetapi hasilnya tidak diketahui: bukan bukti rollback.
         discard = true;
         throw new UnitOfWorkOutcomeUnknownError();
       }
-      try {
-        await client.query('ROLLBACK');
-      } catch {
-        discard = true;
-      }
-      throw error;
+      // PostgreSQL menjawab COMMIT pada transaksi yang sudah aborted (misalnya error SQL
+      // ditelan di dalam work) dengan tag ROLLBACK tanpa error. Itu rollback pasti,
+      // bukan sukses dan bukan outcome unknown.
+      if (outcome.command !== 'COMMIT') throw new TransactionRolledBackError();
+      return result;
     } finally {
       client.release(discard);
     }

@@ -11,6 +11,7 @@ import {
   PgCommitAuthorizer,
   PgIdempotencyStore,
   PgUnitOfWork,
+  TransactionRolledBackError,
   sourceRequiredPreviewReader,
   sourceRequiredReferenceReader,
   toAuditInput,
@@ -22,7 +23,7 @@ const BATCH = '20000000-0000-4000-8000-000000000001';
 const ACTOR = '30000000-0000-4000-8000-000000000001';
 const WAREHOUSE = '10000000-0000-4000-8000-000000000001';
 
-type QueryFn = (text: string, values?: unknown[]) => Promise<{ rowCount: number; rows: Record<string, unknown>[] }>;
+type QueryFn = (text: string, values?: unknown[]) => Promise<{ rowCount: number; rows: Record<string, unknown>[]; command?: string }>;
 
 function fakeClient(query: QueryFn) {
   const calls: string[] = [];
@@ -30,7 +31,8 @@ function fakeClient(query: QueryFn) {
   const client = {
     query: vi.fn(async (text: string, values?: unknown[]) => {
       calls.push(text.trim().split(/\s+/).slice(0, 2).join(' '));
-      return query(text, values);
+      // Seperti driver pg: command tag default = kata pertama SQL, kecuali fake menimpanya.
+      return { command: text.trim().split(/\s+/)[0].toUpperCase(), ...(await query(text, values)) };
     }),
     release,
   };
@@ -81,6 +83,17 @@ describe('PgUnitOfWork', () => {
     expect((error as Error).cause).toBeUndefined();
     expect(calls).not.toContain('ROLLBACK');
     expect(release).toHaveBeenCalledWith(true);
+  });
+
+  it('COMMIT yang dijawab ROLLBACK (transaksi aborted) menjadi rollback pasti, bukan sukses atau unknown', async () => {
+    const { client, calls, release } = fakeClient(async (text) => (
+      text === 'COMMIT' ? { rowCount: 0, rows: [], command: 'ROLLBACK' } : { rowCount: 0, rows: [] }
+    ));
+    const error = await new PgUnitOfWork({ connect: async () => client }).transaction(async () => 'hasil').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TransactionRolledBackError);
+    expect(error).not.toBeInstanceOf(UnitOfWorkOutcomeUnknownError);
+    expect(calls).toEqual(['BEGIN ISOLATION', 'COMMIT']);
+    expect(release).toHaveBeenCalledWith(false);
   });
 });
 

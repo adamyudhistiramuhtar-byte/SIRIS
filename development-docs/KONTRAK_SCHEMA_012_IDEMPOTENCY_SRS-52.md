@@ -5,8 +5,8 @@
 | Issue | [SRS-52](https://adamyudhistiramuhtar.atlassian.net/browse/SRS-52) (T-18), parent SRS-6 / EPIC-03 |
 | UC terkait | UC-01, UC-02, UC-03, UC-09, UC-10 |
 | FR/NFR terkait | SOURCE REQUIRED (mengikuti deskripsi SRS-52); tidak ada ID FR/NFR baru |
-| Status dokumen | **PROPOSED — Fase A dan Fase B (revisi 0.3).** Dokumen ini adalah rancangan dan bukan keputusan final. File migrasi 012 berada di `database/migrations/proposed/` dan **belum diterapkan ke database mana pun**. Nomor 012 adalah reservasi nomor/modul dari Adam (komentar Jira SRS-38 nomor 10153 butir 5), bukan schema final. Butir bertanda **MENUNGGU ADAM** merujuk komentar Jira SRS-52 nomor 10198/10221 |
-| Tanggal | 25 November 2026 (0.1–0.2); 7 Desember 2026 (0.3), Asia/Jakarta |
+| Status dokumen | **PROPOSED — Fase A dan Fase B (revisi 0.4).** Dokumen ini adalah rancangan dan bukan keputusan final. File migrasi 012 berada di `database/migrations/proposed/` dan **belum diterapkan ke database mana pun**. Nomor 012 adalah reservasi nomor/modul dari Adam (komentar Jira SRS-38 nomor 10153 butir 5), bukan schema final. Butir bertanda **MENUNGGU ADAM** merujuk komentar Jira SRS-52 nomor 10198/10221 |
+| Tanggal | 25 November 2026 (0.1–0.2); 7 Desember 2026 (0.3); 8 Desember 2026 (0.4), Asia/Jakarta |
 | Baseline repo | Fase A: `origin/develop` @ `0ff9e4a` (migrasi 001–003). Fase B: kandidat stacked `bbc66f2` (`qa/staging-integrasi`, Adam) yang memuat migrasi 001–008, audit append-only, staging, dan guard transaksi `readOwnedStaging`; **belum merged ke develop** |
 | Pemilik | Backend & Database (Dwi Rani Amelia); reviewer nonpenulis Adam dan Luthfi (deskripsi SRS-52) |
 
@@ -202,7 +202,7 @@ Bentuk yang tidak sesuai dilempar `SRS51_PREVIEW_SHAPE_INVALID` dan berakhir `TR
 
 | Port | Adapter | Catatan |
 | --- | --- | --- |
-| `UnitOfWork` | `PgUnitOfWork` | `BEGIN ISOLATION LEVEL READ COMMITTED`; work gagal → ROLLBACK + error asli; COMMIT gagal → `UnitOfWorkOutcomeUnknownError`, client dibuang, tanpa pesan driver |
+| `UnitOfWork` | `PgUnitOfWork` | `BEGIN ISOLATION LEVEL READ COMMITTED`; work gagal → ROLLBACK + error asli; COMMIT gagal → `UnitOfWorkOutcomeUnknownError`, client dibuang, tanpa pesan driver; COMMIT dijawab tag `ROLLBACK` (transaksi sudah aborted, misalnya error SQL ditelan di dalam work) → `TransactionRolledBackError`, dipetakan service ke `TRANSACTION_FAILED` (0.4, pertahanan berlapis; belum terjangkau lewat `CommitService` karena query lanjutan setelah writer gagal lebih dulu) |
 | `BatchStore` | `PgBatchStore` | `status AS state` dari `import_batches`; UPDATE dengan guard state; 0 baris → `STATE_CONFLICT` |
 | `CommitAuthorizer` | `PgCommitAuthorizer` | Memakai `lockStageScope` (#27): role per kind, user dan assignment aktif, `FOR SHARE`. **Ditambah syarat pemilik batch** (`created_by = actor`), sejalan dengan `readOwnedStaging`; PROPOSED sampai kebijakan SRS-47/48 final |
 | `IdempotencyStore` | `PgIdempotencyStore` | Memerlukan 012. 23505 hanya pada `idempotency_records_idempotency_key_key` atau `uq_srs52_idempotency_scope` → `IdempotencyKeyTakenError`; constraint lain dilempar apa adanya |
@@ -308,3 +308,4 @@ SRS-52 **belum selesai**: Definition of Done memerlukan implementasi DB, integra
 | 0.1 | 2026-11-25 | Rancangan awal Fase A: kondisi 001 vs DOC-07, usulan 012 opsi A/B, komposisi request_hash, tabel keputusan, urutan service, port, keputusan terbuka, rencana Fase B | Belum ada; seluruh isi PROPOSED |
 | 0.2 | 2026-11-25 | Cabut klaim "reference revision terikat melalui `preview_fingerprint`" dan catat fakta fingerprint PR #54 @ `ab91423` (§4); tambah adapter `PreviewReader` untuk bentuk #54 (§6); tambah penolakan ACTUAL eksplisit dengan placeholder `MODE_NOT_ENABLED` (§5); tambah tes kontrak P2/P4/P5/P9 sebagai `it.todo`; butir terbuka 11–15 (§7); perbarui §9 | Belum ada; seluruh isi PROPOSED |
 | 0.3 | 2026-12-07 | Fase B di atas kandidat `bbc66f2`: file migrasi PROPOSED 012 additive (§3), penjelasan konkurensi tanpa IN_PROGRESS (§4), adapter PostgreSQL (§6), butir 2/5/6 dijawab dan butir baru 16–18 (§7), status prasyarat (§8), verifikasi statis Fase B (§9). Izin menulis file 012 di feature branch: Dwi, 7 Des 2026 | Belum ada review nonpenulis; seluruh isi PROPOSED |
+| 0.4 | 2026-12-08 | `PgUnitOfWork` memeriksa command tag COMMIT: jawaban `ROLLBACK` menjadi `TransactionRolledBackError` (rollback pasti), bukan sukses (§6); tes unit fake client dan satu kasus PostgreSQL (ditulis, NOT RUN) | Belum ada review nonpenulis; seluruh isi PROPOSED |

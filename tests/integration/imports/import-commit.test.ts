@@ -21,6 +21,8 @@ import { CancelService, CommitService } from '../../../apps/api/src/modules/impo
 import {
   createPgCommitDependencies,
   createPgMutationDependencies,
+  PgUnitOfWork,
+  TransactionRolledBackError,
   type PgTx,
 } from '../../../apps/api/src/modules/import-commit/commit-pg.adapters.js';
 import type { CommitActor, DomainCommitWriter, PreviewReader, ReferenceRevisionReader } from '../../../apps/api/src/modules/import-commit/commit-ports.js';
@@ -247,6 +249,19 @@ describe.skipIf(!process.env.DATABASE_URL || !process.env.DATABASE_MIGRATION_URL
       await expect(commit.commit(commitCommand(batchId))).rejects.toMatchObject({ code: 'TRANSACTION_OUTCOME_UNKNOWN' });
       expect(await count(`audit_events WHERE outcome = 'FAILURE'`)).toBe(0);
       expect(logger.error).toHaveBeenCalledWith(expect.objectContaining({ code: 'IMPORT_MUTATION_OUTCOME_UNKNOWN' }));
+    });
+
+    it('PgUnitOfWork: error SQL yang ditelan di dalam work membuat COMMIT dijawab ROLLBACK, tanpa data tersimpan', async () => {
+      // Pertahanan berlapis: CommitService selalu menjalankan query lanjutan setelah writer,
+      // jadi skenario ini belum terjangkau lewat service; diuji langsung pada UnitOfWork.
+      const batchId = await insertBatch();
+      const error = await new PgUnitOfWork(db.pool).transaction(async (tx) => {
+        await tx.query('INSERT INTO srs52_test_domain_writes (batch_id) VALUES ($1)', [batchId]);
+        try { await tx.query('SELECT 1/0'); } catch { /* sengaja ditelan: transaksi kini aborted */ }
+        return 'bukan sukses';
+      }).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(TransactionRolledBackError);
+      expect(await count('srs52_test_domain_writes')).toBe(0);
     });
 
     it('commit vs cancel paralel pada batch sama: tepat satu state terminal', async () => {
