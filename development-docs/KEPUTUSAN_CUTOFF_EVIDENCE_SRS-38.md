@@ -6,7 +6,7 @@
 | UC terkait | UC-09, UC-10, UC-11, UC-12, UC-13, UC-14 |
 | Konflik yang ditangani | CF-03 (target evidence), CF-04 (cutoff), CF-05 (identitas/reuse hasil rekonsiliasi) |
 | Status dokumen | **PROPOSED, dengan keputusan PM teknis untuk mode UJI tercatat di §0.** Keputusan Adam (komentar Jira SRS-38 nomor 10153, 25 Nov 2026) hanya berlaku untuk baseline UJI dan dicatat terpisah dari usulan. Butir lain, termasuk seluruh bagian ACTUAL, tetap PROPOSED atau SOURCE REQUIRED. Dokumen ini **belum siap merge** sebagai penyelesaian SRS-38 karena keputusan ACTUAL (OD-05, OD-08) belum ada dan review HEAD baru belum dilakukan. Arahan baseline UJI (Adam, 15 Nov 2026) tetap dicatat di §13. |
-| Tanggal | 12 November 2026, diperbarui 15, 24, dan 25 November 2026 serta 8 Desember 2026 (v0.7, §0.1), Asia/Jakarta |
+| Tanggal | 12 November 2026, diperbarui 15, 24, dan 25 November 2026 serta 8 Desember 2026 (v0.7 dan v0.8, §0.1), Asia/Jakarta |
 | Baseline repo | Disusun pada `origin/develop` @ `dba5c66`. Rujukan terbaru yang dibaca: `origin/develop` @ `0ff9e4a` (25 November 2026 WIB; memuat merge PR #15 `d1acfb4`, PR #36 `3e61e0e`, PR #37 `77669f4`, dan PR #38 `0ff9e4a`). Branch ini tidak di-rebase atau digabung dengan `develop`. Pembanding: [PR #26](https://github.com/adamyudhistiramuhtar-byte/SIRIS/pull/26) @ `1886b2c` (Draft) dan [PR #28](https://github.com/adamyudhistiramuhtar-byte/SIRIS/pull/28) @ `c68893a` (belum merged) |
 | Pemilik | Backend & Database (Dwi Rani Amelia) |
 
@@ -32,7 +32,7 @@ Kolom "Keputusan Adam" hanya memuat isi 10153. Kolom "Masih usulan atau terbuka"
 
 Tidak ada butir di luar kolom "Keputusan Adam" yang dinaikkan statusnya. Keputusan di atas bukan approval PR #14; review GitHub PR #14 masih berstatus CHANGES_REQUESTED.
 
-### 0.1 Tindak lanjut database bersama, ledger, status asing, dan ACTUAL tanpa jam (v0.7)
+### 0.1 Tindak lanjut database bersama, ledger, status asing, dan ACTUAL tanpa jam (v0.7, dirinci v0.8)
 
 Bagian ini menjawab permintaan re-review Adam pada PR #14 (25 Nov 2026, HEAD `2292bbd`) agar tindak lanjut komentar Jira SRS-38 nomor 10197 dan 10203 dicatat. Sumber: 10197 dan 10203 (Dwi, 25 Nov), **10214** (jawaban Adam, 25 Nov), dan **10234** (inventaris Dwi, 26 Nov). Kolom "Arahan Adam" hanya memuat isi 10214. Tidak ada butir yang dinaikkan menjadi keputusan baru.
 
@@ -44,9 +44,32 @@ Bagian ini menjawab permintaan re-review Adam pada PR #14 (25 Nov 2026, HEAD `22
 | ACTUAL tanpa jam | 10203 (3) | 008 menolak ACTUAL dengan `cutoff_time` NULL secara atomik. Bila ditemukan, **hentikan migrasi dan minta sumber/owner data**; jam tidak diisi | 10234: tidak ada baris ACTUAL di UJI lokal Dwi | Sumber jam ACTUAL tetap SOURCE REQUIRED (§13.3) |
 | CHECK `mode='ACTUAL' ⇒ status<>'SIMULATED'` | 10197 | **Masih PROPOSED** untuk review domain/schema | Kandidat 008 (`008_cutoff_uji_guards.sql`) hanya memuat `ck_srs38_uji_simulated` dan `ck_srs38_actual_time_present`; CHECK ini tidak termasuk | Keputusan domain/schema (**Adam**). Sampai diputuskan, ACTUAL tetap ditahan oleh aturan §4 dan §9 (fail-closed), dan CHECK ini tidak ditambahkan ke migrasi mana pun |
 | Default `status='OPEN'` pada 001 | 10197 | Tidak dibahas | Penulis UJI wajib mengirim `SIMULATED` eksplisit; 008 menolak UJI selain SIMULATED | Perubahan default (**Adam**, bersama keputusan D-02 ACTUAL) |
+| Recovery 005 | 10203 (2) | Recovery 005 di harness menyatukan perubahan schema dan ledger dalam satu transaksi dan menolak NULL. Untuk DB bersama, **rencanakan backup/restore serta review sebelum tindakan** | 005 satu arah; pemulihan pada DB berisi data hanya lewat restore (10203). Belum ada DB bersama yang diinventarisasi | Rencana backup/restore per DB bersama setelah inventaris (**pemilik DB**, review Dwi) |
 | Guard transaksi `readOwnedStaging` | 10197 | Diperbaiki pada #52 `ce37fb5` (SAVEPOINT/25P01; Pool ditolak) | Guard yang sama ada di kandidat `bbc66f2` dan dipakai Fase B SRS-52 (PR #71) | Review dan integrasi #52 (**Adam**, reviewer) |
 
 **Status 005 dan 008 di lingkungan.** Per 10234 (pengecekan read-only, 26 Nov 2026), 005 dan 008 **belum terpasang** di UJI lokal Dwi dan tidak akan diterapkan sebelum review dan prosedur DB bersama jelas. Sejak saat itu tidak ada penerapan baru. Per 8 Des 2026, `develop` @ `cf83dc4` masih memuat 001–003. Kandidat 008 sudah dipush pada `fix/SRS-50-staging-hardening` @ `ce37fb5` (PR #52, Draft) dan `qa/staging-integrasi` @ `bbc66f2`; kandidat 005 ada pada PR #26 dan `bbc66f2`.
+
+**Rincian inventaris lingkungan (10234, 26 Nov 2026).** Rincian berikut menyalin isi komentar 10234. Hasilnya hanya berlaku untuk UJI lokal Dwi dan **tidak mewakili** database bersama atau database anggota lain.
+
+| Lingkungan | Rincian | Status konfirmasi |
+| --- | --- | --- |
+| UJI lokal Dwi | Container `siris-pg-uji` (`postgres:16.6`) di `127.0.0.1:55432`, database `siris_uji`, role pemilik `siris_migrator`, volume `siris-pg-uji-data`. Disiapkan untuk SRS-44, khusus UJI lokal, bukan produksi (`database/README.md` §6). Kredensial hanya di `.env` lokal yang diabaikan Git | Terverifikasi read-only (rincian di bawah) |
+| Harness CI | `uji-harness.yml` (branch #22): DB dibuat dan dibuang setiap run (`test:db:up`/`test:db:down`) | Bukan DB bersama |
+| Lokal Adam | Port QA 55433 (komentar Jira SRS-49 nomor 10205) | Nama, isi, dan status migrasi **belum dikonfirmasi** (Adam) |
+| Lokal Vassell | PostgreSQL 16.6 (komentar Jira SRS-26 nomor 10220) | Nama, isi, dan status migrasi **belum dikonfirmasi** (Vassell) |
+| Luthfi | Pembaruan PR #18/#54 menyebut `DATABASE_URL` belum tersedia | Ada/tidaknya DB lain **belum dikonfirmasi** (Luthfi) |
+| DB bersama/staging/produksi | Tidak ditemukan di repo maupun Jira | Keberadaan **belum dikonfirmasi** (Adam) |
+
+Cara pemeriksaan pada UJI lokal Dwi: 26 Nov 2026 pukul 12.14 WIB, PostgreSQL 16.6, role `siris_app`, transaksi READ ONLY lalu ROLLBACK, tanpa migrasi. Hasil:
+
+1. 005 belum terpasang: `public.cutoff_contexts.cutoff_time` masih NOT NULL.
+2. 008 belum terpasang: `ck_srs38_uji_simulated` dan `ck_srs38_actual_time_present` tidak ada. Satu-satunya CHECK adalah `cutoff_contexts_mode_check`, dan tidak ada trigger pada `cutoff_contexts`.
+3. Tidak ada tabel ledger (`_uji_schema_versions` atau tabel migrasi lain) di schema mana pun.
+4. `cutoff_contexts` kosong (0 baris), sehingga tidak ada UJI berstatus OPEN atau berstatus asing dan tidak ada ACTUAL tanpa `cutoff_time`.
+5. Klaster hanya berisi database `siris_uji` dan `postgres`. `siris_uji` hanya memiliki schema `public` dengan 10 tabel dari 001–003, tanpa `audit_events` dan tanpa `import_source_files`. `postgres` tidak berisi objek SIRIS.
+6. Log container memuat tes migrasi kandidat dari harness, tetapi tidak ada objek tes yang tersisa di database mana pun.
+
+Sejak 10234, tidak ada pemeriksaan ulang terhadap `siris-pg-uji`. Pemeriksaan ulang ditunda sampai Adam menjawab apakah penerapan migrasi dihitung sebagai pekerjaan development. Kondisi di atas adalah kondisi per 26 Nov 2026, bukan kondisi terkini.
 
 ## 1. Sumber
 
@@ -329,6 +352,7 @@ Butir berikut tidak dapat diputuskan dari dokumen repo saja dan **tetap ditahan*
 | 0.5 | 2026-11-24 | Penyelarasan dengan PR #26 (`1886b2c`) dan register PR #28 (`c68893a`): header (tanggal, rujukan `develop` @ `28b8501`); §3 unique key dengan PostgreSQL 16.6 UJI; nama kolom D-02 disamakan dengan `status` pada migrasi 001; catatan cara baca TERBUKA untuk D-01, D-02, D-05, D-06; §1 sumber PR #26, PR #28, dan `MIGRASI_DATABASE_SRS-44.md`; §10 baris D-01 serta nama kolom dan issue terdampak D-02; §11 F-03 merujuk kandidat 005; §12 status acceptance criteria dibandingkan ulang tanpa perubahan status kelulusan; §13.2; §13.4 (status PR #15 merged, kandidat 005, pemulihan, urutan 004/005/006, tes NOT RUN secara independen); A.5 | Belum ada; seluruh usulan tetap PROPOSED. Tidak ada keputusan baru dari PM atau pemilik domain |
 | 0.6 | 2026-11-25 | Pencatatan keputusan PM teknis UJI: §0 baru (keputusan Adam dipisah dari usulan); §1 sumber komentar Jira SRS-38 nomor 10153 dan 10188, komentar Adam PR #14 (24 Nov 2026, 20.03 UTC), PR #36/#37/#38 merged; header baseline `origin/develop` @ `0ff9e4a`; §2; catatan keputusan pada §3–§8; §9 kontrak UJI; §10 reservasi migrasi 008–012 dan modul merged; §11; §12; §13 (Kelompok 1 bertambah, Kelompok 2 dipersempit, §13.3 ACTUAL SOURCE REQUIRED, §13.4 F3-1 dipilih, pemulihan, penempatan 007–012, tes 10188); A.5 | Keputusan PM teknis UJI oleh Adam (komentar Jira SRS-38 nomor 10153) untuk butir §0 dan §13.1. Butir lain tetap PROPOSED; ACTUAL tetap SOURCE REQUIRED. Belum ada approval PR |
 | 0.7 | 2026-12-08 | §1 sumber 10197, 10203, 10214, 10234, dan re-review PR #14 HEAD `2292bbd`; §0.1 baru: tindak lanjut 10197/10203 berdasarkan arahan Adam 10214 dan inventaris Dwi 10234 (DB bersama dan pemilik, ledger, UJI berstatus asing, ACTUAL tanpa jam, CHECK ACTUAL≠SIMULATED tetap PROPOSED, default `OPEN`, guard `readOwnedStaging`); status kandidat 008 diperbarui (sudah dipush pada PR #52 dan `bbc66f2`, belum merged) di §4 dan §11; catatan review §12 | Arahan Adam pada komentar 10214 dicatat apa adanya. Tidak ada butir baru yang dinaikkan statusnya; belum ada approval PR |
+| 0.8 | 2026-12-08 | §0.1: baris recovery 005 dari 10214; tabel rincian inventaris lingkungan dan hasil pengecekan read-only dari 10234 (role, volume, isi klaster, ketiadaan `audit_events`/`import_source_files`, log harness); lingkungan Adam, Vassell, dan Luthfi ditandai belum dikonfirmasi | Hanya penyalinan sumber; tidak ada keputusan baru, tidak ada pemeriksaan DB baru, belum ada approval PR |
 
 ## Lampiran A. Usulan keputusan teknis OD-05: dasar waktu cutoff, timezone, dan UOM
 
