@@ -15,7 +15,7 @@ Pemeriksaan dilakukan pada isolated clone `/private/tmp/siris-srs34`, branch ker
 - Tidak ditemukan middleware autentikasi/otorisasi runtime di `apps/api/src`; matriks akses frontend hanya menyaring menu/route dan tidak dapat menjadi kontrol backend.
 - Modul supplier metrics dan reconciliation adalah fungsi domain yang terisolasi. Modul tersebut belum menjadi endpoint bisnis yang dipanggil dari UI.
 - PR #54 menyediakan kontrak session/authorizer/preview terisolasi dan secara eksplisit tidak mengklaim runtime authentication, endpoint HTTP, persistence, atau integrasi staging.
-- `develop` hanya memiliki migration 001–003. Audit migration 004 dan staging migration 006 hanya ada pada ancestry kandidat PR #27; migration 006 mereferensikan `cutoff_contexts`, yang belum tersedia pada `develop`.
+- `develop` hanya memiliki migration 001–003. `cutoff_contexts` sudah dibuat migration 001. Migration audit 004 dan staging 006 hanya tersedia pada ancestry kandidat PR #27; staging 006 tetap perlu audit dependency dan urutan sebelum dipilih.
 
 ## Matriks implementasi use case
 
@@ -86,3 +86,18 @@ Tes unit parser/bridge: 14 PASS. Tes mencakup lima fixture UJI, unknown field, r
 - File pada branch kerja: `staging-contract.ts`, `fixture-source-adapter.ts`, `fixture-source-adapter.test.ts`, `validation-bridge.ts`, dan `validation-bridge.test.ts`; pipeline ini belum dipasang ke route API.
 - API tests: **143 PASS, 0 FAIL**; workspace typecheck, lint, build, dan repository check **PASS**; repository check setelah semua lima file baru ditambahkan ke index: 172 file, 0 findings. `git diff --check` **PASS**.
 - PostgreSQL integration, browser E2E, dan business-flow acceptance: **NOT RUN**. Full web test suite tidak dijalankan karena perubahan sesi ini hanya menyentuh API internal.
+
+## Pembaruan technical takeover — 8 Desember 2026
+
+Perubahan lokal setelah snapshot audit di atas menutup sebagian fondasi teknis, tetapi tidak menyelesaikan vertical business flow:
+
+- API memiliki endpoint `/api/v1/auth/login`, `/auth/session`, dan `/auth/logout` yang hanya aktif bila `SIRIS_UJI_AUTH_ENABLED=true` dan `NODE_ENV` bukan production.
+- Password diverifikasi dengan scrypt; token sesi acak hanya disimpan sebagai SHA-256 di tabel `auth_sessions`. Actor, role, serta assignment gudang dimuat dari PostgreSQL. Cookie sesi HttpOnly, SameSite Strict; logout memerlukan CSRF double-submit dan Origin allowlist.
+- Middleware backend `requireRole`, `requireUseCaseAccess`, dan `requireAssignedWarehouse` tersedia sebagai batas untuk route bisnis berikutnya. Saat ini belum ada route bisnis yang dipasang, sehingga login tidak membuktikan business API authorization end-to-end.
+- `004_z_auth_sessions.sql`, migration runner, dan seeder akun empat role UJI disiapkan. Seeder mewajibkan opt-in terpisah, username `uji_`, password dari environment, dan tidak mencetak kredensial.
+- Browser dimulai tanpa identitas dan melakukan pemulihan sesi dari API. Login tidak lagi memakai kredensial bawaan atau sukses simulasi. Route UC-01–15 tanpa endpoint menampilkan keterangan integrasi belum tersedia, bukan wireframe/aksi palsu. UC-16 tetap internal.
+- UC-11 dan UC-12 tetap tanpa aksi mutasi; ACTUAL tidak diaktifkan.
+
+Validasi aktual setelah perubahan: seluruh unit/API/web suite terakhir **356 PASS**; typecheck, build, dan lint **PASS**. API development server dan Vite berhasil dijalankan; `GET /health` dan `GET /` masing-masing mengembalikan HTTP 200. Permintaan HMR `/socket.io/*` pada API dicatat sebagai 404 dan bukan bagian dari alur aplikasi.
+
+Integrasi PostgreSQL, migration execution, runtime login memakai DB, browser interaction automation, dan UC-01 sampai history masih **NOT RUN/BLOCKED**. Environment tidak menyediakan `psql`, Docker, atau konfigurasi database yang dapat digunakan. HTTP root check bukan bukti bahwa route aplikasi sudah dirender di browser atau business flow dapat dijalankan.

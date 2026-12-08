@@ -2,8 +2,7 @@
  * Konteks sesi sisi klien: akun, role, gudang aktif, dan mode data.
  *
  * Batas (SRS-46, baseline SRS-36 §7 butir 8 dan §8.3):
- * - Ini BUKAN autentikasi. Sesi nyata dan otorisasi backend adalah SRS-47/SRS-48.
- *   Nilai awal di bawah adalah konteks UJI sementara sampai sesi tersedia.
+ * - UI menyimpan salinan tampilan dari sesi backend; backend tetap otoritas.
  * - Gudang aktif hanya boleh berasal dari assignment (`user_warehouses`); gudang
  *   di luar assignment ditolak.
  * - Mode ACTUAL tidak diaktifkan (izin ACTUAL belum disetujui).
@@ -13,6 +12,8 @@
 import { computed, reactive, readonly } from 'vue';
 import type { DataMode, UserRole } from '@siris/contracts';
 import { isUserRole } from '../access/access-matrix';
+import { apiClient } from '../api/client';
+import type { AuthSessionResponse } from '@siris/contracts';
 
 export interface WarehouseAssignment {
   id: string;
@@ -23,7 +24,7 @@ export interface WarehouseAssignment {
 export interface SessionContext {
   accountId: string;
   displayName: string;
-  role: UserRole;
+  role: UserRole | null;
   warehouses: readonly WarehouseAssignment[];
   activeWarehouseId: string | null;
   mode: DataMode;
@@ -43,7 +44,7 @@ export type SessionChangeResult =
   | { ok: true; changed: readonly ContextChangeKey[] }
   | { ok: false; reason: 'ROLE_INVALID' | 'WAREHOUSE_NOT_ASSIGNED' | 'MODE_NOT_ENABLED' };
 
-/** Konteks UJI sementara; diganti oleh sesi nyata setelah SRS-47. */
+/** Fixture hanya untuk unit test; aplikasi dimulai tanpa akun tepercaya. */
 export const DEFAULT_UJI_CONTEXT: SessionContext = {
   accountId: 'uji-purchasing',
   displayName: 'yudha',
@@ -53,7 +54,16 @@ export const DEFAULT_UJI_CONTEXT: SessionContext = {
   mode: 'UJI',
 };
 
-export function createSessionStore(initial: SessionContext = DEFAULT_UJI_CONTEXT) {
+export const UNAUTHENTICATED_CONTEXT: SessionContext = {
+  accountId: '',
+  displayName: '',
+  role: null,
+  warehouses: [],
+  activeWarehouseId: null,
+  mode: 'UJI',
+};
+
+export function createSessionStore(initial: SessionContext = UNAUTHENTICATED_CONTEXT) {
   const state = reactive<SessionContext>({ ...initial, warehouses: [...initial.warehouses] });
   const handlers = new Set<ContextResetHandler>();
 
@@ -65,10 +75,7 @@ export function createSessionStore(initial: SessionContext = DEFAULT_UJI_CONTEXT
     return { ...state, warehouses: [...state.warehouses] };
   }
 
-  function notify(
-    changed: readonly ContextChangeKey[],
-    previous: SessionContext,
-  ): void {
+  function notify(changed: readonly ContextChangeKey[], previous: SessionContext): void {
     if (changed.length === 0) return;
     const event: ContextResetEvent = { changed, previous, next: snapshot() };
     handlers.forEach((handler) => handler(event));
@@ -140,6 +147,12 @@ export function createSessionStore(initial: SessionContext = DEFAULT_UJI_CONTEXT
     return { ok: true, changed };
   }
 
+  function clearAccount(): void {
+    const previous = snapshot();
+    Object.assign(state, UNAUTHENTICATED_CONTEXT, { warehouses: [] });
+    notify(diff(previous, snapshot()), previous);
+  }
+
   return {
     state: readonly(state),
     activeWarehouse,
@@ -148,6 +161,7 @@ export function createSessionStore(initial: SessionContext = DEFAULT_UJI_CONTEXT
     setActiveWarehouse,
     setMode,
     setRole,
+    clearAccount,
   };
 }
 
@@ -155,3 +169,25 @@ export type SessionStore = ReturnType<typeof createSessionStore>;
 
 /** Instans tunggal aplikasi. Pengujian membuat instans sendiri lewat createSessionStore. */
 export const sessionStore: SessionStore = createSessionStore();
+
+export async function restoreAuthenticatedSession(): Promise<boolean> {
+  try {
+    const response = await apiClient.get<AuthSessionResponse>('/auth/session', {
+      signal: AbortSignal.timeout(3000),
+      responseFormat: 'envelope',
+    });
+    const actor = response.data.actor;
+    const result = sessionStore.setAccount({
+      accountId: actor.account_id,
+      displayName: actor.display_name,
+      role: actor.role,
+      warehouses: actor.warehouses,
+      activeWarehouseId: actor.warehouses[0]?.id ?? null,
+      mode: response.data.mode,
+    });
+    return result.ok;
+  } catch {
+    sessionStore.clearAccount();
+    return false;
+  }
+}

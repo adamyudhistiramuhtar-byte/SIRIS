@@ -23,4 +23,13 @@ describe('Environment Configuration Validation Tests', () => {
       loadEnv({ NODE_ENV: 'staging' });
     }).toThrow(/Environment validation failed/);
   });
+
+  it('menonaktifkan auth UJI secara default dan menolak UJI pada production', () => {
+    expect(loadEnv({}).SIRIS_UJI_AUTH_ENABLED).toBe(false);
+    expect(() => loadEnv({ NODE_ENV: 'production', SIRIS_UJI_AUTH_ENABLED: 'true' })).toThrow(/tidak boleh diaktifkan pada production/);
+  });
+
+  it('menolak wildcard origin karena cookie dikirim dengan credentials', () => {
+    expect(() => loadEnv({ ALLOWED_ORIGIN: '*' })).toThrow(/tidak boleh wildcard/);
+  });
 });

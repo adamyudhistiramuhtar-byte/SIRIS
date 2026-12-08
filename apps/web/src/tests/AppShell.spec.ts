@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import AppShell from '../layouts/AppShell.vue';
@@ -23,6 +23,10 @@ const router = createRouter({
 });
 
 describe('AppShell Component Smoke Test', () => {
+  beforeEach(() => {
+    sessionStore.setAccount(DEFAULT_UJI_CONTEXT);
+  });
+
   afterEach(() => {
     sessionStore.setAccount(DEFAULT_UJI_CONTEXT);
   });

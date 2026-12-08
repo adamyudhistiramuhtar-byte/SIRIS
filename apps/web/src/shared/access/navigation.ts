@@ -71,7 +71,7 @@ export const NAVIGATION_GROUPS: readonly NavGroup[] = [
 ];
 
 /** Menu yang boleh tampil untuk role dan mode ini; grup tanpa item disembunyikan. */
-export function getNavigationFor(role: UserRole, mode: DataMode): NavGroup[] {
+export function getNavigationFor(role: UserRole | null, mode: DataMode): NavGroup[] {
   return NAVIGATION_GROUPS.map((group) => ({
     title: group.title,
     items: group.items.filter((item) => !item.ucId || canViewPage(role, item.ucId, mode)),

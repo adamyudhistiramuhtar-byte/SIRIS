@@ -66,6 +66,13 @@ function clientError(status: number, code: string, message: string, correlationI
   return new ApiClientError(status, { code, message, correlation_id: correlationId }, outcome);
 }
 
+function readCookie(name: string): string | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const prefix = `${name}=`;
+  const item = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith(prefix));
+  return item ? decodeURIComponent(item.slice(prefix.length)) : undefined;
+}
+
 export class ApiClient {
   private readonly baseUrl: string;
 
@@ -118,9 +125,12 @@ export class ApiClient {
     }
 
     const mutation = !['GET', 'HEAD'].includes((requestOptions.method ?? 'GET').toUpperCase());
+    const headers = new Headers(requestOptions.headers);
+    const csrf = mutation && !path.endsWith('/auth/login') ? readCookie('siris_csrf') : undefined;
+    if (csrf && !headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', csrf);
     let response: Response;
     try {
-      response = await fetch(url, requestOptions);
+      response = await fetch(url, { ...requestOptions, headers, credentials: 'include' });
     } catch (error) {
       const cancelled = requestOptions.signal?.aborted || (isRecord(error) && error.name === 'AbortError');
       if (mutation) throw clientError(0, 'UNKNOWN_OUTCOME', 'Hasil mutasi tidak diketahui. Periksa status sebelum mencoba kembali.');

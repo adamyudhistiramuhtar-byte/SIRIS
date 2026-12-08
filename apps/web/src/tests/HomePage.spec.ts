@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import HomePage from '../pages/HomePage.vue';
@@ -14,6 +14,10 @@ function mountHome() {
 }
 
 describe('Beranda: pintasan per role (SRS-46)', () => {
+  beforeEach(() => {
+    sessionStore.setAccount(DEFAULT_UJI_CONTEXT);
+  });
+
   afterEach(() => {
     sessionStore.setAccount(DEFAULT_UJI_CONTEXT);
   });

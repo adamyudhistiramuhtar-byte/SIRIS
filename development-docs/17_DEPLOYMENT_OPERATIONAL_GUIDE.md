@@ -58,7 +58,9 @@ Prasyarat: versi Node.js/PostgreSQL didukung dan dipin setelah OD-07; package ma
 | NODE_ENV | Backend | development | Nilai sesuai lingkungan; jangan tampilkan stack produksi |
 | PORT | Backend | <port-disepakati> | Tidak diekspos DB |
 | DATABASE_URL | Backend | <secret-connection-string> | Tidak commit dan tidak dikirim ke frontend |
-| SESSION_SECRET | Backend | <secret-random> | Hanya jika rekomendasi sesi disetujui; rotasi direncanakan |
+| SIRIS_UJI_AUTH_ENABLED | Backend UJI | false | Opt-in lokal; konfigurasi `true` ditolak pada production |
+| SIRIS_SESSION_COOKIE_SECURE | Backend | true pada TLS | Cookie session harus Secure pada lingkungan HTTPS |
+| SIRIS_SESSION_TTL_HOURS | Backend | 8 | Batas sesi; validasi 1–24 jam |
 | PRIVATE_STORAGE_ROOT | Backend | <direktori-privat> | Di luar static web root; permission terbatas |
 | ALLOWED_ORIGIN | Backend | <origin-disepakati> | Allowlist, bukan wildcard credentialed |
 | APP_TIMEZONE | Backend | <zona-sumber-terkonfirmasi> | Jangan menebak timezone mitra |

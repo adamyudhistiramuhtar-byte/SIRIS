@@ -2,16 +2,19 @@
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { Lock, User, Eye, EyeOff, AlertCircle } from 'lucide-vue-next';
+import { apiClient, ApiClientError } from '../shared/api/client';
+import { sessionStore } from '../shared/session/session-context';
+import type { AuthSessionResponse } from '@siris/contracts';
 
 const router = useRouter();
 
-const username = ref('yudha');
-const password = ref('password123');
+const username = ref('');
+const password = ref('');
 const showPassword = ref(false);
 const errorMessage = ref('');
 const isLoading = ref(false);
 
-function handleSubmit() {
+async function handleSubmit() {
   errorMessage.value = '';
 
   if (!username.value.trim() || !password.value.trim()) {
@@ -20,11 +23,37 @@ function handleSubmit() {
   }
 
   isLoading.value = true;
-  // Simulasi autentikasi fondasi S1-02 (auth sesungguhnya pada task S1-03)
-  setTimeout(() => {
+  try {
+    const response = await apiClient.post<AuthSessionResponse>(
+      '/auth/login',
+      { username: username.value.trim(), password: password.value },
+      { responseFormat: 'envelope' },
+    );
+    const actor = response.data.actor;
+    const result = sessionStore.setAccount({
+      accountId: actor.account_id,
+      displayName: actor.display_name,
+      role: actor.role,
+      warehouses: actor.warehouses,
+      activeWarehouseId: actor.warehouses[0]?.id ?? null,
+      mode: 'UJI',
+    });
+    if (!result.ok) throw new Error('Konteks akun UJI tidak valid.');
+    const redirect =
+      typeof router.currentRoute.value.query.redirect === 'string'
+        ? router.currentRoute.value.query.redirect
+        : '/';
+    await router.replace(redirect);
+  } catch (error) {
+    errorMessage.value =
+      error instanceof ApiClientError && error.statusCode === 503
+        ? 'Autentikasi UJI belum diaktifkan atau belum siap pada server.'
+        : error instanceof ApiClientError && error.statusCode === 401
+          ? 'Nama pengguna atau kata sandi tidak sesuai.'
+          : 'Login gagal. Periksa koneksi server dan konfigurasi UJI.';
+  } finally {
     isLoading.value = false;
-    router.push('/');
-  }, 400);
+  }
 }
 </script>
 
@@ -66,7 +95,9 @@ function handleSubmit() {
               Nama Pengguna
             </label>
             <div class="mt-1 relative rounded-md">
-              <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-siris-muted">
+              <div
+                class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-siris-muted"
+              >
                 <User class="h-4 w-4" />
               </div>
               <input
@@ -89,7 +120,9 @@ function handleSubmit() {
               Kata Sandi
             </label>
             <div class="mt-1 relative rounded-md">
-              <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-siris-muted">
+              <div
+                class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-siris-muted"
+              >
                 <Lock class="h-4 w-4" />
               </div>
               <input
@@ -132,7 +165,7 @@ function handleSubmit() {
 
         <div class="mt-6 pt-4 border-t border-slate-100 text-center">
           <p class="text-[11px] text-siris-muted">
-            Mode fondasi S1-02: Autentikasi penuh dengan cookie-session diimplementasikan pada task S1-03.
+            Akses UJI menggunakan sesi server. Hubungi pengelola UJI untuk memperoleh akun.
           </p>
         </div>
       </div>

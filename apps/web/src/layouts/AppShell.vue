@@ -5,18 +5,22 @@ import { Menu, X, LogOut, Warehouse } from 'lucide-vue-next';
 import { ROLE_LABELS } from '../shared/access/access-matrix';
 import { getNavigationFor } from '../shared/access/navigation';
 import { sessionStore } from '../shared/session/session-context';
+import { apiClient } from '../shared/api/client';
 
 const route = useRoute();
 const router = useRouter();
 const isMobileMenuOpen = ref(false);
+const logoutError = ref('');
 
 const session = sessionStore.state;
 
 // Menu mengikuti matriks halaman UJI SRS-36 §6.2; halaman yang tidak diizinkan tidak ditampilkan.
 const navigationGroups = computed(() => getNavigationFor(session.role, session.mode));
 
-const roleLabel = computed(() => ROLE_LABELS[session.role]);
-const warehouseName = computed(() => sessionStore.activeWarehouse.value?.name ?? 'Belum ada gudang aktif');
+const roleLabel = computed(() => (session.role ? ROLE_LABELS[session.role] : 'Belum login'));
+const warehouseName = computed(
+  () => sessionStore.activeWarehouse.value?.name ?? 'Belum ada gudang aktif',
+);
 const warehouseCode = computed(() => sessionStore.activeWarehouse.value?.code ?? '-');
 const modeLabel = computed(() => (session.mode === 'UJI' ? 'UJI (Simulasi)' : session.mode));
 
@@ -25,18 +29,31 @@ const currentTitle = computed(() => {
 });
 
 const currentDescription = computed(() => {
-  return (route.meta.description as string) || 'Website pendamping Erasoft Warehouse PT Harina Chemicals Industry';
+  return (
+    (route.meta.description as string) ||
+    'Website pendamping Erasoft Warehouse PT Harina Chemicals Industry'
+  );
 });
 
-function handleLogout() {
-  router.push('/login');
+async function handleLogout() {
+  logoutError.value = '';
+  try {
+    await apiClient.post('/auth/logout');
+    sessionStore.clearAccount();
+    await router.replace('/login');
+  } catch {
+    logoutError.value =
+      'Logout server gagal. Sesi lokal dipertahankan; periksa koneksi lalu coba lagi.';
+  }
 }
 </script>
 
 <template>
   <div class="min-h-screen flex flex-col bg-siris-canvas text-siris-ink">
     <!-- Top Header (64px desktop / 56px mobile) -->
-    <header class="h-14 lg:h-16 bg-white border-b border-siris-border px-4 lg:px-6 flex items-center justify-between sticky top-0 z-30">
+    <header
+      class="h-14 lg:h-16 bg-white border-b border-siris-border px-4 lg:px-6 flex items-center justify-between sticky top-0 z-30"
+    >
       <div class="flex items-center gap-3">
         <!-- Mobile hamburger toggle -->
         <button
@@ -68,13 +85,17 @@ function handleLogout() {
       <!-- Right Header context badges & actions -->
       <div class="flex items-center gap-2 sm:gap-3">
         <!-- Active Warehouse Badge -->
-        <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-100 text-xs font-medium text-siris-ink border border-siris-border">
+        <div
+          class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-100 text-xs font-medium text-siris-ink border border-siris-border"
+        >
           <Warehouse class="w-3.5 h-3.5 text-siris-muted" />
           <span>{{ warehouseName }}</span>
         </div>
 
         <!-- Mode Badge (Default UJI) -->
-        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300">
+        <span
+          class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300"
+        >
           MODE {{ session.mode }}
         </span>
 
@@ -156,18 +177,26 @@ function handleLogout() {
             </p>
 
             <!-- Context Strip: design.md §2 signature element -->
-            <div class="mt-3 py-1.5 px-3 bg-siris-canvas rounded border border-siris-border flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-siris-muted">
+            <div
+              class="mt-3 py-1.5 px-3 bg-siris-canvas rounded border border-siris-border flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-siris-muted"
+            >
               <span class="font-medium text-siris-ink">Konteks:</span>
               <span>Peran: <strong class="text-siris-ink font-semibold">{{ roleLabel }}</strong></span>
               <span class="text-slate-300">|</span>
-              <span>Gudang: <strong class="text-siris-ink font-semibold">{{ warehouseName }} ({{ warehouseCode }})</strong></span>
+              <span>Gudang:
+                <strong class="text-siris-ink font-semibold">{{ warehouseName }} ({{ warehouseCode }})</strong></span>
               <span class="text-slate-300">|</span>
               <span>Mode: <strong class="text-amber-700 font-semibold">{{ modeLabel }}</strong></span>
               <span class="text-slate-300">|</span>
-              <span>Periode: <strong class="text-siris-ink font-semibold">Sprint 1 (9–15 Nov 2026)</strong></span>
-              <span class="text-slate-300">|</span>
-              <span>Koneksi Erasoft: <strong class="text-siris-ink font-semibold">Berkas Impor (Bukan Online Sync)</strong></span>
+              <span>Sesi: <strong class="text-siris-ink font-semibold">server-side</strong></span>
             </div>
+            <p
+              v-if="logoutError"
+              class="mt-2 text-xs text-siris-danger"
+              role="alert"
+            >
+              {{ logoutError }}
+            </p>
           </div>
         </div>
 
