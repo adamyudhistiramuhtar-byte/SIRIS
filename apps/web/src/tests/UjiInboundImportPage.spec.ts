@@ -67,12 +67,17 @@ describe('UjiInboundImportPage', () => {
       error_count: 0, warning_count: 0, row_count: 1, issues: [],
       normalized_rows: [{ row_number: 1, normalized: { source_ref: 'UJI-IN-001', expected_quantity: '1.25' } }],
       preview_expires_at: '2026-12-09T12:30:00.000Z', reference_revision_status: 'SOURCE REQUIRED' as const,
-      audit_event_status: 'SOURCE REQUIRED' as const, commit_enabled: false as const,
+      audit_event_status: 'RECORDED' as const, commit_enabled: false as const,
     };
     const post = vi.spyOn(apiClient, 'post')
       .mockResolvedValueOnce({ data: staged } as never)
       .mockResolvedValueOnce({ data: preview } as never);
-    const get = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: preview } as never);
+    const get = vi.spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({ data: { items: [{
+        batch_id: 'batch-uji-001', kind: 'EXPECTED', warehouse_id: warehouseId, mode: 'UJI', status: 'STAGED',
+        preview_state: null, row_count: 1, source_reference: 'UJI-SRC-EXP-001', created_at: '2026-12-09T00:00:00.000Z',
+      }] } } as never)
+      .mockResolvedValueOnce({ data: preview } as never);
     const wrapper = mountPage();
     const fixtureText = JSON.stringify({
       contract_version: 'proposed-0.1', kind: 'EXPECTED',
@@ -100,10 +105,50 @@ describe('UjiInboundImportPage', () => {
     await flushPromises();
     expect(post).toHaveBeenCalledTimes(2);
     expect(post.mock.calls[1][0]).toBe('/imports/batch-uji-001/validation');
-    expect(get).toHaveBeenCalledWith('/imports/batch-uji-001/preview', { responseFormat: 'envelope' });
+    expect(get).toHaveBeenNthCalledWith(1, '/imports', expect.objectContaining({
+      params: { kind: 'EXPECTED', warehouse_id: warehouseId, limit: 20 }, responseFormat: 'envelope',
+    }));
+    expect(get).toHaveBeenNthCalledWith(2, '/imports/batch-uji-001/preview', { responseFormat: 'envelope' });
+    expect(wrapper.text()).toContain('Riwayat batch impor UJI');
+    expect(wrapper.text()).toContain('UJI-SRC-EXP-001');
     expect(wrapper.text()).toContain('Preview tersimpan');
-    expect(wrapper.text()).toContain('SOURCE REQUIRED');
+    expect(wrapper.text()).toContain('RECORDED');
     expect(wrapper.text()).toContain('Commit: dinonaktifkan');
     expect(wrapper.text()).toContain('UJI-IN-001');
+  });
+
+  it('membatalkan staging melalui API dan menampilkan hasil tanpa success palsu', async () => {
+    sessionStore.setAccount({
+      accountId: 'uji-actor', displayName: 'Purchasing UJI', role: 'PURCHASING',
+      warehouses: [{ id: warehouseId, code: 'WH-UJI', name: 'Gudang UJI' }], activeWarehouseId: warehouseId, mode: 'UJI',
+    });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const staged = {
+      batch_id: 'batch-uji-cancel', kind: 'EXPECTED' as const, warehouse_id: warehouseId,
+      mode: 'UJI' as const, status: 'STAGED' as const, source_hash: 'c'.repeat(64), row_count: 1,
+    };
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: { items: [] } } as never);
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ data: staged } as never)
+      .mockResolvedValueOnce({ data: { batch_id: staged.batch_id, state: 'CANCELLED' } } as never);
+    const wrapper = mountPage();
+    const fixtureText = JSON.stringify({
+      contract_version: 'proposed-0.1', kind: 'EXPECTED',
+      metadata: { kind: 'EXPECTED', mode: 'UJI', contract_version: 'proposed-0.1', source_name: 'UJI-expected.csv', source_reference: 'UJI-SRC-EXP-001' },
+      rows: [],
+    });
+    const fixture = new File([fixtureText], 'expected.proposed-0.1.json', { type: 'application/json' });
+    Object.defineProperty(fixture, 'text', { value: async () => fixtureText });
+    const input = wrapper.get('input[type="file"]');
+    Object.defineProperty(input.element, 'files', { value: [fixture] });
+    await input.trigger('change');
+    await flushPromises();
+    await wrapper.findAll('button')[0].trigger('click');
+    await flushPromises();
+    await wrapper.findAll('button').find((button) => button.text().includes('Batalkan batch UJI'))?.trigger('click');
+    await flushPromises();
+    expect(post.mock.calls[1]?.[0]).toBe('/imports/batch-uji-cancel/cancellation');
+    expect(wrapper.text()).toContain('Batch CANCELLED');
+    expect(wrapper.text()).toContain('Batch UJI dibatalkan');
+    expect(wrapper.findAll('button').find((button) => button.text().includes('Batalkan batch UJI'))).toBeUndefined();
   });
 });

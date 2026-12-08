@@ -8,12 +8,13 @@ import { z } from 'zod';
 import { authCsrfMiddleware, authMiddleware } from '../../auth/auth.routes.js';
 import { isUseCaseRoleAllowed } from '../../auth/auth.middleware.js';
 import { AppError, BadRequestError, ForbiddenError } from '../../errors/app-error.js';
+import { appendAuditEvent } from '../../audit/audit.repository.js';
 import { env } from '../../config/env.js';
 import { getDbPool } from '../../shared/db/pool.js';
 import { FixtureSourceAdapter } from './fixture-source-adapter.js';
 import { PostgresImportStagingRepository, sourceHash } from './import-staging.repository.js';
 import { PostgresImportPreviewService } from './import-preview.service.js';
-import { StageError, stageMetadata, type ImportKind, type StageActor, type StageMetadata } from './staging-contract.js';
+import { importKinds, StageError, stageMetadata, type ImportKind, type StageActor, type StageMetadata } from './staging-contract.js';
 
 interface UploadPayload { fields: Fields; files: Files; }
 interface ImportsRouterDependencies {
@@ -125,6 +126,22 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
   const router = Router();
   const previews = new PostgresImportPreviewService(dependencies.previewTtlSeconds);
 
+  router.get('/imports', dependencies.authenticate, async (req, res, next) => {
+    try {
+      const query = z.object({
+        kind: z.enum(importKinds), warehouse_id: z.string().uuid(), limit: z.coerce.number().int().min(1).max(50).default(20),
+      }).strict().safeParse(req.query);
+      if (!query.success) throw new BadRequestError('Filter riwayat impor UJI tidak valid.', 'INVALID_IMPORT_HISTORY_QUERY');
+      const actor = trustedActor(req);
+      actorFor(req, { kind: query.data.kind, warehouse_id: query.data.warehouse_id });
+      const repository = new PostgresImportStagingRepository(dependencies.getPool());
+      const history = await repository.withClient((client) => PostgresImportStagingRepository.listOwnedBatches(
+        client, actor, query.data.kind, query.data.warehouse_id, query.data.limit,
+      ));
+      res.json({ data: { items: history }, meta: { correlation_id: req.correlationId } });
+    } catch (error) { next(error); }
+  });
+
   router.post('/imports', dependencies.authenticate, dependencies.csrf, async (req, res, next) => {
     let temporaryFile: string | undefined;
     try {
@@ -170,7 +187,56 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
         const batch = await PostgresImportStagingRepository.findOwnedBatch(client, parsedBatchId.data, actor);
         if (!batch) throw new AppError(404, 'NOT_FOUND', 'Batch UJI tidak ditemukan.');
         const authorizedActor = actorFor(req, { kind: batch.kind, warehouse_id: batch.warehouse_id });
-        return previews.validate(client, authorizedActor, batch.batch_id);
+        return previews.validate(client, authorizedActor, batch.batch_id, req.correlationId);
+      });
+      res.json({ data: result, meta: { correlation_id: req.correlationId } });
+    } catch (error) { next(error); }
+  });
+
+  router.post('/imports/:batchId/cancellation', dependencies.authenticate, dependencies.csrf, async (req, res, next) => {
+    try {
+      const parsedBatchId = batchIdSchema.safeParse(req.params.batchId);
+      if (!parsedBatchId.success) throw new BadRequestError('ID batch tidak valid.', 'INVALID_BATCH_ID');
+      const input = z.object({}).strict().safeParse(req.body);
+      if (!input.success) throw new BadRequestError('Permintaan pembatalan UJI tidak valid.', 'INVALID_CANCELLATION_REQUEST');
+      const repository = new PostgresImportStagingRepository(dependencies.getPool());
+      const result = await repository.withClient(async (client) => {
+        await client.query('BEGIN');
+        try {
+          const actor = trustedActor(req);
+          const batch = await PostgresImportStagingRepository.findOwnedBatch(client, parsedBatchId.data, actor, true);
+          if (!batch) throw new AppError(404, 'NOT_FOUND', 'Batch UJI tidak ditemukan.');
+          const authorizedActor = actorFor(req, { kind: batch.kind, warehouse_id: batch.warehouse_id });
+          if (batch.status === 'CANCELLED') {
+            await client.query('COMMIT');
+            return { batch_id: batch.batch_id, state: 'CANCELLED' as const };
+          }
+          if (batch.status !== 'STAGED') {
+            throw new AppError(409, 'BATCH_STATE_INVALID', 'Hanya batch UJI yang belum di-commit dapat dibatalkan.');
+          }
+          await client.query(
+            `UPDATE import_batches
+             SET status='CANCELLED', preview_state=NULL, preview_fingerprint=NULL,
+                 preview_expires_at=NULL, updated_at=CURRENT_TIMESTAMP
+             WHERE id=$1 AND created_by=$2 AND status='STAGED'`,
+            [batch.batch_id, authorizedActor.actor_id],
+          );
+          await appendAuditEvent(client, {
+            actorId: authorizedActor.actor_id,
+            warehouseId: batch.warehouse_id,
+            mode: 'UJI',
+            batchId: batch.batch_id,
+            action: 'IMPORT_CANCELLED',
+            outcome: 'CANCELLED',
+            correlationId: req.correlationId,
+            contextSafe: { kind: batch.kind, previous_state: batch.status },
+          });
+          await client.query('COMMIT');
+          return { batch_id: batch.batch_id, state: 'CANCELLED' as const };
+        } catch (error) {
+          await client.query('ROLLBACK').catch(() => undefined);
+          throw error;
+        }
       });
       res.json({ data: result, meta: { correlation_id: req.correlationId } });
     } catch (error) { next(error); }

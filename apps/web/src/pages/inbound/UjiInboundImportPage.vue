@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { AlertCircle, CheckCircle2, CircleHelp, LoaderCircle, Upload, TriangleAlert } from 'lucide-vue-next';
+import { AlertCircle, CheckCircle2, CircleHelp, LoaderCircle, Upload, TriangleAlert, XCircle } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
 import { sessionStore } from '../../shared/session/session-context';
 
@@ -22,7 +22,7 @@ type StagedBatch = {
   kind: ImportKind;
   warehouse_id: string;
   mode: 'UJI';
-  status: 'STAGED';
+  status: 'STAGED' | 'CANCELLED';
   source_hash: string;
   row_count: number;
 };
@@ -46,8 +46,19 @@ type PersistedPreview = {
   normalized_rows: Array<{ row_number: number; normalized: Record<string, unknown> }>;
   preview_expires_at: string;
   reference_revision_status: 'SOURCE REQUIRED';
-  audit_event_status: 'SOURCE REQUIRED';
+  audit_event_status: 'RECORDED' | 'SOURCE REQUIRED';
   commit_enabled: false;
+};
+type ImportHistoryItem = {
+  batch_id: string;
+  kind: ImportKind;
+  warehouse_id: string;
+  mode: 'UJI';
+  status: 'STAGED' | 'VALIDATED' | 'COMMITTED' | 'CANCELLED';
+  preview_state: 'VALID' | 'INVALID' | null;
+  row_count: number;
+  source_reference: string;
+  created_at: string;
 };
 
 const session = computed(() => sessionStore.state);
@@ -67,10 +78,14 @@ const fixtureMetadata = ref<FixtureMetadata | null>(null);
 const batch = ref<StagedBatch | null>(null);
 const preview = ref<PersistedPreview | null>(null);
 const isLoading = ref(false);
-const busyAction = ref<'stage' | 'validate' | 'read' | null>(null);
+const busyAction = ref<'stage' | 'validate' | 'read' | 'cancel' | null>(null);
 const errorMessage = ref('');
 const unknownPreparation = ref(false);
 const successMessage = ref('');
+const historyItems = ref<ImportHistoryItem[]>([]);
+const historyLoading = ref(false);
+const historyError = ref('');
+const historyLoaded = ref(false);
 
 const warehouse = computed(() => session.value.warehouses.find((item) => item.id === session.value.activeWarehouseId) ?? null);
 const canStage = computed(() => Boolean(file.value && fixtureMetadata.value && warehouse.value && !batch.value && !isLoading.value && !unknownPreparation.value));
@@ -146,6 +161,7 @@ async function stageFixture() {
     const response = await apiClient.post<StagedBatch>('/imports', body, { responseFormat: 'envelope' });
     batch.value = response.data;
     successMessage.value = `Batch UJI ${batch.value.batch_id} tersimpan di staging (${batch.value.row_count} baris).`;
+    void loadHistory();
   } catch (error) {
     errorMessage.value = requestError(error);
     unknownPreparation.value = error instanceof ApiClientError && error.outcome === 'unknown';
@@ -156,7 +172,7 @@ async function stageFixture() {
 }
 
 async function validateAndReadPreview() {
-  if (!batch.value || isLoading.value) return;
+  if (!batch.value || batch.value.status !== 'STAGED' || isLoading.value) return;
   isLoading.value = true;
   busyAction.value = 'validate';
   errorMessage.value = '';
@@ -172,6 +188,50 @@ async function validateAndReadPreview() {
   } finally {
     isLoading.value = false;
     busyAction.value = null;
+  }
+}
+
+async function cancelBatch() {
+  if (!batch.value || batch.value.status !== 'STAGED' || isLoading.value) return;
+  if (!window.confirm(`Batalkan batch UJI ${batch.value.batch_id}? Preview batch ini tidak dapat digunakan lagi.`)) return;
+  isLoading.value = true;
+  busyAction.value = 'cancel';
+  errorMessage.value = '';
+  successMessage.value = '';
+  try {
+    const response = await apiClient.post<{ batch_id: string; state: 'CANCELLED' }>(
+      `/imports/${encodeURIComponent(batch.value.batch_id)}/cancellation`, {}, { responseFormat: 'envelope' },
+    );
+    batch.value = { ...batch.value, status: response.data.state };
+    preview.value = null;
+    successMessage.value = 'Batch UJI dibatalkan. Staging tidak dapat divalidasi atau dibaca sebagai preview.';
+  } catch (error) {
+    errorMessage.value = requestError(error);
+  } finally {
+    isLoading.value = false;
+    busyAction.value = null;
+  }
+}
+
+async function loadHistory() {
+  if (!warehouse.value) {
+    historyError.value = 'Sesi tidak memiliki gudang aktif.';
+    return;
+  }
+  historyLoading.value = true;
+  historyError.value = '';
+  try {
+    const response = await apiClient.get<{ items: ImportHistoryItem[] }>('/imports', {
+      params: { kind: props.kind, warehouse_id: warehouse.value.id, limit: 20 },
+      responseFormat: 'envelope',
+    });
+    historyItems.value = response.data.items;
+    historyLoaded.value = true;
+  } catch (error) {
+    historyError.value = requestError(error);
+    historyLoaded.value = false;
+  } finally {
+    historyLoading.value = false;
   }
 }
 
@@ -301,11 +361,123 @@ function formatValue(value: unknown): string {
         <button
           type="button"
           class="min-h-11 rounded border border-siris-border px-4 py-2 text-sm font-semibold text-siris-ink disabled:opacity-50"
-          :disabled="isLoading"
+          :disabled="isLoading || batch.status !== 'STAGED'"
           @click="validateAndReadPreview"
         >
           <span v-if="busyAction === 'validate'">Memvalidasi…</span><span v-else-if="busyAction === 'read'">Membaca preview…</span><span v-else>Validasi dan baca preview</span>
         </button>
+        <button
+          v-if="batch.status === 'STAGED'"
+          type="button"
+          class="inline-flex min-h-11 items-center gap-2 rounded border border-red-200 px-4 py-2 text-sm font-semibold text-red-800 disabled:opacity-50"
+          :disabled="isLoading"
+          @click="cancelBatch"
+        >
+          <LoaderCircle
+            v-if="busyAction === 'cancel'"
+            class="h-4 w-4 animate-spin"
+          />
+          <XCircle
+            v-else
+            class="h-4 w-4"
+          />
+          {{ busyAction === 'cancel' ? 'Membatalkan…' : 'Batalkan batch UJI' }}
+        </button>
+      </div>
+    </section>
+
+    <section class="space-y-4 rounded-lg border border-siris-border bg-white p-5 sm:p-6">
+      <header class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold text-siris-ink">
+            Riwayat batch impor UJI
+          </h2>
+          <p class="mt-1 text-sm text-siris-muted">
+            Batch yang dibuat oleh akun ini untuk jenis impor dan gudang aktif. Ini bukan riwayat domain inbound atau stok.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="min-h-11 rounded border border-siris-border px-4 text-sm font-semibold disabled:opacity-50"
+          :disabled="historyLoading"
+          @click="loadHistory"
+        >
+          {{ historyLoading ? 'Memuat…' : 'Muat riwayat batch' }}
+        </button>
+      </header>
+      <div
+        v-if="historyError"
+        role="alert"
+        class="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-900"
+      >
+        {{ historyError }}
+      </div>
+      <div
+        v-else-if="historyLoading && !historyLoaded"
+        role="status"
+        class="text-sm text-siris-muted"
+      >
+        Memuat riwayat dari PostgreSQL UJI…
+      </div>
+      <div
+        v-else-if="historyLoaded && historyItems.length === 0"
+        role="status"
+        class="rounded border border-dashed border-siris-border bg-slate-50 p-4 text-sm text-siris-muted"
+      >
+        Belum ada batch impor untuk filter ini.
+      </div>
+      <div
+        v-else-if="historyItems.length"
+        class="overflow-x-auto rounded border border-siris-border"
+      >
+        <table class="min-w-full text-left text-sm">
+          <caption class="sr-only">
+            Riwayat batch impor tersimpan
+          </caption>
+          <thead class="bg-slate-50 text-xs uppercase text-siris-muted">
+            <tr>
+              <th class="px-3 py-2">
+                Dibuat
+              </th><th class="px-3 py-2">
+                Referensi UJI
+              </th><th class="px-3 py-2">
+                Baris
+              </th><th class="px-3 py-2">
+                Status batch
+              </th><th class="px-3 py-2">
+                Validasi
+              </th><th class="px-3 py-2">
+                ID batch
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="item in historyItems"
+              :key="item.batch_id"
+              class="border-t border-siris-border"
+            >
+              <td class="whitespace-nowrap px-3 py-3">
+                {{ new Date(item.created_at).toLocaleString('id-ID') }}
+              </td>
+              <td class="px-3 py-3">
+                {{ item.source_reference }}
+              </td>
+              <td class="px-3 py-3">
+                {{ item.row_count }}
+              </td>
+              <td class="px-3 py-3">
+                {{ item.status }}
+              </td>
+              <td class="px-3 py-3">
+                {{ item.preview_state ?? 'BELUM DIVALIDASI' }}
+              </td>
+              <td class="px-3 py-3 font-mono text-xs">
+                {{ item.batch_id }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </section>
 

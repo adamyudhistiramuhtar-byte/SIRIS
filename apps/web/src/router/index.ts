@@ -5,6 +5,7 @@ import LoginPage from '../pages/LoginPage.vue';
 import IntegrationStatusPage from '../pages/IntegrationStatusPage.vue';
 import UjiInboundImportPage from '../pages/inbound/UjiInboundImportPage.vue';
 import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
+import AuditEventsPage from '../pages/AuditEventsPage.vue';
 import ForbiddenPage from '../pages/ForbiddenPage.vue';
 import { sessionStore } from '../shared/session/session-context';
 import { FORBIDDEN_ROUTE_NAME, installAccessGuard } from './access-guard';
@@ -223,7 +224,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'audit',
         name: 'audit',
-        component: IntegrationStatusPage,
+        component: AuditEventsPage,
         meta: {
           title: 'Audit Proses',
           description: 'Audit log penelusuran proses impor dan rekonsiliasi',

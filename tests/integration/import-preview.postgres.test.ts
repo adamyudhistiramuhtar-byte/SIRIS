@@ -77,6 +77,9 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
         .field('metadata', JSON.stringify(requestMetadata))
         .attach('file', bytes, 'expected.proposed-0.1.json');
       expect(productionDenied.status).toBe(403);
+      const purchasingAuditDenied = await request(app).get(`/api/v1/audit/events?warehouse_id=${purchasing.warehouseIds[0]}`)
+        .set('Cookie', purchasing.cookie);
+      expect(purchasingAuditDenied.status).toBe(403);
 
       const wrongWarehouseMetadata = {
         ...requestMetadata,
@@ -98,6 +101,13 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
         contract_version: 'proposed-0.1', source_adapter_version: 'uji-fixture/proposed-0.1',
       });
       batchId = staged.body.data.batch_id as string;
+      expect(warehouse.warehouseIds).toContain(requestMetadata.warehouse_id);
+      const warehouseAudit = await request(app).get(`/api/v1/audit/events?warehouse_id=${requestMetadata.warehouse_id}&batch_id=${batchId}&outcome=SUCCESS&correlation_id=${staged.body.data.correlation_id}`)
+        .set('Cookie', warehouse.cookie);
+      expect(warehouseAudit.status).toBe(200);
+      expect(warehouseAudit.body.data.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({ action: 'IMPORT_STAGED', outcome: 'SUCCESS', batch_id: batchId }),
+      ]));
 
       const persisted = await getDbPool().query(
         `SELECT b.id, b.created_by, b.warehouse_id, b.source_hash, b.row_count,
@@ -106,6 +116,20 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
          WHERE b.id=$1 GROUP BY b.id`, [batchId],
       );
       expect(persisted.rows[0]).toMatchObject({ row_count: 2, persisted_rows: 2 });
+      const stagedAudit = await getDbPool().query(
+        `SELECT action, outcome, context_safe->>'kind' AS kind
+         FROM audit_events WHERE batch_id=$1 ORDER BY created_at`, [batchId],
+      );
+      expect(stagedAudit.rows).toContainEqual({ action: 'IMPORT_STAGED', outcome: 'SUCCESS', kind: 'EXPECTED' });
+      const importHistory = await request(app).get(`/api/v1/imports?kind=EXPECTED&warehouse_id=${requestMetadata.warehouse_id}&limit=20`)
+        .set('Cookie', purchasing.cookie);
+      expect(importHistory.status).toBe(200);
+      expect(importHistory.body.data.items).toEqual(expect.arrayContaining([
+        expect.objectContaining({ batch_id: batchId, kind: 'EXPECTED', row_count: 2, status: 'STAGED' }),
+      ]));
+      await expect(getDbPool().query(
+        "UPDATE audit_events SET outcome='FAILURE' WHERE batch_id=$1", [batchId],
+      )).rejects.toThrow('audit_events is append-only');
 
       const sourceScope = await getDbPool().query(
         'SELECT source_metadata->>\'warehouse_id\' AS source_warehouse_id, warehouse_id::text AS target_warehouse_id FROM import_batches WHERE id=$1',
@@ -121,7 +145,7 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
       expect(validation.status, JSON.stringify(validation.body)).toBe(200);
       expect(validation.body.data).toMatchObject({
         batch_id: batchId, kind: 'EXPECTED', status: 'VALID', row_count: 2,
-        commit_enabled: false, reference_revision: null, reference_revision_status: 'SOURCE REQUIRED',
+        commit_enabled: false, reference_revision: null, reference_revision_status: 'SOURCE REQUIRED', audit_event_status: 'RECORDED',
       });
       expect(validation.body.data.fingerprint).toMatch(/^[0-9a-f]{64}$/);
 
@@ -135,6 +159,19 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
         issues: validation.body.data.issues,
         commit_enabled: false,
       });
+      const validatedAudit = await getDbPool().query(
+        `SELECT action, outcome, context_safe->>'error_count' AS error_count
+         FROM audit_events WHERE batch_id=$1 ORDER BY created_at`, [batchId],
+      );
+      expect(validatedAudit.rows.map((row) => row.action)).toContain('IMPORT_VALIDATED');
+      const firstAuditPage = await request(app).get(`/api/v1/audit/events?warehouse_id=${requestMetadata.warehouse_id}&batch_id=${batchId}&limit=1`)
+        .set('Cookie', warehouse.cookie);
+      expect(firstAuditPage.status).toBe(200);
+      expect(firstAuditPage.body.data).toMatchObject({ has_more: true, next_offset: 1 });
+      const secondAuditPage = await request(app).get(`/api/v1/audit/events?warehouse_id=${requestMetadata.warehouse_id}&batch_id=${batchId}&limit=1&offset=1`)
+        .set('Cookie', warehouse.cookie);
+      expect(secondAuditPage.status).toBe(200);
+      expect(secondAuditPage.body.data.events).toHaveLength(1);
 
       await getDbPool().query(
         `UPDATE staging_rows SET normalized_payload=jsonb_set(normalized_payload,'{expected_quantity}','"11.000000"')
@@ -172,6 +209,26 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
       const commitRoute = await request(app).post(`/api/v1/imports/${batchId}/commit`)
         .set(csrfHeaders(purchasing)).send({});
       expect(commitRoute.status).toBe(404);
+
+      const wrongOwnerCancel = await request(app).post(`/api/v1/imports/${batchId}/cancellation`)
+        .set(csrfHeaders(management)).send({});
+      expect(wrongOwnerCancel.status).toBe(404);
+
+      const cancelled = await request(app).post(`/api/v1/imports/${batchId}/cancellation`)
+        .set(csrfHeaders(purchasing)).send({});
+      expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+      expect(cancelled.body.data).toEqual({ batch_id: batchId, state: 'CANCELLED' });
+      const cancelledAgain = await request(app).post(`/api/v1/imports/${batchId}/cancellation`)
+        .set(csrfHeaders(purchasing)).send({});
+      expect(cancelledAgain.status).toBe(200);
+      const cancelledAudit = await getDbPool().query(
+        `SELECT action, outcome, count(*) FILTER (WHERE action='IMPORT_CANCELLED')::int AS cancellations
+         FROM audit_events WHERE batch_id=$1 GROUP BY action, outcome ORDER BY action`, [batchId],
+      );
+      expect(cancelledAudit.rows).toContainEqual({ action: 'IMPORT_CANCELLED', outcome: 'CANCELLED', cancellations: 1 });
+      const cancelledPreview = await request(app).get(`/api/v1/imports/${batchId}/preview`)
+        .set('Cookie', purchasing.cookie);
+      expect(cancelledPreview.status).toBe(404);
     } finally {
       if (batchId) await getDbPool().query('DELETE FROM import_batches WHERE id=$1', [batchId]);
     }

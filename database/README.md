@@ -41,6 +41,11 @@ Migrasi PostgreSQL menggunakan file SQL standar yang dieksekusi secara berurutan
    - `002_reference_masters.sql` — `materials` dan `suppliers` terpisah menurut mode ACTUAL/UJI.
    - `003_import_batches_kind.sql` — upgrade `import_batches.import_type` ke `kind` (keputusan F-01). Atomik dan fail-closed: kondisi lama di-upgrade, kondisi sudah ter-upgrade tidak diubah, kondisi lain dihentikan tanpa perubahan. Kondisi lama/ter-upgrade hanya diterima bila kolomnya `VARCHAR(32) NOT NULL` dengan tepat satu CHECK satu-kolom yang tervalidasi dan definisinya sama dengan acuan; CHECK gabungan atau tambahan menghentikan migrasi. Tidak men-drop tabel.
    - `004_z_auth_sessions.sql` — tabel sesi server-side dengan token hash dan indeks sesi aktif.
+   - `005_uji_import_preview_persistence.sql` — metadata hash/fingerprint dan hasil preview persisten.
+   - `006_uji_source_metadata.sql` — memisahkan metadata fixture dari target gudang sesi.
+   - `007_uji_validation_version_width.sql` — menyimpan identitas versi validator lengkap.
+   - `008_uji_audit_events.sql` — event UJI append-only untuk staging, validasi, dan pembatalan impor.
+   - `009_audit_batch_reference.sql` — mempertahankan referensi UUID batch tanpa foreign key yang dapat memutasi audit saat data batch UJI dibersihkan.
 4. **Inventarisasi sebelum upgrade.** Runner menyimpan nama file yang telah diterapkan di `siris_schema_migrations`. Pada database yang sudah berisi sebelum runner digunakan, periksa ledger dan schema terlebih dahulu dengan role migrasi:
    ```sql
    -- Kolom jenis impor yang ada (import_type = schema lama, kind = schema baru)

@@ -1,9 +1,11 @@
 import { randomUUID, createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
-import type { StageActor, StageMetadata, StageResult, NormalizedSourceRow } from './staging-contract.js';
+import type { ImportKind, StageActor, StageMetadata, StageResult, NormalizedSourceRow } from './staging-contract.js';
 import { StageError } from './staging-contract.js';
+import { appendAuditEvent } from '../../audit/audit.repository.js';
 
-export interface PersistedBatch extends StageResult {
+export interface PersistedBatch extends Omit<StageResult, 'status'> {
+  status: 'STAGED' | 'VALIDATED' | 'COMMITTED' | 'CANCELLED';
   actor_id: string;
   source_reference: string;
   source_timezone: string | null;
@@ -23,6 +25,21 @@ export interface StoredValidationRow {
   component: string;
   raw: Record<string, unknown>;
   normalized: Record<string, unknown>;
+}
+
+export interface ImportHistoryItem {
+  batch_id: string;
+  kind: PersistedBatch['kind'];
+  warehouse_id: string;
+  mode: 'UJI';
+  status: PersistedBatch['status'];
+  preview_state: PersistedBatch['preview_state'];
+  row_count: number;
+  source_reference: string;
+  source_hash: string;
+  created_at: string;
+  updated_at: string;
+  preview_expires_at: string | null;
 }
 
 export function sourceHash(bytes: Buffer): string {
@@ -67,6 +84,22 @@ export class PostgresImportStagingRepository {
           [batchId, row.row_number, JSON.stringify(row.raw), row.component, JSON.stringify(row.normalized)],
         );
       }
+      await appendAuditEvent(client, {
+        actorId: input.actor.actor_id,
+        warehouseId: input.metadata.warehouse_id,
+        mode: 'UJI',
+        batchId,
+        action: 'IMPORT_STAGED',
+        outcome: 'SUCCESS',
+        correlationId: input.correlationId,
+        contextSafe: {
+          kind: input.metadata.kind,
+          row_count: input.rows.length,
+          contract_version: input.metadata.contract_version,
+          source_adapter_version: input.sourceAdapterVersion,
+          source_hash: input.sourceHash,
+        },
+      });
       commitStarted = true;
       await client.query('COMMIT');
     } catch {
@@ -107,6 +140,25 @@ export class PostgresImportStagingRepository {
       [batchId, actor.actor_id, actor.warehouse_ids],
     );
     return result.rows[0] ?? null;
+  }
+
+  static async listOwnedBatches(client: PoolClient, actor: StageActor, kind: ImportKind, warehouseId: string, limit: number): Promise<ImportHistoryItem[]> {
+    const result = await client.query(
+      `SELECT id::text AS batch_id, kind, warehouse_id::text, mode, status, preview_state,
+              row_count, source_reference, created_at, updated_at, preview_expires_at
+       FROM import_batches
+       WHERE created_by=$1 AND warehouse_id=$2 AND warehouse_id=ANY($3::uuid[])
+         AND kind=$4 AND mode='UJI'
+       ORDER BY created_at DESC, id DESC
+       LIMIT $5`,
+      [actor.actor_id, warehouseId, actor.warehouse_ids, kind, limit],
+    );
+    return result.rows.map((row) => ({
+      ...row,
+      created_at: row.created_at.toISOString(),
+      updated_at: row.updated_at.toISOString(),
+      preview_expires_at: row.preview_expires_at?.toISOString() ?? null,
+    }));
   }
 
   static async readRows(client: PoolClient, batchId: string): Promise<StoredValidationRow[]> {

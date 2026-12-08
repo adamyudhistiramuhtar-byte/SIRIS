@@ -11,7 +11,10 @@ declare global {
 
 export function correlationIdMiddleware(req: Request, res: Response, next: NextFunction): void {
   const existing = req.header('x-correlation-id') || req.header('X-Correlation-ID');
-  const correlationId = existing && existing.trim() ? existing.trim() : randomUUID();
+  const supplied = existing?.trim();
+  const correlationId = supplied && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(supplied)
+    ? supplied
+    : randomUUID();
 
   req.correlationId = correlationId;
   res.setHeader('X-Correlation-ID', correlationId);

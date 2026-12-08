@@ -5,6 +5,7 @@ import { readUjiReferenceSnapshot, referenceSnapshotHash, normalizedContractForA
 import { PostgresImportStagingRepository, type PersistedBatch, type StoredValidationRow } from './import-staging.repository.js';
 import { createStagedValidationBridge } from './validation-bridge.js';
 import type { StageActor, StageMetadata, StageResult } from './staging-contract.js';
+import { appendAuditEvent } from '../../audit/audit.repository.js';
 
 export const UJI_VALIDATION_VERSION = 'srs34-business-validator@b3253627b6ac63d80b18485f7d4167bd10cd3f99';
 
@@ -28,7 +29,7 @@ export interface PersistedPreview {
   reference_snapshot_hash: string;
   reference_revision: null;
   reference_revision_status: 'SOURCE REQUIRED';
-  audit_event_status: 'SOURCE REQUIRED';
+  audit_event_status: 'RECORDED' | 'SOURCE REQUIRED';
   commit_enabled: false;
   preview_expires_at: string;
 }
@@ -65,7 +66,7 @@ function snapshotContext(batch: PersistedBatch): ReferenceLookupContext {
   };
 }
 
-function response(batch: PersistedBatch, result: ImportValidationResult, rows: readonly StoredValidationRow[], referenceHash: string): PersistedPreview {
+function response(batch: PersistedBatch, result: ImportValidationResult, rows: readonly StoredValidationRow[], referenceHash: string, auditEventStatus: PersistedPreview['audit_event_status']): PersistedPreview {
   return {
     batch_id: batch.batch_id,
     kind: batch.kind,
@@ -86,7 +87,7 @@ function response(batch: PersistedBatch, result: ImportValidationResult, rows: r
     reference_snapshot_hash: referenceHash,
     reference_revision: null,
     reference_revision_status: 'SOURCE REQUIRED',
-    audit_event_status: 'SOURCE REQUIRED',
+    audit_event_status: auditEventStatus,
     commit_enabled: false,
     preview_expires_at: batch.preview_expires_at ?? new Date(Date.now()).toISOString(),
   };
@@ -95,7 +96,7 @@ function response(batch: PersistedBatch, result: ImportValidationResult, rows: r
 export class PostgresImportPreviewService {
   constructor(private readonly previewTtlSeconds: number) {}
 
-  async validate(client: PoolClient, actor: StageActor, batchId: string): Promise<PersistedPreview> {
+  async validate(client: PoolClient, actor: StageActor, batchId: string, correlationId: string): Promise<PersistedPreview> {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ');
     try {
       const batch = await PostgresImportStagingRepository.findOwnedBatch(client, batchId, actor, true);
@@ -178,8 +179,25 @@ export class PostgresImportPreviewService {
           result.validationVersion, actor.actor_id],
       );
       if (updated.rowCount !== 1) throw new ConflictError('State batch berubah selama validasi.', 'BATCH_STATE_CHANGED');
+      await appendAuditEvent(client, {
+        actorId: actor.actor_id,
+        warehouseId: batch.warehouse_id,
+        mode: 'UJI',
+        batchId: batch.batch_id,
+        action: 'IMPORT_VALIDATED',
+        outcome: 'SUCCESS',
+        correlationId,
+        contextSafe: {
+          kind: batch.kind,
+          row_count: result.rowCount,
+          error_count: result.errorCount,
+          warning_count: result.warningCount,
+          validation_version: result.validationVersion,
+          fingerprint: result.fingerprint,
+        },
+      });
       await client.query('COMMIT');
-      return response({ ...batch, preview_state: result.status, preview_fingerprint: result.fingerprint, preview_expires_at: expiresAt, reference_snapshot_hash: referenceHash, validation_version: result.validationVersion }, result, rows, referenceHash);
+      return response({ ...batch, preview_state: result.status, preview_fingerprint: result.fingerprint, preview_expires_at: expiresAt, reference_snapshot_hash: referenceHash, validation_version: result.validationVersion }, result, rows, referenceHash, 'RECORDED');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
       throw error;
@@ -228,6 +246,12 @@ export class PostgresImportPreviewService {
         [batch.batch_id],
       );
       const issues = issueRows.rows.map((row) => row.issue_payload);
+      const auditEvent = await client.query<{ recorded: boolean }>(
+        `SELECT EXISTS (
+           SELECT 1 FROM audit_events
+           WHERE batch_id=$1 AND action='IMPORT_VALIDATED' AND outcome='SUCCESS'
+         ) AS recorded`, [batch.batch_id],
+      );
       const errorCount = issues.filter((issue) => issue.severity === 'ERROR').length;
       const warningCount = issues.filter((issue) => issue.severity === 'WARNING').length;
       const result: ImportValidationResult = {
@@ -253,7 +277,7 @@ export class PostgresImportPreviewService {
         },
       };
       await client.query('COMMIT');
-      return response(batch, result, rows, batch.reference_snapshot_hash);
+      return response(batch, result, rows, batch.reference_snapshot_hash, auditEvent.rows[0]?.recorded ? 'RECORDED' : 'SOURCE REQUIRED');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
       throw error;
