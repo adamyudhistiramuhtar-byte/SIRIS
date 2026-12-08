@@ -3,6 +3,7 @@ import AppShell from '../layouts/AppShell.vue';
 import HomePage from '../pages/HomePage.vue';
 import LoginPage from '../pages/LoginPage.vue';
 import IntegrationStatusPage from '../pages/IntegrationStatusPage.vue';
+import UjiInboundImportPage from '../pages/inbound/UjiInboundImportPage.vue';
 import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
 import ForbiddenPage from '../pages/ForbiddenPage.vue';
 import { sessionStore } from '../shared/session/session-context';
@@ -46,7 +47,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/import-reference',
         name: 'inbound-import-reference',
-        component: IntegrationStatusPage,
+        component: UjiInboundImportPage,
         meta: {
           title: 'Impor Referensi Inbound',
           description: 'Impor referensi PO/Inbound EXPECTED dari Erasoft',

@@ -1,0 +1,79 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import UjiInboundImportPage from '../pages/inbound/UjiInboundImportPage.vue';
+import { apiClient } from '../shared/api/client';
+import { sessionStore } from '../shared/session/session-context';
+import { router } from '../router';
+
+const warehouseId = '10000000-0000-4000-8000-000000000001';
+
+describe('UjiInboundImportPage', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    sessionStore.clearAccount();
+  });
+
+  it('memasang halaman UJI pada route UC-01 yang sebenarnya', () => {
+    const route = router.getRoutes().find((item) => item.name === 'inbound-import-reference');
+    expect(route?.path).toBe('/inbound/import-reference');
+    expect(route?.components?.default).toBe(UjiInboundImportPage);
+  });
+
+  it('stages an EXPECTED UJI fixture, validates it, then reads the persisted preview', async () => {
+    sessionStore.setAccount({
+      accountId: 'uji-actor',
+      displayName: 'Purchasing UJI',
+      role: 'PURCHASING',
+      warehouses: [{ id: warehouseId, code: 'WH-UJI', name: 'Gudang UJI' }],
+      activeWarehouseId: warehouseId,
+      mode: 'UJI',
+    });
+    const staged = {
+      batch_id: 'batch-uji-001', kind: 'EXPECTED' as const, warehouse_id: warehouseId,
+      mode: 'UJI' as const, status: 'STAGED' as const, source_hash: 'a'.repeat(64), row_count: 1,
+    };
+    const preview = {
+      batch_id: staged.batch_id, status: 'VALID' as const, status_contract_status: 'PROPOSED' as const,
+      error_count: 0, warning_count: 0, row_count: 1, issues: [],
+      normalized_rows: [{ row_number: 1, normalized: { source_ref: 'UJI-IN-001', expected_quantity: '1.25' } }],
+      preview_expires_at: '2026-12-09T12:30:00.000Z', reference_revision_status: 'SOURCE REQUIRED' as const,
+      audit_event_status: 'SOURCE REQUIRED' as const, commit_enabled: false as const,
+    };
+    const post = vi.spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({ data: staged } as never)
+      .mockResolvedValueOnce({ data: preview } as never);
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: preview } as never);
+    const wrapper = mount(UjiInboundImportPage);
+    const fixtureText = JSON.stringify({
+      contract_version: 'proposed-0.1', kind: 'EXPECTED',
+      metadata: { kind: 'EXPECTED', mode: 'UJI', contract_version: 'proposed-0.1', source_name: 'UJI-expected.csv', source_reference: 'UJI-SRC-EXP-001' },
+      rows: [],
+    });
+    const fixture = new File([fixtureText], 'expected.proposed-0.1.json', { type: 'application/json' });
+    Object.defineProperty(fixture, 'text', { value: async () => fixtureText });
+    const input = wrapper.get('input[type="file"]');
+    Object.defineProperty(input.element, 'files', { value: [fixture] });
+    await input.trigger('change');
+    await flushPromises();
+
+    await wrapper.findAll('button')[0].trigger('click');
+    await flushPromises();
+    expect(post).toHaveBeenCalledTimes(1);
+    const form = post.mock.calls[0][1] as FormData;
+    expect(form.get('file')).toMatchObject({ name: fixture.name, type: 'application/json' });
+    expect(JSON.parse(String(form.get('metadata')))).toMatchObject({
+      kind: 'EXPECTED', warehouse_id: warehouseId, mode: 'UJI', contract_version: 'proposed-0.1',
+    });
+    expect(wrapper.text()).toContain('Batch UJI batch-uji-001 tersimpan di staging');
+
+    await wrapper.findAll('button')[1].trigger('click');
+    await flushPromises();
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls[1][0]).toBe('/imports/batch-uji-001/validation');
+    expect(get).toHaveBeenCalledWith('/imports/batch-uji-001/preview', { responseFormat: 'envelope' });
+    expect(wrapper.text()).toContain('Preview tersimpan');
+    expect(wrapper.text()).toContain('SOURCE REQUIRED');
+    expect(wrapper.text()).toContain('Commit: dinonaktifkan');
+    expect(wrapper.text()).toContain('UJI-IN-001');
+  });
+});

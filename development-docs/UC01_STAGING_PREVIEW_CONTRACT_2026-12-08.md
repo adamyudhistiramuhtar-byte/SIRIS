@@ -56,6 +56,12 @@ Nilai default `SIRIS_UJI_IMPORT_MAX_BYTES=0` dan `SIRIS_UJI_PREVIEW_TTL_SECONDS=
 5. Baca ulang dari `GET /imports/{batch_id}/preview`; tampilkan state `VALID`/`INVALID` sebagai hasil kontrak PROPOSED, reference status SOURCE REQUIRED, expiry, dan `commit_enabled: false`.
 6. Jangan menampilkan tombol commit. Warning UOM, source/header, reference revision, dan audit event belum memberikan dasar commit.
 
+## Implementasi antarmuka pada branch feature
+
+Pada `feature/adam-sprint4-vertical-integration`, route UC-01 memakai `UjiInboundImportPage.vue`. Halaman menerima fixture EXPECTED normalized JSON `proposed-0.1`, mengambil warehouse dari sesi server yang dipulihkan (bukan dari fixture), mengirim fixture ke endpoint staging, lalu meminta validasi dan membaca ulang preview tersimpan. Halaman menampilkan error/warning, baris normalized, expiry, dan status SOURCE REQUIRED; tidak ada aksi commit atau riwayat bisnis karena endpoint untuk keduanya belum tersedia.
+
+Komponen dan API adapter test memverifikasi route UC-01, metadata UJI yang dikirim, urutan stage → validate → GET persisted preview, dan state commit nonaktif. Ini bukan browser E2E atau bukti UAT. File yang dipilih hanya dibaca di browser untuk memperoleh metadata fixture; parsing dan validasi keseluruhan tetap dilakukan backend.
+
 ## Handoff review (Luthfi)
 
 Mohon review independen pada source SHA validator `b3253627b6ac63d80b18485f7d4167bd10cd3f99` dan integrasi ini, terutama sesi/CSRF/Origin, role-kind, owner-only read-back, warehouse assignment, pesan error yang tidak membocorkan source/SQL, snapshot consistency, transaction boundary, fingerprint freshness, dan metadata gudang fixture versus gudang target. Periksa juga bahwa autentikasi UJI tetap disabled-by-default serta ditolak di production.
