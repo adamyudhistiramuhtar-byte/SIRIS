@@ -2,7 +2,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { ImportKind, StageActor, StageMetadata, StageResult, NormalizedSourceRow } from './staging-contract.js';
 import { StageError } from './staging-contract.js';
-import { appendAuditEvent } from '../../audit/audit.repository.js';
+import { appendAuditEvent, recordAuditEvent } from '../../audit/audit.repository.js';
 
 export interface PersistedBatch extends Omit<StageResult, 'status'> {
   status: 'STAGED' | 'VALIDATED' | 'COMMITTED' | 'CANCELLED';
@@ -102,8 +102,24 @@ export class PostgresImportStagingRepository {
       });
       commitStarted = true;
       await client.query('COMMIT');
-    } catch {
+    } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
+      await recordAuditEvent(this.pool, {
+        actorId: input.actor.actor_id,
+        warehouseId: input.metadata.warehouse_id,
+        mode: 'UJI',
+        batchId,
+        action: 'IMPORT_STAGED',
+        outcome: 'FAILURE',
+        correlationId: input.correlationId,
+        contextSafe: {
+          kind: input.metadata.kind,
+          failure_code: error instanceof StageError ? error.code : 'STAGING_FAILED',
+          row_count: input.rows.length,
+          contract_version: input.metadata.contract_version,
+          source_adapter_version: input.sourceAdapterVersion,
+        },
+      }).catch(() => undefined);
       throw new StageError(commitStarted ? 'OUTCOME_UNKNOWN' : 'STAGING_FAILED', input.correlationId, batchId);
     } finally {
       client.release();

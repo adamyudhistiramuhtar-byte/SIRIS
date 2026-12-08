@@ -7,8 +7,8 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { authCsrfMiddleware, authMiddleware } from '../../auth/auth.routes.js';
 import { isUseCaseRoleAllowed } from '../../auth/auth.middleware.js';
-import { AppError, BadRequestError, ForbiddenError } from '../../errors/app-error.js';
-import { appendAuditEvent } from '../../audit/audit.repository.js';
+import { AppError, BadRequestError, ConflictError, ForbiddenError } from '../../errors/app-error.js';
+import { appendAuditEvent, recordAuditEvent, type AuditAction, type AuditOutcome } from '../../audit/audit.repository.js';
 import { env } from '../../config/env.js';
 import { getDbPool } from '../../shared/db/pool.js';
 import { FixtureSourceAdapter } from './fixture-source-adapter.js';
@@ -122,6 +122,28 @@ function stageError(error: StageError): AppError {
   }
 }
 
+/** Catat audit kegagalan atau penolakan operasi impor setelah transaksi bisnis selesai settle. */
+async function recordImportAudit(input: {
+  actorId: string;
+  warehouseId: string;
+  batchId: string | null;
+  action: AuditAction;
+  correlationId: string;
+  outcome: AuditOutcome;
+  contextSafe: Record<string, string | number | boolean | null>;
+}): Promise<void> {
+  await recordAuditEvent(getDbPool(), {
+    actorId: input.actorId,
+    warehouseId: input.warehouseId,
+    mode: 'UJI',
+    batchId: input.batchId,
+    action: input.action,
+    outcome: input.outcome,
+    correlationId: input.correlationId,
+    contextSafe: input.contextSafe,
+  }).catch(() => undefined);
+}
+
 export function createImportsRouter(dependencies: ImportsRouterDependencies) {
   const router = Router();
   const previews = new PostgresImportPreviewService(dependencies.previewTtlSeconds);
@@ -144,6 +166,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
 
   router.post('/imports', dependencies.authenticate, dependencies.csrf, async (req, res, next) => {
     let temporaryFile: string | undefined;
+    let uploadMetadata: StageMetadata | null = null;
     try {
       if (dependencies.maxBytes <= 0) throw new AppError(503, 'IMPORT_LIMIT_NOT_CONFIGURED', 'Batas ukuran unggah UJI belum dikonfigurasi.');
       let payload: UploadPayload;
@@ -152,6 +175,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       const file = singleFile(payload.files);
       temporaryFile = file.filepath;
       const metadata = metadataField(payload.fields);
+      uploadMetadata = metadata;
       const actor = actorFor(req, metadata);
       if (file.size <= 0 || file.size > dependencies.maxBytes) throw new AppError(413, 'UPLOAD_LIMIT_EXCEEDED', 'Ukuran file tidak diizinkan.');
       const bytes = await readFile(file.filepath);
@@ -170,6 +194,18 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       });
       res.status(201).json({ data: staged, meta: { correlation_id: req.correlationId } });
     } catch (error) {
+      if (error instanceof ForbiddenError && uploadMetadata) {
+        await recordAuditEvent(getDbPool(), {
+          actorId: req.authContext?.actor.accountId ?? '',
+          warehouseId: uploadMetadata.warehouse_id,
+          mode: 'UJI',
+          batchId: null,
+          action: 'IMPORT_STAGED',
+          outcome: 'DENIED',
+          correlationId: req.correlationId,
+          contextSafe: { kind: uploadMetadata.kind },
+        }).catch(() => undefined);
+      }
       next(error instanceof StageError ? stageError(error) : error);
     } finally {
       if (temporaryFile) await rm(temporaryFile, { force: true }).catch(() => undefined);
@@ -177,6 +213,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
   });
 
   router.post('/imports/:batchId/validation', dependencies.authenticate, dependencies.csrf, async (req, res, next) => {
+    const validationContextRef: { current: { batchId: string; kind: string; warehouseId: string; previousState: string | null } | null } = { current: null };
     try {
       if (dependencies.previewTtlSeconds <= 0) throw new AppError(503, 'PREVIEW_EXPIRY_NOT_CONFIGURED', 'Masa berlaku preview UJI belum dikonfigurasi.');
       const parsedBatchId = batchIdSchema.safeParse(req.params.batchId);
@@ -187,13 +224,31 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
         const batch = await PostgresImportStagingRepository.findOwnedBatch(client, parsedBatchId.data, actor);
         if (!batch) throw new AppError(404, 'NOT_FOUND', 'Batch UJI tidak ditemukan.');
         const authorizedActor = actorFor(req, { kind: batch.kind, warehouse_id: batch.warehouse_id });
+        validationContextRef.current = { batchId: batch.batch_id, kind: batch.kind, warehouseId: batch.warehouse_id, previousState: null };
         return previews.validate(client, authorizedActor, batch.batch_id, req.correlationId);
       });
       res.json({ data: result, meta: { correlation_id: req.correlationId } });
-    } catch (error) { next(error); }
+    } catch (error) {
+      const context: { batchId: string; kind: string; warehouseId: string; previousState: string | null } | null = validationContextRef.current;
+      if (context) {
+        await recordImportAudit({
+          actorId: req.authContext?.actor.accountId ?? '',
+          warehouseId: context.warehouseId,
+          batchId: context.batchId,
+          action: 'IMPORT_VALIDATED',
+          correlationId: req.correlationId,
+          outcome: error instanceof ForbiddenError ? 'DENIED' : 'FAILURE',
+          contextSafe: error instanceof ForbiddenError
+            ? { kind: context.kind, denial_reason: 'ACCESS_DENIED' }
+            : { kind: context.kind, failure_code: error instanceof StageError ? error.code : error instanceof AppError ? error.code : 'VALIDATION_FAILED' },
+        });
+      }
+      next(error);
+    }
   });
 
   router.post('/imports/:batchId/cancellation', dependencies.authenticate, dependencies.csrf, async (req, res, next) => {
+    const cancellationContextRef: { current: { batchId: string; kind: string; warehouseId: string; previousState: string | null } | null } = { current: null };
     try {
       const parsedBatchId = batchIdSchema.safeParse(req.params.batchId);
       if (!parsedBatchId.success) throw new BadRequestError('ID batch tidak valid.', 'INVALID_BATCH_ID');
@@ -207,6 +262,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
           const batch = await PostgresImportStagingRepository.findOwnedBatch(client, parsedBatchId.data, actor, true);
           if (!batch) throw new AppError(404, 'NOT_FOUND', 'Batch UJI tidak ditemukan.');
           const authorizedActor = actorFor(req, { kind: batch.kind, warehouse_id: batch.warehouse_id });
+          cancellationContextRef.current = { batchId: batch.batch_id, kind: batch.kind, warehouseId: batch.warehouse_id, previousState: batch.status };
           if (batch.status === 'CANCELLED') {
             await client.query('COMMIT');
             return { batch_id: batch.batch_id, state: 'CANCELLED' as const };
@@ -239,7 +295,26 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
         }
       });
       res.json({ data: result, meta: { correlation_id: req.correlationId } });
-    } catch (error) { next(error); }
+    } catch (error) {
+      const context: { batchId: string; kind: string; warehouseId: string; previousState: string | null } | null = cancellationContextRef.current;
+      if (context) {
+        const auditOutcome: AuditOutcome = error instanceof ForbiddenError || error instanceof ConflictError ? 'DENIED' : 'FAILURE';
+        await recordImportAudit({
+          actorId: req.authContext?.actor.accountId ?? '',
+          warehouseId: context.warehouseId,
+          batchId: context.batchId,
+          action: 'IMPORT_CANCELLED',
+          correlationId: req.correlationId,
+          outcome: auditOutcome,
+          contextSafe: {
+            kind: context.kind,
+            batch_id: context.batchId,
+            previous_state: context.previousState,
+          },
+        });
+      }
+      next(error);
+    }
   });
 
   router.get('/imports/:batchId/preview', dependencies.authenticate, async (req, res, next) => {

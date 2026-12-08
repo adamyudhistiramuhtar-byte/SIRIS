@@ -4,12 +4,13 @@ import { BadRequestError, ForbiddenError } from '../../errors/app-error.js';
 import { isUseCaseRoleAllowed } from '../../auth/auth.middleware.js';
 import { authMiddleware } from '../../auth/auth.routes.js';
 import { getDbPool } from '../../shared/db/pool.js';
+import { AUDIT_ACTIONS, AUDIT_OUTCOMES } from '../../audit/audit.repository.js';
 
 const querySchema = z.object({
   warehouse_id: z.string().uuid(),
   batch_id: z.string().uuid().optional(),
-  action: z.enum(['IMPORT_STAGED', 'IMPORT_VALIDATED', 'IMPORT_CANCELLED']).optional(),
-  outcome: z.enum(['SUCCESS', 'FAILURE', 'CANCELLED', 'DENIED']).optional(),
+  action: z.enum(AUDIT_ACTIONS).optional(),
+  outcome: z.enum(AUDIT_OUTCOMES).optional(),
   correlation_id: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).max(10000).default(0),

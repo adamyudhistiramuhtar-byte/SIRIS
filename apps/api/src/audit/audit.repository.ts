@@ -1,12 +1,18 @@
-import type { PoolClient } from 'pg';
+import type { Pool, PoolClient } from 'pg';
+
+export const AUDIT_ACTIONS = ['IMPORT_STAGED', 'IMPORT_VALIDATED', 'IMPORT_CANCELLED'] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export const AUDIT_OUTCOMES = ['SUCCESS', 'FAILURE', 'CANCELLED', 'DENIED'] as const;
+export type AuditOutcome = (typeof AUDIT_OUTCOMES)[number];
 
 export interface AuditEventInput {
   actorId: string;
   warehouseId: string;
   mode: 'UJI';
-  batchId: string;
-  action: 'IMPORT_STAGED' | 'IMPORT_VALIDATED' | 'IMPORT_CANCELLED';
-  outcome: 'SUCCESS' | 'CANCELLED';
+  batchId: string | null;
+  action: AuditAction;
+  outcome: AuditOutcome;
   correlationId: string;
   contextSafe: Record<string, string | number | boolean | null>;
 }
@@ -20,4 +26,22 @@ export async function appendAuditEvent(client: PoolClient, event: AuditEventInpu
     [event.actorId, event.warehouseId, event.mode, event.batchId, event.action,
       event.outcome, event.correlationId, JSON.stringify(event.contextSafe)],
   );
+}
+
+/**
+ * Mencatat event audit pada transaksi baru, dipisah dari transaksi operasi yang
+ * sedang rollback, sehingga kegagalan operasi tidak ikut terhapus dari jejak audit.
+ */
+export async function recordAuditEvent(pool: Pool, event: AuditEventInput): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await appendAuditEvent(client, event);
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 }
