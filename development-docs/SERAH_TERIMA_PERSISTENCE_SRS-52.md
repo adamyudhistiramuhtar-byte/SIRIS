@@ -5,10 +5,10 @@
 | Issue | [SRS-52](https://adamyudhistiramuhtar.atlassian.net/browse/SRS-52) (T-18), parent SRS-6 |
 | Pembaca | Pemilik layer integrasi (Adam): route HTTP, sesi, bootstrap aplikasi |
 | Status dokumen | **PROPOSED.** Dokumen ini menjelaskan cara memakai kode yang **sudah ada** di PR #46 (Fase A) dan PR #71 (Fase B). Tidak ada kontrak baru. Seluruh kode masih Draft dan belum direview nonpenulis |
-| Basis kode | Branch `feature/SRS-52-commit-idempotency-fase-b` (PR #71, Draft) @ `528bdf9`, stacked di atas kandidat `bbc66f2` (`qa/staging-integrasi`) yang memuat migrasi 001–008, audit #22/#50, dan staging #27/#52 |
+| Basis kode | Branch `feature/SRS-52-commit-idempotency-fase-b` (PR #71, Draft), revisi 0.2 di atas `c66bff9` (lihat §11), stacked di atas kandidat `bbc66f2` (`qa/staging-integrasi`) yang memuat migrasi 001–008, audit #22/#50, dan staging #27/#52 |
 | Tanggal | 8 Desember 2026, Asia/Jakarta |
 | Pemilik | Persistence & Database (Dwi Rani Amelia) |
-| Rujukan | `KONTRAK_SCHEMA_012_IDEMPOTENCY_SRS-52.md` (revisi 0.4); komentar Jira SRS-52 nomor 10198, 10215, 10221, 10357 |
+| Rujukan | `KONTRAK_SCHEMA_012_IDEMPOTENCY_SRS-52.md` (revisi 0.4); komentar Jira SRS-52 nomor 10198, 10215, 10221, 10357; prompt strict PM Fase B dan jawaban PM di chat grup 8 Des 2026 16.20 |
 
 ## 1. Batas tanggung jawab
 
@@ -122,6 +122,8 @@ Body harus tepat `{ "reason": string tidak kosong }`. Alasan **tidak** disalin k
 
 Replay dikembalikan **setelah** otorisasi diulang. Aktor yang aksesnya sudah dicabut tidak menerima replay.
 
+Record yang dibaca untuk replay divalidasi fail-closed (revisi 0.2): `response_payload` harus tepat berbentuk `CommitResult` (tiga key, tanpa field tambahan), `response_payload.batch_id` harus sama persis dengan kolom `batch_id` record, dan keduanya harus sama dengan batch yang sedang dikunci. Record yang tidak konsisten **tidak** dikembalikan sebagai replay; request berakhir `TRANSACTION_FAILED` dengan audit FAILURE `TRANSACTION_FAILED`. Record yang tidak lolos validasi yang sama juga tidak pernah ditulis.
+
 ### 5.3 Saran untuk klien dan layer integrasi
 
 - Satu key per niat commit. Klien membuat key sekali dan memakai ulang key yang sama untuk percobaan ulang niat yang sama.
@@ -145,13 +147,28 @@ Service hanya melempar `ImportCommitError` dengan kode pada allowlist di bawah. 
 | `IDEMPOTENCY_CONFLICT` | 409 | DOC-08 | §5.2 |
 | `STATE_CONFLICT` | 409 | **Placeholder** (10198 butir 1) | Commit pada state selain VALIDATED; cancel pada state selain STAGED/VALIDATED; preview memiliki error |
 | `PREVIEW_CHANGED` | 409 | DOC-08 | Preview tidak ada atau milik batch lain, fingerprint berbeda, atau reference revision berubah |
-| `PREVIEW_EXPIRED` | 410 | DOC-08 | Preview sudah kedaluwarsa menurut `clock`. Catatan: #54 memakai 409 untuk expiry; penyelarasan tercatat di #20 (C58-05) |
+| `PREVIEW_EXPIRED` | 410 | DOC-08, **BELUM SELARAS** | Preview sudah kedaluwarsa menurut `clock`. **Status HTTP belum selaras:** PR #54 (preview SRS-51) memakai 409, dokumen (DOC-08, kode ini) memakai 410. Menunggu keputusan Adam (juga tercatat di #20, C58-05). Kode **tidak** diubah sampai ada keputusan |
 | `WARNING_ACKNOWLEDGEMENT_OPEN` | 422 | **Placeholder** (C58-04) | Preview memiliki warning, atau body membawa `acknowledged_warnings` tidak kosong |
 | `SOURCE_REQUIRED` | 422 | **Placeholder** | Reader preview atau reference revision belum punya sumber; kind tanpa writer |
 | `TRANSACTION_FAILED` | 500 | DOC-08 | Error lain di dalam transaksi, termasuk COMMIT yang dijawab ROLLBACK oleh server. Transaksi pasti di-rollback |
 | `TRANSACTION_OUTCOME_UNKNOWN` | 500 | **Placeholder** | COMMIT terkirim tetapi hasilnya tidak diketahui. Bukan bukti rollback |
 
-Audit: SUCCESS dan CANCELLED ditulis di dalam transaksi. FAILURE dan DENIED ditulis setelah rollback lewat koneksi baru (`AuditService.recordOutcome`). `FORBIDDEN` dan `NOT_FOUND` dicatat DENIED; `NOT_FOUND` tidak merujuk batch. `TRANSACTION_OUTCOME_UNKNOWN` tidak menulis FAILURE, hanya log `IMPORT_MUTATION_OUTCOME_UNKNOWN`.
+Audit: SUCCESS dan CANCELLED ditulis di dalam transaksi. FAILURE dan DENIED ditulis setelah rollback lewat koneksi baru (`AuditService.recordOutcome`). `FORBIDDEN` dan `NOT_FOUND` dicatat DENIED; `NOT_FOUND` tidak merujuk batch. `TRANSACTION_OUTCOME_UNKNOWN` tidak menulis FAILURE, hanya log `IMPORT_MUTATION_OUTCOME_UNKNOWN`. Replay identik tidak menulis audit apa pun (tidak ada SUCCESS kedua).
+
+### 6.1 Pemetaan `reason_code` audit (revisi 0.2)
+
+`reason_code` hanya diambil dari allowlist audit #22 yang sudah ada (`audit-event.ts`) dan hanya bila padanannya tepat secara semantik. Tidak ada reason code baru. Sebelum revisi 0.2 semua kegagalan non-DENIED dicatat `TRANSACTION_FAILED`; itu salah untuk penolakan bisnis.
+
+| Kode error | Outcome audit | `reason_code` |
+| --- | --- | --- |
+| `FORBIDDEN`, `NOT_FOUND` | DENIED | `ACCESS_DENIED` |
+| `SOURCE_REQUIRED` | FAILURE | `SOURCE_REQUIRED` |
+| `TRANSACTION_FAILED` (error tak terduga, COMMIT dijawab ROLLBACK, record idempotency tidak konsisten) | FAILURE | `TRANSACTION_FAILED` |
+| `TRANSACTION_FAILED` karena koneksi transaksi tidak dapat dibuka (sebelum BEGIN) | FAILURE | `DATABASE_UNAVAILABLE` |
+| `IDEMPOTENCY_CONFLICT`, `PREVIEW_CHANGED`, `PREVIEW_EXPIRED`, `STATE_CONFLICT`, `WARNING_ACKNOWLEDGEMENT_OPEN`, `MODE_NOT_ENABLED` | FAILURE | **Tidak diisi.** Tidak ada padanan tepat di allowlist #22 |
+| `TRANSACTION_OUTCOME_UNKNOWN` | Tidak ditulis | — |
+
+**Gap untuk pemilik schema audit #22 (dilaporkan, tidak diselesaikan sepihak):** enam penolakan bisnis di baris kelima tidak punya reason code yang tepat. `INVALID_METADATA`, `CUTOFF_UNVERIFIED`, dan kode lain di allowlist tidak dipakai karena maknanya berbeda. Bila alasan ini perlu terlihat di audit, perlu keputusan perubahan allowlist #22 (10198 butir 1).
 
 ## 7. Contoh pemakaian di route
 
@@ -187,18 +204,21 @@ Bila keputusan belum ada, kode memakai asumsi berikut. Semuanya fail-closed dan 
 | 3 | Identitas warning dan acknowledgement (C58-04) | Commit ditolak bila ada warning atau acknowledgement | 10221 |
 | 4 | Bentuk 012 | Additive; UNIQUE global `idempotency_key` dari 001 tetap ada | 10215 butir 5 (arah), review schema |
 | 5 | IN_PROGRESS (DOC-07) | Tidak dipakai. Hanya record SUCCEEDED; konkurensi ditutup lock batch, unique index, dan READ COMMITTED | 10215 butir 9 |
-| 6 | Kepemilikan batch | Commit dan cancel hanya oleh `created_by`; batch tanpa `created_by` ditolak | SRS-47/48 (selaras dengan #69) |
+| 6 | Kepemilikan batch (owner-only) | **PROPOSED, tidak diubah.** Commit dan cancel hanya oleh `created_by`; batch tanpa `created_by` ditolak. Dampak: (a) pengguna lain dengan role dan assignment gudang yang sah tidak dapat meneruskan atau membatalkan batch rekan, termasuk saat pembuat batch tidak hadir; (b) batch lama tanpa `created_by` tidak dapat di-commit atau dibatalkan lewat API ini; (c) MANAGEMENT tidak punya jalur override. Review diminta ke Luthfi; kebijakan tidak diubah sepihak | SRS-47/48 (selaras dengan #69), review Luthfi |
 | 7 | Kode ACTUAL | ACTUAL ditolak `MODE_NOT_ENABLED` | 10221 |
 | 8 | Idempotency cancel | Cancel tanpa key | 10215 butir 4 |
 | 9 | Audit replay | Replay tidak menulis audit kedua | 10215 butir 8 |
-| 10 | Kelas error dan reason audit | Kode placeholder di §6; reason audit hanya `TRANSACTION_FAILED`, `ACCESS_DENIED`, `USER_CANCELLED` | 10198 butir 1 |
-| 11 | `committed_count` di audit | Dipetakan ke `row_count` (allowlist audit #22 strict) | 10198 butir 1 |
+| 10 | Kelas error dan reason audit | Kode placeholder di §6; reason audit sesuai §6.1, hanya dari allowlist #22 yang ada; penolakan bisnis tanpa padanan dicatat tanpa `reason_code` | 10198 butir 1, pemilik schema audit #22 |
+| 11 | `committed_count` di audit | **Tidak dipetakan** (revisi 0.2). Di #22 dan staging `row_count` = jumlah baris sumber yang di-stage (`import_batches.row_count`); `committed_count` = jumlah record yang ditulis writer domain per kind. Kesamaan makna tidak dijamin kontrak mana pun, jadi pemetaan tidak dipaksakan. Nilai tetap ada di response dan record idempotency. Menambah field ke allowlist = perubahan shared audit schema, perlu review | 10198 butir 1, pemilik schema audit #22 |
+| 14 | Status HTTP `PREVIEW_EXPIRED` | **BELUM SELARAS**: #54 memakai 409, dokumen dan kode ini 410. Kode tidak diubah | Keputusan Adam (C58-05) |
 | 12 | Retensi record idempotency | Parameter wajib tanpa default; 30 menit hanya nilai uji | 10215 butir 3 |
 | 13 | `LockedBatch` tanpa `cutoff_id` | Writer STOCK/COUNT nanti perlu membaca cutoff sendiri atau port diperluas | Kontrak 010 §8 butir 5 |
 
 ## 9. Prasyarat database
 
-- Adapter idempotency memerlukan migrasi `database/migrations/proposed/012_import_commit_idempotency.sql`. File ini **PROPOSED** dan **belum diterapkan ke database mana pun**. Runner dan harness tidak membacanya karena berada di folder `proposed/`.
+- Adapter idempotency memerlukan migrasi `database/migrations/proposed/012_import_commit_idempotency.sql`. File ini **PROPOSED**, tetap di folder `proposed/`, dan **belum diterapkan ke database bersama mana pun**. Runner dan harness tidak membacanya; tes integrasi menerapkannya secara eksplisit hanya ke schema uji sementara.
+- Revisi 0.2 menambah deteksi schema drift pada 012 (additive tetap; UNIQUE global 001 tidak di-drop; migrasi 001–011 tidak diubah): tabel dicari hanya di `current_schema()`; tipe kolom 001 diperiksa; UNIQUE global 001 wajib ada dengan definisi persis (`IDEMPOTENCY012_GLOBAL_UNIQUE_DRIFT`); kolom 012 saat reapply wajib nullable tanpa default; setiap index diperiksa strukturnya setelah `CREATE INDEX IF NOT EXISTS`, sehingga index bernama sama tetapi berbeda definisi menghentikan migrasi secara atomik (`IDEMPOTENCY012_INDEX_DRIFT`). Constraint bernama SRS-52 tetap di-drop lalu dibuat ulang saat reapply.
+- **Ketidaksesuaian dokumen yang tersisa:** `KONTRAK_SCHEMA_012_IDEMPOTENCY_SRS-52.md` (PROPOSED, revisi 0.4) baris `CommitAuditWriter` dan butir 17 masih menyebut pemetaan `committed_count` → `row_count`, dan belum memuat deteksi drift di atas. Dokumen kontrak itu sengaja tidak diubah di revisi ini; penyelarasan menunggu review.
 - Otorisasi di dalam transaksi memakai `lockStageScope` dari kandidat staging (`bbc66f2`) yang membutuhkan tabel 001–002.
 - Tidak ada migrasi lain yang ditambahkan SRS-52.
 
@@ -208,7 +228,8 @@ Bila keputusan belum ada, kode memakai asumsi berikut. Semuanya fail-closed dan 
 | --- | --- |
 | Tes Fase A dengan fake (PR #46 @ `6cf5bbf`) | Diverifikasi ulang Adam: 102 PASS / 17 TODO (komentar Jira SRS-52 nomor 10279) |
 | Lint, typecheck API, build API, `check:repo` pada #71 | PASS (lihat deskripsi PR #71) |
-| Tes unit adapter (fake client) dan tes PostgreSQL #71 | **NOT RUN** |
+| Tes unit (fake client dan fake database), revisi 0.2, lokal 8 Des 2026 | `npm run test:unit`: 26 file, 490 PASS / 4 TODO. File import-commit: 168 PASS / 4 TODO. Lint, typecheck API, `check:repo`: PASS. `typecheck:harness`: 13 error, semuanya di file Playwright/e2e dan sudah ada sebelum revisi ini |
+| Tes PostgreSQL #71 (`tests/integration/imports/import-commit.test.ts`, 33 tes) | **NOT RUN.** Tanpa `DATABASE_URL`/`DATABASE_MIGRATION_URL` suite di-skip (33 skipped, bukan PASS). Menunggu persetujuan rencana isolasi database |
 | CI #71 | Tidak terpicu (base bukan `develop`/`main`); `workflow_dispatch` sudah diminta di 10357 |
 | Integrasi route, sesi, dan preview nyata | Belum ada |
 
@@ -219,3 +240,4 @@ Dokumen ini tidak menyatakan SRS-52 Done atau lulus QA.
 | Versi | Tanggal | Perubahan | Persetujuan |
 | --- | --- | --- | --- |
 | 0.1 | 2026-12-08 | Serah-terima awal untuk layer integrasi | Belum ada; seluruh isi PROPOSED |
+| 0.2 | 2026-12-08 | Validasi `response_payload.batch_id` (§5.2); pemetaan `reason_code` audit (§6.1); `committed_count` tidak lagi dipetakan ke `row_count` (§8 butir 11); dampak owner-only (§8 butir 6); `PREVIEW_EXPIRED` ditandai belum selaras (§6, §8 butir 14); deteksi drift 012 (§9); status verifikasi (§10) | Belum ada; seluruh isi PROPOSED |
