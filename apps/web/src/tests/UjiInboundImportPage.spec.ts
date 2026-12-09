@@ -186,4 +186,52 @@ describe('UjiInboundImportPage', () => {
     expect(wrapper.text()).toContain('Preview tersimpan batch batch-resume');
     expect(wrapper.text()).toContain('UJI-RESUME-001');
   });
+
+  it('menampilkan StockBalancePreview untuk preview STOCK dengan cutoff dari batch', async () => {
+    sessionStore.setAccount({
+      accountId: 'uji-wh', displayName: 'Warehouse UJI', role: 'WAREHOUSE',
+      warehouses: [{ id: warehouseId, code: 'WH-UJI', name: 'Gudang UJI' }], activeWarehouseId: warehouseId, mode: 'UJI',
+    });
+    const cutoffId = '20000000-0000-4000-8000-000000000002';
+    const staged = {
+      batch_id: 'batch-stock-001', kind: 'STOCK' as const, warehouse_id: warehouseId,
+      mode: 'UJI' as const, status: 'STAGED' as const, source_hash: 'd'.repeat(64), row_count: 1,
+    };
+    const preview = {
+      batch_id: staged.batch_id, kind: 'STOCK' as const, warehouse_id: warehouseId, mode: 'UJI' as const,
+      cutoff_id: cutoffId, status: 'VALID' as const, status_contract_status: 'PROPOSED' as const,
+      error_count: 0, warning_count: 0, row_count: 1, issues: [],
+      normalized_rows: [{ row_number: 1, normalized: { material_code: 'UJI-MAT-01', uom: 'KG', system_quantity: '10.000000' } }],
+      preview_expires_at: '2026-12-09T12:30:00.000Z', reference_revision_status: 'SOURCE REQUIRED' as const,
+      audit_event_status: 'RECORDED' as const, commit_enabled: false as const,
+    };
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { items: [] } } as never);
+    vi.spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({ data: staged } as never)
+      .mockResolvedValueOnce({ data: preview } as never);
+    const get = vi.spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({ data: { items: [] } } as never)
+      .mockResolvedValueOnce({ data: preview } as never);
+    const wrapper = mountPage('STOCK');
+    const fixtureText = JSON.stringify({
+      contract_version: 'proposed-0.1', kind: 'STOCK',
+      metadata: { kind: 'STOCK', mode: 'UJI', contract_version: 'proposed-0.1', source_name: 'UJI-stock.csv', source_reference: 'UJI-SRC-STK-001', cutoff_id: cutoffId },
+      rows: [],
+    });
+    const fixture = new File([fixtureText], 'stock.proposed-0.1.json', { type: 'application/json' });
+    Object.defineProperty(fixture, 'text', { value: async () => fixtureText });
+    const input = wrapper.get('input[type="file"]');
+    Object.defineProperty(input.element, 'files', { value: [fixture] });
+    await input.trigger('change');
+    await flushPromises();
+    await wrapper.findAll('button')[0].trigger('click');
+    await flushPromises();
+    await wrapper.findAll('button')[1].trigger('click');
+    await flushPromises();
+    expect(get).toHaveBeenNthCalledWith(2, '/imports/batch-stock-001/preview', { responseFormat: 'envelope' });
+    expect(wrapper.text()).toContain('Preview saldo stok tersimpan');
+    expect(wrapper.text()).toContain('UJI-MAT-01');
+    expect(wrapper.text()).toContain('10');
+    expect(wrapper.text()).toContain('Saldo sistem');
+  });
 });

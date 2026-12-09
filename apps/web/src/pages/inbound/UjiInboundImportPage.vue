@@ -4,6 +4,8 @@ import { useRoute } from 'vue-router';
 import { AlertCircle, CheckCircle2, CircleHelp, LoaderCircle, Upload, TriangleAlert, XCircle } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
 import { sessionStore } from '../../shared/session/session-context';
+import StockBalancePreview from '../../components/patterns/StockBalancePreview.vue';
+import type { StockPreviewCutoff, StockPreviewRow } from '../../shared/import/stock-preview-types';
 
 type ImportKind = 'EXPECTED' | 'COMMITMENT' | 'RECEIVING' | 'STOCK' | 'COUNT';
 const props = withDefaults(defineProps<{ kind?: ImportKind }>(), { kind: 'EXPECTED' });
@@ -37,6 +39,10 @@ type PreviewIssue = {
 };
 type PersistedPreview = {
   batch_id: string;
+  kind: ImportKind;
+  warehouse_id: string;
+  mode: 'UJI';
+  cutoff_id?: string | null;
   status: 'VALID' | 'INVALID';
   status_contract_status: 'PROPOSED';
   error_count: number;
@@ -108,6 +114,22 @@ const warehouse = computed(() => session.value.warehouses.find((item) => item.id
 const canStage = computed(() => Boolean(file.value && fixtureMetadata.value && warehouse.value && !batch.value && !isLoading.value && !unknownPreparation.value));
 const canManageBatch = computed(() => batch.value?.status === 'STAGED' || batch.value?.status === 'PREVIEW_READY');
 const displayedIssues = computed(() => preview.value?.issues ?? []);
+const stockPreviewRows = computed<StockPreviewRow[]>(() => {
+  if (props.kind !== 'STOCK' || !preview.value) return [];
+  return preview.value.normalized_rows.map((row) => ({
+    rowNumber: row.row_number,
+    materialCode: String(row.normalized.material_code ?? ''),
+    uom: String(row.normalized.uom ?? ''),
+    systemQuantity:
+      row.normalized.system_quantity === null || row.normalized.system_quantity === undefined
+        ? null
+        : String(row.normalized.system_quantity),
+  }));
+});
+const stockPreviewCutoff = computed<StockPreviewCutoff | null>(() => {
+  const cutoffId = preview.value?.cutoff_id;
+  return cutoffId ? { cutoffId } : null;
+});
 
 function resetResult() {
   batch.value = null;
@@ -652,8 +674,16 @@ function formatValue(value: unknown): string {
       >
         Tidak ada diagnostic pada preview ini.
       </p>
+      <StockBalancePreview
+        v-if="props.kind === 'STOCK'"
+        :rows="stockPreviewRows"
+        :cutoff="stockPreviewCutoff"
+        mode="UJI"
+        :row-count="preview.row_count"
+        title="Preview saldo stok tersimpan"
+      />
       <div
-        v-if="preview.normalized_rows.length"
+        v-if="preview.normalized_rows.length && props.kind !== 'STOCK'"
         class="overflow-x-auto rounded border border-siris-border"
       >
         <table class="min-w-full text-left text-sm">

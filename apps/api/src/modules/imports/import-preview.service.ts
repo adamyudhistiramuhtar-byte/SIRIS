@@ -17,6 +17,7 @@ export interface PersistedPreview {
   mode: 'UJI';
   source_hash: string;
   source_adapter_version: string;
+  cutoff_id: string | null;
   status: 'VALID' | 'INVALID';
   state: 'INVALID' | 'PREVIEW_READY';
   status_contract_status: 'PROPOSED';
@@ -76,6 +77,7 @@ function response(batch: PersistedBatch, result: ImportValidationResult, rows: r
     mode: 'UJI',
     source_hash: batch.source_hash,
     source_adapter_version: batch.source_adapter_version,
+    cutoff_id: (batch.metadata as StageMetadata).cutoff_id ?? null,
     status: result.status,
     state: toApiPreviewState(result.status),
     status_contract_status: result.statusContractStatus,
