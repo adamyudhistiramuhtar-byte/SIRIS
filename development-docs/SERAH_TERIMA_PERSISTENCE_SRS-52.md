@@ -10,6 +10,22 @@
 | Pemilik | Persistence & Database (Dwi Rani Amelia) |
 | Rujukan | `KONTRAK_SCHEMA_012_IDEMPOTENCY_SRS-52.md` (revisi 0.4); komentar Jira SRS-52 nomor 10198, 10215, 10221, 10357; prompt strict PM Fase B dan jawaban PM di chat grup 8 Des 2026 16.20 |
 
+## Daftar isi
+
+1. [Batas tanggung jawab](#1-batas-tanggung-jawab)
+2. [Berkas dan export](#2-berkas-dan-export)
+   - [2.1 Lokasi penting (file:baris)](#21-lokasi-penting-filebaris)
+3. [Wiring](#3-wiring)
+4. [Kontrak masukan](#4-kontrak-masukan): [4.1 Commit](#41-commit-api-04), [4.2 Cancel](#42-cancel-api-05)
+5. [Idempotency-Key](#5-idempotency-key): [5.2 Tabel keputusan](#52-tabel-keputusan), [5.4 Cancel](#54-cancel)
+6. [Pemetaan kode error](#6-pemetaan-kode-error): [6.1 Pemetaan `reason_code` audit](#61-pemetaan-reason_code-audit-revisi-02)
+7. [Contoh pemakaian di route](#7-contoh-pemakaian-di-route)
+8. [Placeholder, SOURCE_REQUIRED, dan asumsi fail-closed](#8-placeholder-source_required-dan-asumsi-fail-closed)
+9. [Prasyarat database](#9-prasyarat-database)
+   - [9.1 Nomor migrasi 009–012 masih reservasi](#91-nomor-migrasi-009012-masih-reservasi)
+10. [Status verifikasi](#10-status-verifikasi): [10.1 Bukti PostgreSQL UJI](#101-bukti-postgresql-uji-8-des-2026)
+11. [Riwayat revisi](#11-riwayat-revisi)
+
 ## 1. Batas tanggung jawab
 
 | Bagian | Pemilik | Isi |
@@ -20,6 +36,8 @@
 | Penulis domain per kind | Pemilik schema domain | `DomainCommitWriter` (COUNT = SRS-27/010, ditunda) |
 
 Modul SRS-52 **tidak** memasang route, membaca header, atau membaca sesi. Seluruh nilai identitas harus diberikan oleh layer integrasi dari sumber tepercaya di server.
+
+**Selisih `CountCommitWriter` (#48 @ `2d6fd67`, belum merged) dengan port `DomainCommitWriter`:** signature `count-commit-writer.ts:112` adalah `write(tx, CountCommitBatch)`, sedangkan port `commit-ports.ts:62–65` memakai `write(tx, LockedBatch, PreviewSnapshot, CommitActor)` dan properti `kind`; keempat kode error COUNT (`INVALID_FILE`, `INVALID_METADATA`, `MISSING_REFERENCE`, `CUTOFF_UNVERIFIED`, `count-commit-writer.ts:21`) tidak ada di `ImportCommitErrorCode` (`commit-errors.ts:20–32`), sehingga writer COUNT perlu adapter dan pemetaan error sebelum dipasang ke `writers` (§3).
 
 ## 2. Berkas dan export
 
@@ -32,6 +50,31 @@ Semua berkas ada di `apps/api/src/modules/import-commit/`.
 | `commit-errors.ts` | `ImportCommitError`, `isImportCommitError`, `IMPORT_COMMIT_HTTP_STATUS`, `ImportCommitErrorCode` |
 | `commit-ports.ts` | `CommitActor`, `CommitResult`, `CancelResult`, `PreviewReader`, `ReferenceRevisionReader`, `DomainCommitWriter` |
 | `srs51-preview-adapter.ts` | `createSrs51PreviewReader` (membaca bentuk preview PR #54 dari `Srs51PreviewSource`; sumbernya belum ada) |
+
+### 2.1 Lokasi penting (file:baris)
+
+Nomor baris dicek di branch `feature/SRS-52-commit-idempotency-fase-b` pada HEAD revisi 0.4 dokumen ini. Revisi 0.4 hanya mengubah dokumen ini, sehingga baris kode sama dengan `3036828`. Bila kode berubah, perbarui tabel ini. Path modul relatif terhadap `apps/api/src/modules/import-commit/`.
+
+| Yang dicari | Lokasi |
+| --- | --- |
+| `CancelService` dan alur cancel | `commit.service.ts:283` (kelas), `:288` `cancel()`, `:299` otorisasi `import.cancel`, `:300` `assertCanCancel`, `:301` `markCancelled`, `:303–312` audit CANCELLED (`reason_code: 'USER_CANCELLED'` di `:311`), `:316` gagal → `failAfterRollback` |
+| Validasi body cancel `{ reason }` | `commit.service.ts:98` (`parseCancelBody`) |
+| Aturan cancel (state yang boleh) | `commit-rules.ts:36` (`assertCanCancel`: hanya STAGED/VALIDATED); daftar state `:27`, state terminal `:28` |
+| `CommitService` dan alur commit | `commit.service.ts:176` (kelas), `:190` `commit()`, `:205` otorisasi `import.commit`, `:218` keputusan idempotency, `:229` `assertCanCommit`, `:235` `PREVIEW_EXPIRED`, `:264` simpan record idempotency |
+| Validasi body commit | `commit.service.ts:86` (`parseCommitBody`) |
+| Aturan commit, expiry, retensi | `commit-rules.ts:22` (`decideIdempotency`), `:31` (`assertCanCommit`), `:41` (`isPreviewExpired`), `:49` (`assertRetentionMs`) |
+| Peta HTTP error | `commit-errors.ts:35–48` (`IMPORT_COMMIT_HTTP_STATUS`); daftar kode `:20–32`; `ImportCommitError` `:50`; `isImportCommitError` `:61` |
+| Pemetaan `reason_code` audit (§6.1) | `commit.service.ts:112` (`auditReasonFor`); allowlist `commit-ports.ts:118` (`CommitAuditReason`) |
+| Audit setelah rollback (FAILURE/DENIED) | `commit.service.ts:138` (`failAfterRollback`) |
+| Owner-only (`created_by`) | `commit-pg.adapters.ts:186`, di dalam `PgCommitAuthorizer` `:183` (role `:185`, `lockStageScope` `:194`) |
+| Idempotency: hash, key, operasi | `request-hash.ts:64` (`commitRequestHash`), `:12` versi hash, `:26` `assertIdempotencyKey`, `:14` `ImportOperation` |
+| Adapter PostgreSQL | `commit-pg.adapters.ts:87` `PgUnitOfWork`, `:57` `TransactionRolledBackError`, `:148` `PgBatchStore`, `:224` `PgIdempotencyStore`, `:210` `toCommitResult` (validasi replay), `:284` `PgCommitAuditWriter`, `:270` `toAuditInput` |
+| Reader `SOURCE_REQUIRED` | `commit-pg.adapters.ts:301` (preview), `:308` (reference revision) |
+| Factory wiring (§3) | `commit-pg.adapters.ts:326` (`createPgMutationDependencies`), `:337` (`createPgCommitDependencies`) |
+| Port yang diisi integrasi | `commit-ports.ts:62` (`DomainCommitWriter`), `:52` (`PreviewReader`), `:57` (`ReferenceRevisionReader`), `:14` (`CommitActor`), `:139` (`UnitOfWorkOutcomeUnknownError`) |
+| Migrasi PROPOSED 012 | `database/migrations/proposed/012_import_commit_idempotency.sql:8` (asal nomor), `:59`/`:75`/`:84`/`:109` pemeriksaan basis, `:133` unique scope, `:180` drift index |
+| Tes PostgreSQL | `tests/integration/imports/import-commit.test.ts:38` (di-skip tanpa `DATABASE_URL`/`DATABASE_MIGRATION_URL`), `:137` migrasi 012, `:243` service di atas adapter |
+| Tes unit | `apps/api/src/tests/import-commit-rules.test.ts`, `import-commit-service.test.ts`, `import-commit-pg-adapters.test.ts`, `import-commit-srs51-adapter.test.ts` |
 
 ## 3. Wiring
 
@@ -222,6 +265,25 @@ Bila keputusan belum ada, kode memakai asumsi berikut. Semuanya fail-closed dan 
 - Otorisasi di dalam transaksi memakai `lockStageScope` dari kandidat staging (`bbc66f2`) yang membutuhkan tabel 001–002.
 - Tidak ada migrasi lain yang ditambahkan SRS-52.
 
+### 9.1 Nomor migrasi 009–012 masih reservasi
+
+Nomor 009 (STOCK), 010 (COUNT), 011 (rekonsiliasi), dan 012 (idempotency) adalah reservasi nomor/modul dari Adam (komentar Jira SRS-38 nomor 10153 butir 5; SRS-52 nomor 10159), bukan nomor final. Hanya 012 yang sudah berupa file SQL, dan itu pun di `proposed/`; 009–011 baru dokumen kontrak. Per 9 Des 2026 nomor 009 **sudah dipakai** PR #77 (`009_audit_batch_reference.sql` @ `f57b2c1`), dan 004–008 di #77 berisi migrasi yang berbeda dari 004–008 di basis `bbc66f2`. Nomor final menunggu keputusan Adam; sampai ada keputusan, file dan teks di bawah **tidak** diubah.
+
+Tempat yang menulis nomor itu secara langsung (dicek di HEAD tiap PR pada 9 Des 2026):
+
+| PR @ HEAD | Lokasi |
+| --- | --- |
+| #71 @ HEAD dokumen ini | Nama file `database/migrations/proposed/012_import_commit_idempotency.sql` (juga `:2`, `:8`); `commit-pg.adapters.ts:6, 11, 223`; `tests/integration/imports/import-commit.test.ts:8, 30, 65, 137, 185, 209`; dokumen ini §9, §10.1; nama file `KONTRAK_SCHEMA_012_IDEMPOTENCY_SRS-52.md` |
+| #46 @ `6cf5bbf` | `apps/api/src/tests/import-commit-db.todo.test.ts:6, 11–13, 16` (file ini dihapus di #71) |
+| #47 @ `542384b` | Nama file `KONTRAK_SCHEMA_011_RECONCILIATION_SRS-29.md` (juga `:8`); `modules/reconciliation/reconciliation-ports.ts:4, 18, 25, 64, 86`; `reconciliation.service.ts:12`; `tests/reconciliation-db.todo.test.ts:6, 10, 11, 15` |
+| #48 @ `2d6fd67` | Nama file `KONTRAK_SCHEMA_010_COUNT_SRS-27.md` (juga `:8`); `modules/count/count-commit-writer.ts:11`; `tests/count-commit-db.todo.test.ts:5, 6, 10, 15` |
+| #49 @ `9668a00` | `tests/inventory-metrics-db.todo.test.ts:5` |
+| #63 @ `8f2a4ce` | Nama file `KONTRAK_SCHEMA_009_STOCK_SRS-26.md` (juga `:8`) |
+| #64 @ `69b1e48` | `tests/reconciliation-context-retry.test.ts:156–157` |
+| #65 @ `5f117bd` | `tests/reconciliation-concurrency-replay.test.ts:136–137` |
+
+Path `modules/` dan `tests/` di tabel ini relatif terhadap `apps/api/src/`. Dokumen lain (misalnya `KEPUTUSAN_CUTOFF_EVIDENCE_SRS-38.md` di #14) juga menyebut nomor ini; untuk menemukan semuanya: `git grep -nE '\b0(09|10|11|12)\b|0(09|10|11|12)_'`.
+
 ## 10. Status verifikasi
 
 | Pemeriksaan | Hasil |
@@ -261,3 +323,4 @@ Dokumen ini tidak menyatakan SRS-52 Done atau lulus QA.
 | 0.1 | 2026-12-08 | Serah-terima awal untuk layer integrasi | Belum ada; seluruh isi PROPOSED |
 | 0.2 | 2026-12-08 | Validasi `response_payload.batch_id` (§5.2); pemetaan `reason_code` audit (§6.1); `committed_count` tidak lagi dipetakan ke `row_count` (§8 butir 11); dampak owner-only (§8 butir 6); `PREVIEW_EXPIRED` ditandai belum selaras (§6, §8 butir 14); deteksi drift 012 (§9); status verifikasi (§10) | Belum ada; seluruh isi PROPOSED |
 | 0.3 | 2026-12-08 | Bukti PostgreSQL UJI terisolasi dan CI `workflow_dispatch` (§10, §10.1) | Belum ada; seluruh isi PROPOSED |
+| 0.4 | 2026-12-09 | Dokumen saja: daftar isi; lokasi penting file:baris (§2.1); selisih `CountCommitWriter` vs `DomainCommitWriter` (§1); nomor migrasi 009–012 masih reservasi dan daftar tempat yang menuliskannya (§9.1). Kode, tes, dan migrasi tidak berubah | Belum ada; seluruh isi PROPOSED |
