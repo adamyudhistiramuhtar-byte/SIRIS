@@ -212,7 +212,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
         }),
         idempotencyTtlSeconds: 86400,
       });
-      res.status(201).json({ data: staged, meta: { correlation_id: req.correlationId } });
+      res.status(staged.replayed ? 200 : 201).json({ data: staged, meta: { correlation_id: req.correlationId } });
     } catch (error) {
       if (error instanceof ForbiddenError && uploadMetadata) {
         await recordAuditEvent(getDbPool(), {

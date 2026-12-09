@@ -39,6 +39,7 @@ export interface StageResult {
   batch_id: string; kind: ImportKind; warehouse_id: string; mode: 'UJI';
   status: 'STAGED'; contract_version: string; source_adapter_version: string; source_hash: string; row_count: number;
   correlation_id: string;
+  replayed?: boolean;
 }
 export type StageErrorCode = 'INVALID_METADATA' | 'ACCESS_DENIED' | 'SOURCE_REQUIRED' |
   'INVALID_FILE' | 'LIMIT_EXCEEDED' | 'STAGING_FAILED' | 'OUTCOME_UNKNOWN';

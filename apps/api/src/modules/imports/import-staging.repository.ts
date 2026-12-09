@@ -128,6 +128,14 @@ export class PostgresImportStagingRepository {
     try {
       await client.query('BEGIN');
       if (input.idempotencyKey) {
+        await client.query(
+          `INSERT INTO idempotency_records
+             (idempotency_key, actor_id, action_type, status, response_payload, expires_at)
+           VALUES ($1, $2, 'import.stage', 'IN_PROGRESS', NULL,
+                   CURRENT_TIMESTAMP + ($3 * interval '1 second'))
+           ON CONFLICT (actor_id, action_type, idempotency_key) DO NOTHING`,
+          [input.idempotencyKey, input.actor.actor_id, input.idempotencyTtlSeconds ?? 86400],
+        );
         const reservation = await client.query(
           `SELECT id, status, response_payload
            FROM idempotency_records
@@ -153,7 +161,7 @@ export class PostgresImportStagingRepository {
           const replay = await PostgresImportStagingRepository.findBatchById(client, storedBatchId, input.actor);
           await client.query('COMMIT');
           if (!replay) throw new NotFoundError('Batch UJI tidak ditemukan.');
-          return replay;
+          return { ...replay, replayed: true };
         }
       }
       await PostgresImportStagingRepository.assertTransactionalAuthorization(
@@ -197,11 +205,15 @@ export class PostgresImportStagingRepository {
         },
       });
       if (input.idempotencyKey) {
-        await client.query(
-          `INSERT INTO idempotency_records (idempotency_key, actor_id, action_type, status, response_payload, expires_at)
-           VALUES ($1, $2, 'import.stage', 'COMPLETED', $3::jsonb, CURRENT_TIMESTAMP + ($4 * interval '1 second'))`,
-          [input.idempotencyKey, input.actor.actor_id, JSON.stringify({ batch_id: batchId, fingerprint: input.fingerprint ?? null }), input.idempotencyTtlSeconds ?? 86400],
+        const saved = await client.query(
+          `UPDATE idempotency_records
+           SET status='COMPLETED', response_payload=$3::jsonb
+           WHERE actor_id=$1 AND action_type='import.stage' AND idempotency_key=$2`,
+          [input.actor.actor_id, input.idempotencyKey, JSON.stringify({ batch_id: batchId, fingerprint: input.fingerprint ?? null })],
         );
+        if (saved.rowCount !== 1) {
+          throw new ConflictError('Reservation idempotency tidak ditemukan.', 'IDEMPOTENCY_CONFLICT');
+        }
       }
       commitStarted = true;
       await client.query('COMMIT');

@@ -121,6 +121,7 @@ async function selectFile(event: Event) {
   file.value = selected;
   fixtureMetadata.value = null;
   resetResult();
+  idempotencyKey.value = '';
   if (!selected) return;
   try {
     const parsed: unknown = JSON.parse(await selected.text());
@@ -147,6 +148,7 @@ function requestError(error: unknown): string {
     if (error.statusCode === 401) return 'Sesi berakhir. Masuk kembali sebelum melanjutkan.';
     if (error.statusCode === 403) return 'Akses ditolak untuk peran atau gudang pada sesi ini.';
     if (error.statusCode === 404) return 'Batch tidak ditemukan atau bukan milik sesi ini.';
+    if (error.statusCode === 409 && error.code === 'BATCH_STATE_INVALID') return 'Batch tidak dapat dibatalkan pada state saat ini.';
     if (error.statusCode === 409 || error.statusCode === 410) return 'Preview berubah atau kedaluwarsa. Jalankan validasi ulang jika batch masih tersedia.';
     return `${error.message} (kode ${error.code})`;
   }
@@ -174,7 +176,7 @@ async function stageFixture() {
   const body = new FormData();
   body.set('metadata', JSON.stringify(metadata));
   body.set('file', file.value, file.value.name);
-  idempotencyKey.value = generateIdempotencyKey();
+  if (!idempotencyKey.value) idempotencyKey.value = generateIdempotencyKey();
   if (!idempotencyKey.value) {
     unknownPreparation.value = true;
     errorMessage.value = 'Idempotency key tidak dapat dibuat dengan secure random; unggahan dibatalkan.';
