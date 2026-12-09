@@ -20,16 +20,26 @@ const SUPPORTED = new Set([
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** Blok ```json pertama; menerima akhir baris LF maupun CRLF (checkout Windows dengan autocrlf). */
+const JSON_BLOCK = /```json\r?\n([\s\S]*?)\r?\n```/;
+
+type Doc09OpenApi = {
+  components: { schemas: Record<string, Schema> };
+  paths: Record<string, Record<string, Schema>>;
+};
+
+/** Mengurai OpenAPI JSON dari teks markdown DOC-09 (blok ```json pertama). */
+export function parseDoc09OpenApi(text: string): Doc09OpenApi {
+  const match = JSON_BLOCK.exec(text);
+  if (!match) throw new Error('DOC09_OPENAPI_NOT_FOUND');
+  return JSON.parse(match[1]) as Doc09OpenApi;
+}
 
 let cached: Record<string, Schema> | null = null;
 
 export function doc09Schemas(): Record<string, Schema> {
   if (cached) return cached;
-  const text = readFileSync(DOC09_URL, 'utf8');
-  const match = /```json\n([\s\S]*?)\n```/.exec(text);
-  if (!match) throw new Error('DOC09_OPENAPI_NOT_FOUND');
-  const openapi = JSON.parse(match[1]) as { components: { schemas: Record<string, Schema> } };
-  cached = openapi.components.schemas;
+  cached = parseDoc09OpenApi(readFileSync(DOC09_URL, 'utf8')).components.schemas;
   return cached;
 }
 
@@ -117,10 +127,7 @@ export function validateInline(schema: Schema, value: unknown, path = 'response'
 
 /** Skema respons 200 suatu endpoint DOC-09 berdasarkan x-endpoint-id. */
 export function doc09ResponseSchema(endpointId: string): Schema {
-  const text = readFileSync(DOC09_URL, 'utf8');
-  const match = /```json\n([\s\S]*?)\n```/.exec(text);
-  if (!match) throw new Error('DOC09_OPENAPI_NOT_FOUND');
-  const paths = (JSON.parse(match[1]) as { paths: Record<string, Record<string, Schema>> }).paths;
+  const paths = parseDoc09OpenApi(readFileSync(DOC09_URL, 'utf8')).paths;
   for (const methods of Object.values(paths)) {
     for (const operation of Object.values(methods)) {
       if (operation['x-endpoint-id'] === endpointId) {
