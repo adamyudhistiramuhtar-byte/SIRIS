@@ -67,3 +67,15 @@ Lihat `development-docs/NEXT_TASKS.md` dan `development-docs/PM_DECISION_REGISTE
   PASS. PostgreSQL NOT RUN (tanpa Docker/pg_isready/env DB).
 - Enam kode penolakan #22 sudah bersumber persis; review owner schema #22
   masih diperlukan untuk perubahan allowlist.
+
+## Handoff siklus 10 Desember 2026 (`4cf7df6`)
+
+- HEAD lokal `4cf7df6`; ahead 19 / behind 0 terhadap `origin/feature/...` (`f57b2c1`).
+- Berkas baru: `apps/web/src/shared/navigation/safe-redirect.ts`,
+  `apps/web/src/tests/safe-redirect.spec.ts`.
+- Dokumen baru: `FULL_VERTICAL_DEVELOPMENT_BASELINE.md`,
+  `FULL_VERTICAL_DEVELOPMENT_BACKLOG.md`, `UC_REQUIREMENT_TRACEABILITY.md`,
+  `CROSS_MODULE_INTEGRATION_MATRIX.md`, `TEAM_FINALIZATION_HANDOFF.md`.
+- Semua UC tetap: UC-04/05/06/11/13 `SOURCE_BLOCKED`; commit domain `SOURCE_REQUIRED`.
+- Tes: suite penuh 467 lulus / 14 di-skip; typecheck PASS; ESLint web PASS.
+- Belum di-push; belum ada review/QA/UAT.

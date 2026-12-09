@@ -279,3 +279,18 @@ repository/unit tidak boleh disamakan dengan bukti runtime PostgreSQL.
 4. Setelah izin mutasi bukti disetujui, implementasikan UC-11 beserta penyimpanan berkas.
 5. Lengkapi audit kegagalan/penolakan dengan katalog aksi yang disetujui, lalu verifikasi dengan PostgreSQL.
 6. Selesaikan rekonsiliasi migrasi PR #71 setelah keputusan Product Manager.
+
+## Siklus implementasi 10 Desember 2026 (`4cf7df6`)
+
+- Sesi multi-gudang kini memiliki pemilih gudang aktif di `AppShell.vue`; perubahan
+  memakai `sessionStore.setActiveWarehouse` dan memicu reset konteks halaman.
+- Respons `401` non-autentikasi memicu pembersihan sesi dan pengalihan ke login
+  melalui handler global di `main.ts` + `setUnauthorizedHandler` pada API client.
+- `redirect` pasca-login disanitasi oleh `shared/navigation/safe-redirect.ts`
+  (menolak URL eksternal, protocol-relative, traversal, backslash, karakter kontrol).
+- Riwayat batch pada layar impor UJI dapat dilanjutkan: pengguna dapat membuka
+  batch `STAGED`/`PREVIEW_READY` dan membaca ulang preview tersimpan.
+- Opsi filter audit legacy `IMPORT_COMMITTED` ditambahkan; istilah "Referensi snapshot"
+  diperbaiki.
+- Tes: `npx vitest run` 46 file lulus + 2 di-skip (467 lulus, 14 di-skip);
+  typecheck API/Web PASS; ESLint `apps/web/src` PASS. PostgreSQL NOT RUN.

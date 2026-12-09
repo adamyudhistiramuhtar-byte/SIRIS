@@ -60,3 +60,13 @@ Terakhir diperbarui: 9 Desember 2026
   allowlist reason code #22, penomoran migrasi final, dan review owner schema.
 - Menunggu environment: PostgreSQL UJI disposable untuk 9 skenario transaksi;
   saat ini NOT RUN dan tidak boleh diklaim PASS.
+
+## Eksekusi 10 Desember 2026 (`4cf7df6`)
+
+- Selesai: pemilih gudang aktif, penanganan 401 global, sanitasi redirect login,
+  resume batch dari riwayat impor, konsistensi filter audit legacy.
+- Berikutnya (tidak butuh keputusan bisnis): satukan pemetaan pesan error antar
+  halaman, tambah uji komponen untuk state sesi kedaluwarsa, dan audit aksesibilitas
+  tabel/dialog.
+- Tetap menunggu: lima keputusan per-kind, allowlist #22, nomor migrasi final,
+  review schema owner, dan PostgreSQL UJI disposable (NOT RUN).

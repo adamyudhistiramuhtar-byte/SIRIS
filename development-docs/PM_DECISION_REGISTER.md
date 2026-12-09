@@ -112,3 +112,15 @@ yaitu `IDEMPOTENCY_CONFLICT`, `PREVIEW_CHANGED`, `PREVIEW_EXPIRED`,
 yang sama menyatakan kode-kode ini sengaja **tanpa `reason_code`** karena tidak
 ada padanan di allowlist #22. Review independen dari schema owner #22 masih
 diperlukan sebelum allowlist diubah; tidak ada kode baru yang saya tambahkan.
+
+## Catatan siklus implementasi 10 Desember 2026
+
+Tidak ada keputusan PM baru yang ditetapkan pada siklus ini. Pekerjaan yang
+dilakukan hanya integrasi teknis yang tidak mengubah aturan bisnis:
+
+- Pemilih gudang aktif memakai assignment sesi yang sudah ada (`user_warehouses`).
+- Sanitasi redirect login dan penanganan 401 tidak mengubah matriks izin.
+- Resume batch hanya membaca ulang batch milik akun pada gudang aktif.
+- Filter audit legacy `IMPORT_COMMITTED` hanya menampilkan nilai historis.
+
+Keputusan per-kind dan allowlist #22 pada bagian sebelumnya tetap terbuka.
