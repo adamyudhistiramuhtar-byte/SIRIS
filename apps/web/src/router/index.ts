@@ -2,6 +2,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import AppShell from '../layouts/AppShell.vue';
 import HomePage from '../pages/HomePage.vue';
 import LoginPage from '../pages/LoginPage.vue';
+import ModuleStatusPage from '../pages/ModuleStatusPage.vue';
 import PlaceholderPage from '../pages/PlaceholderPage.vue';
 import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
 import ForbiddenPage from '../pages/ForbiddenPage.vue';
@@ -46,6 +47,9 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/import-reference',
         name: 'inbound-import-reference',
+        // Sengaja tidak memakai ModuleStatusPage dan tetap seperti develop: route ini milik halaman
+        // impor UC-01 (PR #11) dan penyambungannya di SRS-82. Mengganti komponen di sini akan
+        // konflik atau menimpa halaman tersebut. Ganti hanya lewat PR #11 atau SRS-82.
         component: PlaceholderPage,
         meta: {
           title: 'Impor Referensi Inbound',
@@ -58,7 +62,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/import-commitment',
         name: 'inbound-import-commitment',
-        component: PlaceholderPage,
+        component: ModuleStatusPage,
         meta: {
           title: 'Impor Janji Supplier',
           description: 'Impor komitmen tanggal/jumlah supplier (INITIAL / CHANGE)',
@@ -70,7 +74,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/import-receiving',
         name: 'inbound-import-receiving',
-        component: PlaceholderPage,
+        component: ModuleStatusPage,
         meta: {
           title: 'Impor Penerimaan',
           description: 'Impor data kedatangan fisik RECEIVING dari gudang',
@@ -82,7 +86,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/exceptions',
         name: 'inbound-exceptions',
-        component: PlaceholderPage,
+        component: ModuleStatusPage,
         meta: {
           title: 'Exception Inbound',
           description: 'Pemeriksaan delivery delay dan quantity mismatch supplier',
@@ -94,7 +98,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/notices',
         name: 'inbound-notices',
-        component: PlaceholderPage,
+        component: ModuleStatusPage,
         meta: {
           title: 'Pemberitahuan Inbound',
           description: 'Prioritas pemantauan inbound dan peringatan keterlambatan',
@@ -106,7 +110,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'materials/work-orders',
         name: 'materials-work-orders',
-        component: PlaceholderPage,
+        component: ModuleStatusPage,
         meta: {
           title: 'Referensi Material WO',
           description: 'Pembacaan referensi kebutuhan material work order',
@@ -130,7 +134,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/metrics',
         name: 'inbound-metrics',
-        component: PlaceholderPage,
+        component: ModuleStatusPage,
         meta: {
           title: 'Metrik Supplier',
           description: 'Pemantauan indikator keandalan inbound pemasok',
@@ -143,7 +147,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/import-stock',
         name: 'inventory-import-stock',
-        component: PlaceholderPage,
+        component: ModuleStatusPage,
         meta: {
           title: 'Impor Data Stok',
           description: 'Impor snapshot saldo akhir stok (QTY AKHIR) gudang',
@@ -155,7 +159,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/import-count',
         name: 'inventory-import-count',
-        component: PlaceholderPage,
+        component: ModuleStatusPage,
         meta: {
           title: 'Impor Hasil Hitung Fisik',
           description: 'Impor hasil stock count fisik gudang',
@@ -167,7 +171,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/evidence',
         name: 'inventory-evidence',
-        component: PlaceholderPage,
+        component: ModuleStatusPage,
         meta: {
           title: 'Arsip Bukti Kartu Stok',
           description: 'Pengunggahan bukti foto/dokumen kartu stok fisik',
@@ -180,7 +184,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/reconcile',
         name: 'inventory-reconcile',
-        component: PlaceholderPage,
+        component: ModuleStatusPage,
         meta: {
           title: 'Rekonsiliasi Stok',
           description: 'Eksekusi perbandingan stok sistem dengan hitung fisik',
@@ -193,7 +197,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/history',
         name: 'inventory-history',
-        component: PlaceholderPage,
+        component: ModuleStatusPage,
         meta: {
           title: 'Riwayat Selisih Stok',
           description: 'Penelusuran riwayat rekonsiliasi dan hasil selisih',
@@ -205,7 +209,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/metrics',
         name: 'inventory-metrics',
-        component: PlaceholderPage,
+        component: ModuleStatusPage,
         meta: {
           title: 'Metrik Persediaan',
           description: 'Pemantauan akurasi persediaan dan tingkat selisih stok',
@@ -218,7 +222,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'audit',
         name: 'audit',
-        component: PlaceholderPage,
+        component: ModuleStatusPage,
         meta: {
           title: 'Audit Proses',
           description: 'Audit log penelusuran proses impor dan rekonsiliasi',
