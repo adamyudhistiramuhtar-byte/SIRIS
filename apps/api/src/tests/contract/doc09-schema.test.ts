@@ -46,7 +46,8 @@ describe('parseDoc09OpenApi', () => {
 
   it('hasil parse DOC-09 asli (LF) sama dengan pola lama', () => {
     const text = readFileSync(DOC09_URL, 'utf8');
-    const legacy = LEGACY_LF_JSON_BLOCK.exec(text);
+    // Pola lama hanya menerima LF; normalisasi agar acuan tetap valid pada checkout CRLF.
+    const legacy = LEGACY_LF_JSON_BLOCK.exec(text.replace(/\r\n/g, '\n'));
     expect(legacy).not.toBeNull();
     expect(parseDoc09OpenApi(text)).toEqual(JSON.parse(legacy![1]));
   });
