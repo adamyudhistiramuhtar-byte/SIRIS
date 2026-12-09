@@ -72,6 +72,9 @@ export async function commitDomainBatch(
     if (batch.status !== 'VALIDATED') {
       throw new ConflictError('Batch tidak berada pada state PREVIEW_READY.', 'BATCH_STATE_INVALID');
     }
+    if (batch.preview_state === null || batch.preview_state === 'INVALID') {
+      throw new ConflictError('Preview UJI tidak berstatus VALID.', 'BATCH_STATE_INVALID');
+    }
     if (batch.preview_fingerprint !== input.previewFingerprint) {
       throw new ConflictError('Preview berubah sejak validasi terakhir.', 'PREVIEW_CHANGED');
     }

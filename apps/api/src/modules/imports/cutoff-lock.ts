@@ -16,6 +16,7 @@ function unverified(message: string): AppError {
 
 export async function assertLockedCutoff(client: PoolClient, batch: LockedBatch): Promise<void> {
   if (!['STOCK', 'COUNT'].includes(batch.kind)) return;
+  if (!batch.cutoffId) throw unverified('Batch STOCK/COUNT tidak memiliki cutoff UJI.');
   const result = await client.query<{ id: string; warehouse_id: string; mode: string; status: string }>(
     `SELECT id::text AS id, warehouse_id::text AS warehouse_id, mode, status
      FROM cutoff_contexts

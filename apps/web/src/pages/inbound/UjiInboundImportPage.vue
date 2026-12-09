@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { AlertCircle, CheckCircle2, CircleHelp, LoaderCircle, Upload, TriangleAlert, XCircle } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
@@ -130,6 +130,13 @@ const stockPreviewCutoff = computed<StockPreviewCutoff | null>(() => {
   const cutoffId = preview.value?.cutoff_id;
   return cutoffId ? { cutoffId } : null;
 });
+const normalizedColumns = computed(() => {
+  const columns = new Set<string>();
+  for (const row of preview.value?.normalized_rows ?? []) {
+    for (const key of Object.keys(row.normalized)) columns.add(key);
+  }
+  return [...columns];
+});
 
 function resetResult() {
   batch.value = null;
@@ -199,13 +206,13 @@ async function stageFixture() {
   const body = new FormData();
   body.set('metadata', JSON.stringify(metadata));
   body.set('file', file.value, file.value.name);
-  if (!idempotencyKey.value) idempotencyKey.value = generateIdempotencyKey();
-  if (!idempotencyKey.value) {
-    unknownPreparation.value = true;
-    errorMessage.value = 'Idempotency key tidak dapat dibuat dengan secure random; unggahan dibatalkan.';
-    return;
-  }
   try {
+    if (!idempotencyKey.value) idempotencyKey.value = generateIdempotencyKey();
+    if (!idempotencyKey.value) {
+      unknownPreparation.value = true;
+      errorMessage.value = 'Idempotency key tidak dapat dibuat dengan secure random; unggahan dibatalkan.';
+      return;
+    }
     const response = await apiClient.post<StagedBatch>('/imports', body, {
       responseFormat: 'envelope',
       headers: { 'Idempotency-Key': idempotencyKey.value },
@@ -327,6 +334,16 @@ function formatValue(value: unknown): string {
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
 }
+
+watch(
+  () => [session.value.activeWarehouseId, props.kind] as const,
+  () => {
+    resetResult();
+    historyItems.value = [];
+    historyLoaded.value = false;
+    void loadHistory();
+  },
+);
 </script>
 
 <template>
@@ -341,9 +358,9 @@ function formatValue(value: unknown): string {
             <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">{{ useCaseId }}</span>
             <span class="rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900">UJI — fixture normalized</span>
           </div>
-          <h1 class="mt-3 text-xl font-semibold text-siris-ink">
+          <h2 class="mt-3 text-xl font-semibold text-siris-ink">
             {{ pageTitle }}
-          </h1>
+          </h2>
           <p class="mt-1 max-w-3xl text-sm text-siris-muted">
             Unggah fixture {{ kindLabel[props.kind] }} sintetis, simpan sebagai staging, lalu jalankan validasi dan baca ulang preview tersimpan. CSV/XLSX mitra belum didukung.
           </p>
@@ -695,7 +712,7 @@ function formatValue(value: unknown): string {
               <th class="px-3 py-2">
                 Baris
               </th><th
-                v-for="key in Object.keys(preview.normalized_rows[0].normalized)"
+                v-for="key in normalizedColumns"
                 :key="key"
                 class="px-3 py-2"
               >
@@ -712,7 +729,7 @@ function formatValue(value: unknown): string {
               <td class="px-3 py-2">
                 {{ row.row_number }}
               </td><td
-                v-for="key in Object.keys(row.normalized)"
+                v-for="key in normalizedColumns"
                 :key="key"
                 class="px-3 py-2"
               >

@@ -154,7 +154,7 @@ export class PostgresImportStagingRepository {
             await client.query('ROLLBACK').catch(() => undefined);
             throw new StageError('OUTCOME_UNKNOWN', input.correlationId, batchId);
           }
-          if (storedFingerprint && storedFingerprint !== (input.fingerprint ?? null)) {
+          if (storedFingerprint !== (input.fingerprint ?? null)) {
             await client.query('ROLLBACK').catch(() => undefined);
             throw new ConflictError('Operasi ditolak; periksa izin atau kesamaan request.', 'IDEMPOTENCY_CONFLICT');
           }

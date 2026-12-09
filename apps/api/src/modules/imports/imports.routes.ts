@@ -342,8 +342,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       const context = cancellationContextRef.current;
       if (context && context.warehouseId) {
         const securityDenial = error instanceof ForbiddenError
-          || (error instanceof AppError && error.statusCode === 404)
-          || (error instanceof AppError && error.statusCode === 409 && error.code === 'BATCH_STATE_INVALID');
+          || (error instanceof AppError && error.statusCode === 404);
         const auditOutcome: AuditOutcome = securityDenial ? 'DENIED' : 'FAILURE';
         await recordImportAudit({
           actorId: req.authContext?.actor.accountId ?? '',

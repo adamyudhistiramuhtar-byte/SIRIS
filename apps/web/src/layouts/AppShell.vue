@@ -22,10 +22,15 @@ const warehouseName = computed(
   () => sessionStore.activeWarehouse.value?.name ?? 'Belum ada gudang aktif',
 );
 const warehouseCode = computed(() => sessionStore.activeWarehouse.value?.code ?? '-');
-const modeLabel = computed(() => (session.mode === 'UJI' ? 'UJI (Simulasi)' : session.mode));
+const modeLabel = computed(() => (session.mode === 'UJI' ? 'UJI (Simulasi)' : session.mode || 'UJI (Simulasi)'));
 const warehouseOptions = computed(() => session.warehouses);
 const hasMultipleWarehouses = computed(() => session.warehouses.length > 1);
 const contextError = ref('');
+
+function isNavigationActive(path: string): boolean {
+  if (path === '/') return route.path === '/';
+  return route.path === path || route.path.startsWith(`${path}/`);
+}
 
 function changeWarehouse(event: Event) {
   contextError.value = '';
@@ -63,6 +68,12 @@ async function handleLogout() {
 
 <template>
   <div class="min-h-screen flex flex-col bg-siris-canvas text-siris-ink">
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-siris-primary focus:ring-2 focus:ring-siris-primary"
+    >
+      Lewati ke konten utama
+    </a>
     <!-- Top Header (64px desktop / 56px mobile) -->
     <header
       class="h-14 lg:h-16 bg-white border-b border-siris-border px-4 lg:px-6 flex items-center justify-between sticky top-0 z-30"
@@ -73,6 +84,8 @@ async function handleLogout() {
           type="button"
           class="lg:hidden p-2 text-siris-muted hover:text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary rounded"
           aria-label="Toggle navigasi"
+          aria-controls="primary-navigation"
+          :aria-expanded="isMobileMenuOpen"
           @click="isMobileMenuOpen = !isMobileMenuOpen"
         >
           <Menu
@@ -135,7 +148,7 @@ async function handleLogout() {
         <span
           class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-300"
         >
-          MODE {{ session.mode }}
+          MODE {{ session.mode || 'UJI' }}
         </span>
 
         <!-- User role info -->
@@ -160,6 +173,8 @@ async function handleLogout() {
     <div class="flex-1 flex overflow-hidden">
       <!-- Left Sidebar (240px desktop) -->
       <aside
+        id="primary-navigation"
+        aria-label="Navigasi utama"
         class="fixed inset-y-0 left-0 top-14 lg:top-16 z-20 w-60 bg-white border-r border-siris-border transform transition-transform duration-200 lg:translate-x-0 overflow-y-auto"
         :class="isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
       >
@@ -179,10 +194,11 @@ async function handleLogout() {
                 :to="item.path"
                 class="flex items-center gap-2.5 px-3 py-2 rounded text-sm font-medium transition-colors"
                 :class="
-                  route.path === item.path
+                  isNavigationActive(item.path)
                     ? 'bg-siris-primary-light text-[var(--navigation-selected-fg)] font-semibold border-l-4 border-siris-primary'
                     : 'text-siris-ink hover:bg-slate-50 hover:text-siris-primary'
                 "
+                :aria-current="isNavigationActive(item.path) ? 'page' : undefined"
                 @click="isMobileMenuOpen = false"
               >
                 <component
@@ -199,12 +215,17 @@ async function handleLogout() {
       <!-- Backdrop for mobile drawer -->
       <div
         v-if="isMobileMenuOpen"
+        aria-hidden="true"
         class="fixed inset-0 bg-slate-900/30 z-10 lg:hidden"
         @click="isMobileMenuOpen = false"
       />
 
       <!-- Main Workspace -->
-      <main class="flex-1 lg:pl-60 flex flex-col min-w-0 overflow-y-auto">
+      <main
+        id="main-content"
+        tabindex="-1"
+        class="flex-1 lg:pl-60 flex flex-col min-w-0 overflow-y-auto"
+      >
         <!-- Page Header & Context Strip (design.md signature) -->
         <div class="bg-white border-b border-siris-border px-4 sm:px-6 lg:px-8 py-4">
           <div class="max-w-7xl mx-auto">
@@ -224,6 +245,27 @@ async function handleLogout() {
               <span class="text-slate-300">|</span>
               <span>Gudang:
                 <strong class="text-siris-ink font-semibold">{{ warehouseName }} ({{ warehouseCode }})</strong></span>
+              <label
+                v-if="hasMultipleWarehouses"
+                class="flex items-center gap-1 sm:hidden"
+              >
+                <span class="sr-only">Gudang aktif</span>
+                <select
+                  id="active-warehouse-mobile"
+                  data-testid="warehouse-switcher-mobile"
+                  class="max-w-40 rounded border border-siris-border bg-white px-1 py-0.5 text-xs font-medium text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary"
+                  :value="session.activeWarehouseId ?? ''"
+                  @change="changeWarehouse"
+                >
+                  <option
+                    v-for="option in warehouseOptions"
+                    :key="option.id"
+                    :value="option.id"
+                  >
+                    {{ option.name }}
+                  </option>
+                </select>
+              </label>
               <span class="text-slate-300">|</span>
               <span>Mode: <strong class="text-amber-700 font-semibold">{{ modeLabel }}</strong></span>
               <span class="text-slate-300">|</span>

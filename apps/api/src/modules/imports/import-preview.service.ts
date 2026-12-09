@@ -10,6 +10,13 @@ import { isPreviewableDbStatus, toApiPreviewState } from './batch-status.js';
 
 export const UJI_VALIDATION_VERSION = 'srs34-business-validator@b3253627b6ac63d80b18485f7d4167bd10cd3f99';
 
+/** PostgreSQL serialization/deadlock codes yang muncul saat transaksi bersaing. */
+function isTransactionConflict(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('code' in error)) return false;
+  const code = String((error as { code: unknown }).code);
+  return code === '40001' || code === '40P01';
+}
+
 export interface PersistedPreview {
   batch_id: string;
   kind: PersistedBatch['kind'];
@@ -210,6 +217,9 @@ export class PostgresImportPreviewService {
       return response({ ...batch, preview_state: result.status, preview_fingerprint: result.fingerprint, preview_expires_at: expiresAt, reference_snapshot_hash: referenceHash, validation_version: result.validationVersion }, result, rows, referenceHash, 'RECORDED');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
+      if (isTransactionConflict(error)) {
+        throw new ConflictError('State batch berubah selama validasi.', 'BATCH_STATE_CHANGED');
+      }
       throw error;
     }
   }
@@ -290,6 +300,9 @@ export class PostgresImportPreviewService {
       return response(batch, result, rows, batch.reference_snapshot_hash, auditEvent.rows[0]?.recorded ? 'RECORDED' : 'SOURCE REQUIRED');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
+      if (isTransactionConflict(error)) {
+        throw new ConflictError('State batch berubah saat preview dibaca.', 'BATCH_STATE_CHANGED');
+      }
       throw error;
     }
   }

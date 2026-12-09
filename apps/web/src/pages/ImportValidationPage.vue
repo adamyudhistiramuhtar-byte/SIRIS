@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { AlertCircle, CheckCircle2, CircleHelp, LoaderCircle, TriangleAlert } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../shared/api/client';
@@ -96,6 +96,13 @@ const selectedRunnableBatch = computed<ImportHistoryItem | null>(() =>
 );
 const displayedIssues = computed(() => result.value?.issues ?? []);
 const normalizedRows = computed(() => result.value?.normalized_rows ?? []);
+const normalizedColumns = computed(() => {
+  const columns = new Set<string>();
+  for (const row of normalizedRows.value) {
+    for (const key of Object.keys(row.normalized)) columns.add(key);
+  }
+  return [...columns];
+});
 
 function formatValue(value: unknown): string {
   if (value === null) return 'null';
@@ -126,6 +133,7 @@ async function loadHistory(): Promise<void> {
   }
   historyLoading.value = true;
   historyError.value = '';
+  historyLoaded.value = false;
   try {
     const response = await apiClient.get<{ items: ImportHistoryItem[] }>('/imports', {
       params: { kind: effectiveKind.value, warehouse_id: warehouse.value.id, limit: 50 },
@@ -162,6 +170,17 @@ async function runValidation(): Promise<void> {
   }
 }
 
+watch(
+  () => [session.value.activeWarehouseId, effectiveKind.value] as const,
+  () => {
+    result.value = null;
+    errorMessage.value = '';
+    successMessage.value = '';
+    selectedBatchId.value = null;
+    void loadHistory();
+  },
+);
+
 onMounted(() => {
   void loadHistory();
 });
@@ -180,9 +199,9 @@ onMounted(() => {
             <span class="rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900">UJI — validasi internal</span>
             <span class="rounded border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-semibold text-siris-ink">PROPOSED</span>
           </div>
-          <h1 class="mt-3 text-xl font-semibold text-siris-ink">
+          <h2 class="mt-3 text-xl font-semibold text-siris-ink">
             {{ pageTitle }}
-          </h1>
+          </h2>
           <p class="mt-1 max-w-3xl text-sm text-siris-muted">
             Jalankan validasi internal batch impor UJI yang sudah tersimpan, lalu baca preview tersimpan dari
             penyimpanan PostgreSQL UJI. Halaman ini tidak menulis batch dan tidak memicu commit.
@@ -449,7 +468,7 @@ onMounted(() => {
                 Baris
               </th>
               <th
-                v-for="key in Object.keys(normalizedRows[0].normalized)"
+                v-for="key in normalizedColumns"
                 :key="key"
                 class="px-3 py-2"
               >
@@ -467,7 +486,7 @@ onMounted(() => {
                 {{ row.row_number }}
               </td>
               <td
-                v-for="key in Object.keys(row.normalized)"
+                v-for="key in normalizedColumns"
                 :key="key"
                 class="px-3 py-2"
               >
