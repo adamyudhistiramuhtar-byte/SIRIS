@@ -19,7 +19,7 @@ function createPool(rows: Array<Record<string, string>>) {
     },
     release: () => undefined,
   };
-  return { pool: { connect: async () => client } as never, queries };
+  return { pool: { connect: async () => client } as never, queries, client };
 }
 
 function validRow(overrides: Record<string, string> = {}): Record<string, string> {
@@ -73,6 +73,37 @@ describe('Cutoff locking STOCK/COUNT (DOC-08, D-02)', () => {
       code: 'CUTOFF_UNVERIFIED',
     });
     expect(queries.filter((sql) => sql.includes('FOR SHARE'))).toHaveLength(1);
+  });
+
+  it('memberikan client transaksi yang sama kepada writer domain', async () => {
+    const { pool, client } = createPool([validRow()]);
+    let writerClient: unknown = null;
+    await withLockedCutoff(pool, batch, async (tx) => {
+      writerClient = tx;
+      return 'selesai';
+    });
+    expect(writerClient).toBe(client);
+  });
+
+  it('tidak memanggil writer saat cutoff tidak valid', async () => {
+    const { pool, queries } = createPool([validRow({ status: 'VERIFIED' })]);
+    let writerCalls = 0;
+    await expect(withLockedCutoff(pool, batch, async () => {
+      writerCalls += 1;
+      return 'tidak';
+    })).rejects.toMatchObject({ code: 'CUTOFF_UNVERIFIED' });
+    expect(writerCalls).toBe(0);
+    expect(queries).toContain('ROLLBACK');
+    expect(queries).not.toContain('COMMIT');
+  });
+
+  it('menggulung transaksi ketika writer domain gagal', async () => {
+    const { pool, queries } = createPool([validRow()]);
+    await expect(withLockedCutoff(pool, batch, async () => {
+      throw new Error('writer gagal');
+    })).rejects.toThrow('writer gagal');
+    expect(queries).toContain('ROLLBACK');
+    expect(queries).not.toContain('COMMIT');
   });
 
   it('tidak memerlukan cutoff untuk kind selain STOCK/COUNT', async () => {
