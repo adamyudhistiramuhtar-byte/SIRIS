@@ -249,11 +249,13 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
 
   router.post('/imports/:batchId/cancellation', dependencies.authenticate, dependencies.csrf, async (req, res, next) => {
     const cancellationContextRef: { current: { batchId: string; kind: string; warehouseId: string; previousState: string | null } | null } = { current: null };
+    let cancellationReason: string | null = null;
     try {
       const parsedBatchId = batchIdSchema.safeParse(req.params.batchId);
       if (!parsedBatchId.success) throw new BadRequestError('ID batch tidak valid.', 'INVALID_BATCH_ID');
-      const input = z.object({}).strict().safeParse(req.body);
+      const input = z.object({ reason: z.string().trim().min(1).max(500) }).strict().safeParse(req.body);
       if (!input.success) throw new BadRequestError('Permintaan pembatalan UJI tidak valid.', 'INVALID_CANCELLATION_REQUEST');
+      cancellationReason = input.data.reason;
       const repository = new PostgresImportStagingRepository(dependencies.getPool());
       const result = await repository.withClient(async (client) => {
         await client.query('BEGIN');
@@ -261,8 +263,13 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
           const actor = trustedActor(req);
           const batch = await PostgresImportStagingRepository.findOwnedBatch(client, parsedBatchId.data, actor, true);
           if (!batch) throw new AppError(404, 'NOT_FOUND', 'Batch UJI tidak ditemukan.');
-          const authorizedActor = actorFor(req, { kind: batch.kind, warehouse_id: batch.warehouse_id });
           cancellationContextRef.current = { batchId: batch.batch_id, kind: batch.kind, warehouseId: batch.warehouse_id, previousState: batch.status };
+          await PostgresImportStagingRepository.assertTransactionalAuthorization(
+            client,
+            actor.actor_id,
+            batch.warehouse_id,
+          );
+          const authorizedActor = actorFor(req, { kind: batch.kind, warehouse_id: batch.warehouse_id });
           if (batch.status === 'CANCELLED') {
             await client.query('COMMIT');
             return { batch_id: batch.batch_id, state: 'CANCELLED' as const };
@@ -285,7 +292,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
             action: 'IMPORT_CANCELLED',
             outcome: 'CANCELLED',
             correlationId: req.correlationId,
-            contextSafe: { kind: batch.kind, previous_state: batch.status },
+            contextSafe: { kind: batch.kind, previous_state: batch.status, reason: cancellationReason },
           });
           await client.query('COMMIT');
           return { batch_id: batch.batch_id, state: 'CANCELLED' as const };
@@ -310,6 +317,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
             kind: context.kind,
             batch_id: context.batchId,
             previous_state: context.previousState,
+            reason: cancellationReason,
           },
         });
       }

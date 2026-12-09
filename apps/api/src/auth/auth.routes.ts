@@ -4,7 +4,7 @@ import { env } from '../config/env.js';
 import { AppError, BadRequestError, UnauthorizedError } from '../errors/app-error.js';
 import { getDbPool } from '../shared/db/pool.js';
 import { PostgresAuthRepository } from './auth.repository.js';
-import { AuthService, CSRF_COOKIE, SESSION_COOKIE } from './auth.service.js';
+import { AuthService, CSRF_COOKIE, SESSION_COOKIE, sha256 } from './auth.service.js';
 import {
   assertTrustedOrigin,
   clearSessionCookies,
@@ -44,6 +44,9 @@ export function createAuthRouter(options: { enabled: boolean; repository: () => 
           'Nama pengguna dan kata sandi wajib diisi.',
           'INVALID_LOGIN_REQUEST',
         );
+      // A successful account switch must not leave the prior browser session
+      // authenticated under a different identity.
+      const previousToken = readCookie(req, SESSION_COOKIE);
       let result: Awaited<ReturnType<typeof service.login>>;
       try {
         result = await service.login(input.data.username, input.data.password);
@@ -52,7 +55,6 @@ export function createAuthRouter(options: { enabled: boolean; repository: () => 
           // A failed account switch must not leave the prior browser session
           // authenticated under a different identity.
           clearSessionCookies(res);
-          const previousToken = readCookie(req, SESSION_COOKIE);
           if (previousToken) {
             try {
               const previous = await service.authenticate(previousToken);
@@ -63,6 +65,9 @@ export function createAuthRouter(options: { enabled: boolean; repository: () => 
           }
         }
         throw error;
+      }
+      if (previousToken && previousToken !== result.token) {
+        await service.logout(sha256(previousToken));
       }
       res.cookie(SESSION_COOKIE, result.token, cookieOptions());
       res.cookie(CSRF_COOKIE, result.csrf, { ...cookieOptions(), httpOnly: false });

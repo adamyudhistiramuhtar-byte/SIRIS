@@ -2,7 +2,7 @@
 
 Terakhir diperbarui: 9 Desember 2026
 Branch: `feature/adam-sprint4-vertical-integration`
-Basis commit: `c02bfb3` (setelah `f57b2c1`)
+Basis commit: `842276c` (di atas `f57b2c1`)
 
 Dokumen ini mencatat kondisi implementasi aktual. Status QA/E2E/UAT/rilis **tidak** dinyatakan di sini.
 
@@ -55,6 +55,42 @@ Pengujian PostgreSQL (`SIRIS_RUN_PG_IMPORT_TESTS`) tidak dijalankan pada sesi in
 | UC-13 | Placeholder | Persistensi `reconciliation_runs/lines` (D-05) dan kebijakan latest run (D-06) belum diputuskan. |
 | UC-15 | Implementasi kegagalan/penolakan selesai; verifikasi PostgreSQL menyusul. | Katalog aksi perlu disetujui lebih lanjut (opsional); verifikasi database wajib sebelum klaim. |
 
+## Pembaruan 9 Desember 2026 — perbaikan keamanan dan otorisasi
+
+Implementasi yang diselesaikan pada sesi ini:
+
+- **Redaksi log (SRS-43):** `middleware/error-handler.ts` tidak lagi mencatat objek
+  error mentah (pesan, nama, code, stack). Log hanya memuat correlation ID UUID
+  tervalidasi dan kode `INTERNAL_SERVER_ERROR`. `shared/db/pool.ts` memetakan
+  diagnostik koneksi ke allowlist sehingga pesan/kode arbitrer tidak bocor.
+- **Siklus sesi (SRS-47):** login sukses kedua mencabut token sesi sebelumnya
+  yang masih ada di cookie, sehingga pergantian akun tidak meninggalkan sesi
+  lama aktif. Login gagal tetap mencabut sesi lama dan membersihkan cookie.
+- **Frontend login:** `LoginPage.vue` memanggil `sessionStore.clearAccount()`
+  saat login ditolak `401`, mencegah konteks akun lama tetap aktif.
+- **Otorisasi transaksional (SRS-47/48):** `assertTransactionalAuthorization`
+  memverifikasi ulang `users.is_active`, `user_warehouses`, dan
+  `warehouses.is_active` dengan `FOR SHARE` di dalam transaksi `createBatch`,
+  validasi, dan pembatalan.
+- **Kontrak API-05:** endpoint pembatalan menerima `{ "reason": string }` sesuai
+  DOC-09 (wajib, 1–500 karakter), mencatat `reason` pada `context_safe`, dan
+  halaman impor mengirim reason eksplisit. Status batch tetap `STAGED`; perubahan
+  ke `VALIDATED` belum dilakukan karena DOC-08/DOC-09 belum menetapkannya.
+- **Penjaga migrasi:** `tests/integration/database/migration-sequence.test.ts`
+  memastikan prefiks migrasi unik dan berurutan pada branch ini.
+
+Verifikasi terfokus yang dijalankan: `typecheck` API/Web lulus, ESLint untuk
+berkas yang diubah lulus, dan `vitest` untuk `auth.routes`, `error`,
+`error-log-redaction`, serta `audit-repository` lulus (13 tes). Verifikasi
+PostgreSQL untuk re-check otorisasi transaksional **belum dijalankan**.
+
+## Konflik migrasi lintas branch (BLOCKED)
+
+Tabrakan nomor/nama/skema migrasi dengan PR #71 didokumentasikan di
+`development-docs/MIGRASI_REKONSILIASI_SPRINT4.md`. Branch ini mempertahankan
+rantai `004`–`009`. Keputusan katalog aksi audit, lineage `source_row_id`, dan
+status `VALIDATED` memerlukan persetujuan Product Manager.
+
 ## Langkah berikutnya
 
 1. Setelah OD-06/CF-06 ditutup, hubungkan UC-04/UC-05 ke engine metrik dan audit yang ada.
@@ -62,3 +98,4 @@ Pengujian PostgreSQL (`SIRIS_RUN_PG_IMPORT_TESTS`) tidak dijalankan pada sesi in
 3. Setelah sumber WO tersedia, implementasikan UC-06 sebagai referensi hanya-baca dengan adapter eksplisit.
 4. Setelah izin mutasi bukti disetujui, implementasikan UC-11 beserta penyimpanan berkas.
 5. Lengkapi audit kegagalan/penolakan dengan katalog aksi yang disetujui, lalu verifikasi dengan PostgreSQL.
+6. Selesaikan rekonsiliasi migrasi PR #71 setelah keputusan Product Manager.

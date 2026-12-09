@@ -101,6 +101,11 @@ export class PostgresImportPreviewService {
     try {
       const batch = await PostgresImportStagingRepository.findOwnedBatch(client, batchId, actor, true);
       if (!batch) throw new NotFoundError('Batch UJI tidak ditemukan.');
+      await PostgresImportStagingRepository.assertTransactionalAuthorization(
+        client,
+        actor.actor_id,
+        batch.warehouse_id,
+      );
       if (batch.mode !== 'UJI' || batch.status !== 'STAGED' || !batch.source_hash || !batch.source_adapter_version || !batch.contract_version) {
         throw new ConflictError('State batch tidak dapat divalidasi.', 'BATCH_STATE_INVALID');
       }

@@ -6,11 +6,13 @@ import { createAuthRouter } from './auth.routes.js';
 import { createRequireAuth, requireRole } from './auth.middleware.js';
 import type { AuthRepository, AuthSessionRecord } from './auth.types.js';
 import { hashPassword } from './password.js';
+import { sha256 } from './auth.service.js';
 
 class TestAuthRepository implements AuthRepository {
   passwordHash = '';
   tokenHash = '';
   revoked = false;
+  revokedTokens: string[] = [];
   expiry = new Date(Date.now() + 60_000);
   async findActiveUser(username: string) {
     return username === 'uji_purchasing'
@@ -53,6 +55,7 @@ class TestAuthRepository implements AuthRepository {
   }
   async touchSession() {}
   async revokeSession(tokenHash: string) {
+    this.revokedTokens.push(tokenHash);
     if (tokenHash === this.tokenHash) this.revoked = true;
   }
 }
@@ -140,6 +143,29 @@ describe('auth HTTP routes and backend access middleware', () => {
     ]));
     await request(app).get('/auth/session').set('Cookie', sessionCookie).expect(401);
     expect(repository.revoked).toBe(true);
+  });
+
+  it('revokes the prior session after a successful second login', async () => {
+    const firstLogin = await request(app)
+      .post('/auth/login')
+      .set('Origin', 'http://localhost:5173')
+      .send({ username: 'uji_purchasing', password: 'correct horse battery' })
+      .expect(200);
+    const firstCookies = setCookies(firstLogin);
+    const firstSessionCookie = firstCookies.find((value) => value.startsWith('siris_session='))!;
+    const firstToken = decodeURIComponent(firstSessionCookie.split(';')[0].split('=')[1]);
+
+    const secondLogin = await request(app)
+      .post('/auth/login')
+      .set('Origin', 'http://localhost:5173')
+      .set('Cookie', firstCookies.map((cookie) => cookie.split(';')[0]).join('; '))
+      .send({ username: 'uji_purchasing', password: 'correct horse battery' })
+      .expect(200);
+    const secondSessionCookie = setCookies(secondLogin).find((value) =>
+      value.startsWith('siris_session='),
+    )!;
+    expect(secondSessionCookie).not.toBe(firstSessionCookie);
+    expect(repository.revokedTokens).toContain(sha256(firstToken));
   });
 
   it('requires CSRF proof and revokes the session on logout', async () => {

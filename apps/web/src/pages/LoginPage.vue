@@ -45,12 +45,17 @@ async function handleSubmit() {
         : '/';
     await router.replace(redirect);
   } catch (error) {
-    errorMessage.value =
-      error instanceof ApiClientError && error.statusCode === 503
-        ? 'Autentikasi UJI belum diaktifkan atau belum siap pada server.'
-        : error instanceof ApiClientError && error.statusCode === 401
-          ? 'Nama pengguna atau kata sandi tidak sesuai.'
+    if (error instanceof ApiClientError && error.statusCode === 401) {
+      // A failed account switch for the new credentials must not leave the prior
+      // account context active in the browser.
+      sessionStore.clearAccount();
+      errorMessage.value = 'Nama pengguna atau kata sandi tidak sesuai.';
+    } else {
+      errorMessage.value =
+        error instanceof ApiClientError && error.statusCode === 503
+          ? 'Autentikasi UJI belum diaktifkan atau belum siap pada server.'
           : 'Login gagal. Periksa koneksi server dan konfigurasi UJI.';
+    }
   } finally {
     isLoading.value = false;
   }

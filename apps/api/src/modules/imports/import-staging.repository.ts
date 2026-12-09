@@ -2,6 +2,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import type { ImportKind, StageActor, StageMetadata, StageResult, NormalizedSourceRow } from './staging-contract.js';
 import { StageError } from './staging-contract.js';
+import { ForbiddenError } from '../../errors/app-error.js';
 import { appendAuditEvent, recordAuditEvent } from '../../audit/audit.repository.js';
 
 export interface PersistedBatch extends Omit<StageResult, 'status'> {
@@ -49,6 +50,32 @@ export function sourceHash(bytes: Buffer): string {
 export class PostgresImportStagingRepository {
   constructor(private readonly pool: Pool) {}
 
+  /**
+   * SRS-47/SRS-48: verifikasi ulang otorisasi di dalam transaksi bisnis agar
+   * perubahan `users.is_active`, `user_warehouses`, atau `warehouses.is_active`
+   * setelah middleware tidak dapat lolos. Baris dikunci `FOR SHARE` agar
+   * perubahan otorisasi menunggu transaksi ini selesai.
+   */
+  static async assertTransactionalAuthorization(
+    client: PoolClient,
+    actorId: string,
+    warehouseId: string,
+  ): Promise<void> {
+    const result = await client.query(
+      `SELECT 1
+       FROM users u
+       JOIN user_warehouses uw ON uw.user_id = u.id
+       JOIN warehouses w ON w.id = uw.warehouse_id
+       WHERE u.id = $1 AND u.is_active = TRUE
+         AND uw.warehouse_id = $2 AND w.is_active = TRUE
+       FOR SHARE OF u, uw, w`,
+      [actorId, warehouseId],
+    );
+    if (!result.rowCount) {
+      throw new ForbiddenError('Otorisasi akun atau gudang tidak lagi berlaku.');
+    }
+  }
+
   async createBatch(input: {
     actor: StageActor;
     metadata: StageMetadata;
@@ -65,6 +92,11 @@ export class PostgresImportStagingRepository {
     let commitStarted = false;
     try {
       await client.query('BEGIN');
+      await PostgresImportStagingRepository.assertTransactionalAuthorization(
+        client,
+        input.actor.actor_id,
+        input.metadata.warehouse_id,
+      );
       await client.query(
         `INSERT INTO import_batches
           (id, warehouse_id, kind, mode, status, file_name, file_size_bytes, row_count, created_by,
@@ -104,6 +136,7 @@ export class PostgresImportStagingRepository {
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
+      if (error instanceof ForbiddenError) throw error;
       await recordAuditEvent(this.pool, {
         actorId: input.actor.actor_id,
         warehouseId: input.metadata.warehouse_id,

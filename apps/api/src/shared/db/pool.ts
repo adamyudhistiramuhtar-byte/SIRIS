@@ -5,6 +5,21 @@ const { Pool } = pg;
 
 let pool: pg.Pool | null = null;
 
+// Code exception bukan otomatis aman hanya karena terdiri dari huruf/angka.
+// Hanya diagnostik koneksi yang terdaftar boleh melewati batas log/response.
+const SAFE_CONNECTION_CODES = new Set([
+  'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EHOSTUNREACH',
+  'ENETUNREACH', 'EPIPE', '28P01', '28000', '3D000', '53300',
+  '57P01', '57P02', '57P03', '08000', '08001', '08003', '08004',
+  '08006', '08007', '08P01',
+]);
+
+function toSafeDatabaseErrorCode(err: unknown): string {
+  const code = (err as { code?: unknown } | null)?.code;
+  if (typeof code === 'string' && SAFE_CONNECTION_CODES.has(code)) return code;
+  return 'DATABASE_CONNECTION_FAILED';
+}
+
 export function getDbPool(): pg.Pool {
   if (!pool) {
     if (!env.DATABASE_URL) {
@@ -19,7 +34,7 @@ export function getDbPool(): pg.Pool {
     });
 
     pool.on('error', (err) => {
-      console.error('Unexpected error on idle PostgreSQL client:', err);
+      console.error('Unexpected error on idle PostgreSQL client:', toSafeDatabaseErrorCode(err));
     });
   }
 
@@ -44,7 +59,7 @@ export async function checkDatabaseConnection(): Promise<{ connected: boolean; l
   } catch (err) {
     return {
       connected: false,
-      error: err instanceof Error ? err.message : 'UNKNOWN_DATABASE_ERROR',
+      error: toSafeDatabaseErrorCode(err),
     };
   }
 }

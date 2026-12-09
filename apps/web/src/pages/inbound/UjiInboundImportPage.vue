@@ -200,7 +200,9 @@ async function cancelBatch() {
   successMessage.value = '';
   try {
     const response = await apiClient.post<{ batch_id: string; state: 'CANCELLED' }>(
-      `/imports/${encodeURIComponent(batch.value.batch_id)}/cancellation`, {}, { responseFormat: 'envelope' },
+      `/imports/${encodeURIComponent(batch.value.batch_id)}/cancellation`,
+      { reason: 'Dibatalkan oleh pengguna melalui layar impor UJI.' },
+      { responseFormat: 'envelope' },
     );
     batch.value = { ...batch.value, status: response.data.state };
     preview.value = null;
