@@ -1,7 +1,7 @@
 # Development Handoff — SIRIS (Sprint 4 / 9 Desember 2026)
 
 Branch kerja: `feature/adam-sprint4-vertical-integration`
-HEAD sesi terakhir yang dilaporkan: `1889d81`; sesi ini menambah API-01 idempotency.
+HEAD aktual: `080caf3`; branch ahead 12+ commit, belum di-push.
 Remote state: ahead 6 commit dari `origin`, belum di-push (sesi ini tidak mengubah ini).
 
 ## Ringkasan sesi terakhir
@@ -32,3 +32,14 @@ Remote state: ahead 6 commit dari `origin`, belum di-push (sesi ini tidak mengub
 4. Hubungkan UC-11/UC-13 dengan keputusan skema dan kebijakan run.
 
 Lihat `development-docs/NEXT_TASKS.md` dan `development-docs/PM_DECISION_REGISTER.md`.
+
+## Pembaruan handoff terakhir
+
+- Commit baru: `cc2afe1` (replay/konkurensi API-01), `f78560a` (API-04/API-05),
+  `4b622e2` (cutoff lock), `877bfc8` (dokumentasi/regresi UC-16), `080caf3`
+  (katalog audit kanonik `import.*`).
+- Verifikasi: typecheck API/Web PASS; ESLint PASS; vitest terfokus 27 file /
+  249 tes PASS. PostgreSQL NOT RUN; inventory migration per environment BLOCKED.
+- Cutoff lock sudah tersedia tetapi tidak dipanggil writer (domain commit belum
+  disetujui). Rekomendasi PM-003/domain commit ada di `PM_DECISION_REGISTER.md`.
+- Empat file untracked tetap dipertahankan; tidak ada push/merge/PR approval.

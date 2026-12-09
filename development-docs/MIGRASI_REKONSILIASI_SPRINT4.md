@@ -98,3 +98,41 @@ Branch ini mempertahankan rantai 004–009 dan tidak mengadopsi skema PR #71
 tanpa rekonsiliasi. Penjaga urutan ada di
 `tests/integration/database/migration-sequence.test.ts` (tidak menggantikan
 verifikasi PostgreSQL).
+
+## Inventory berbasis bukti (9 Desember 2026, tanpa koneksi database)
+
+- Baseline `bbc66f2` **ada secara lokal** (SHA lengkap
+  `bbc66f2367f6cef6ad0a06e556785c8f0f5ada98`) dan merupakan ancestor dari
+  `origin/feature/SRS-52-commit-idempotency-fase-b` (`3269cf7`). Rantai baseline
+  memuat `004_audit_lineage.sql`, `005_cutoff_time_nullable.sql`,
+  `006_import_staging_sources.sql`, `007_audit_append_only_hardening.sql`,
+  `008_cutoff_uji_guards.sql`, `recovery/005_restore_cutoff_time_required.sql`,
+  dan `proposed/012_import_commit_idempotency.sql` (tidak diterapkan).
+- Rantai #77 pada branch kerja: `004_z_auth_sessions.sql` (`2b044f4`),
+  `005_uji_import_preview_persistence.sql`/`006`/`007` (`0edd2fd`),
+  `008_uji_audit_events.sql`/`009_audit_batch_reference.sql` (`f57b2c1`),
+  `010_uji_idempotency_stage.sql` (`475839c`). Blob `001`–`003` identik di
+  baseline dan branch kerja.
+- `scripts/migrate.mjs` mencatat ledger berdasarkan **nama file** tanpa
+  checksum. Jika dua environment memiliki blob berbeda dengan nama `004`–`008`
+  yang sama, runner dapat melewati re-aplikasi tanpa terdeteksi. Pemeriksaan
+  `siris_schema_migrations` per environment **BLOCKED/NOT RUN**.
+- Risiko deterministik dari teks SQL: `010` menghapus seluruh UNIQUE pada
+  `idempotency_records`, termasuk `idempotency_records_idempotency_key_key`
+  dari `001`. `proposed/012` pada baseline mensyaratkan constraint global
+  tersebut dan akan gagal (`IDEMPOTENCY012_GLOBAL_UNIQUE_DRIFT`) jika dijalankan
+  setelah `010`. `012` juga mengharapkan `request_hash`, `batch_id`, dan status
+  `SUCCEEDED`, sedangkan kode saat ini memakai `response_payload` dan
+  `COMPLETED`. Penomoran akhir `010`–`012` belum diputuskan PM.
+- Katalog aksi: baseline `004` hanya menerima `import.*`/`auth.*`/dll, sedangkan
+  `008` branch kerja hanya membatasi panjang 1–64. Sejak `080caf3`, writer
+  memakai aksi kanonik `import.*`; event `IMPORT_*` lama tetap dibaca.
+- `cutoff_contexts` di branch kerja (`001:42-51`) memakai `cutoff_date DATE`,
+  `cutoff_time TIME NOT NULL`, `status` tanpa CHECK; baseline `005`/`008`
+  mengubah `cutoff_time` nullable dan menambah CHECK `SIMULATED`. Perbedaan ini
+  harus direkonsiliasi sebelum cutoff writer diaktifkan.
+- Tidak ada `DROP TABLE`, `DROP COLUMN`, `TRUNCATE`, atau `DELETE FROM` tabel
+  aplikasi pada `001`–`010`. Yang dihapus hanya constraint/trigger terverifikasi
+  (`003`, `008`, `009`, `010`). Status data nyata tetap **BLOCKED/NOT RUN**.
+- Eksekusi `npm run migrate`, runtime `003`/`008`/`010`, dan isi ledger tidak
+  dijalankan karena `DATABASE_MIGRATION_URL` tidak tersedia (hanya `.env.example`).

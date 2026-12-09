@@ -12,7 +12,7 @@ Terakhir diperbarui: 9 Desember 2026
 
 ## Tugas yang menunggu keputusan PM
 
-1. Domain commit API-04 (PM-003) — menunggu contract alignment aman.
+1. Domain commit API-04 (DOMAIN-COMMIT, belum diberi ID final) — menunggu kontrak dan schema target.
 2. Katalog aksi audit kanonik `import.*` dan enam kode penolakan bisnis #22.
 
 ## Tugas selesai pada sesi terakhir
@@ -23,6 +23,12 @@ Terakhir diperbarui: 9 Desember 2026
   + audit `DENIED` tanpa referensi batch, race check `BATCH_STATE_CHANGED`.
 
 ## Tugas lanjutan yang tidak terblokir
+
+- Katalog audit kanonik `import.*` untuk writer selesai (`080caf3`); histori
+  `IMPORT_*` tetap dibaca. Enam kode penolakan #22 tidak dijadikan `reason_code`
+  tanpa perubahan allowlist.
+- Inventory migration berbasis git/SQL selesai dan dicatat; verifikasi ledger
+  environment tetap BLOCKED.
 
 - Hubungkan `cutoff-lock.ts` ke commit writer setelah PM-003 menetapkan DTO dan
   aturan commit; jalankan tes cutoff transaksional dengan PostgreSQL.

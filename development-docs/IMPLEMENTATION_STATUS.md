@@ -2,7 +2,7 @@
 
 Terakhir diperbarui: 9 Desember 2026
 Branch: `feature/adam-sprint4-vertical-integration`
-Basis commit: `4b622e2` (di atas `f78560a`, `cc2afe1`, `475839c`, `1889d81`).
+Basis commit: `080caf3` (di atas `877bfc8`, `4b622e2`, `f78560a`, `cc2afe1`, `475839c`, `1889d81`).
 
 Dokumen ini mencatat kondisi implementasi aktual. Status QA/E2E/UAT/rilis **tidak** dinyatakan di sini.
 
@@ -155,7 +155,7 @@ UAT PASS, atau rilis.
   `reference_revision_status = 'SOURCE REQUIRED'`, dan tidak ada penyimpanan
   revision selain `reference_snapshot_hash`. Preview tersimpan tidak cukup
   untuk dijadikan source of truth; ketergantungan tetap dicatat.
-- Milestone F (domain commit): BLOCKED oleh keputusan PM-003 untuk DTO commit,
+- Milestone F (domain commit): BLOCKED oleh keputusan DOMAIN-COMMIT (belum diberi ID final) untuk DTO commit,
   aturan duplicate/replay, dan otorisasi final. Tidak ada business rule fiktif
   yang ditambahkan. Helper cutoff sudah siap dipakai setelah keputusan tersedia.
 - Audit #22: enam penolakan bisnis
@@ -164,6 +164,25 @@ UAT PASS, atau rilis.
   pada #22 sengaja **tanpa** `reason_code` karena tidak ada padanan tepat di
   allowlist #22. Menambahkannya sebagai `reason_code` baru memerlukan keputusan
   perubahan allowlist; kode di atas tidak ditebak.
+
+## Pembaruan 9 Desember 2026 — audit kanonik, inventory, dan kesiapan commit
+
+- **Audit (PM-002):** writer kini memakai `import.stage`, `import.validate`,
+  `import.cancel` (`080caf3`); `AUDIT_ACTIONS` menerima juga `IMPORT_*` lama
+  agar histori tetap dapat dibaca/filter. pencarian audit validasi menerima
+  kedua nama. Enam penolakan bisnis #22 sengaja tanpa `reason_code`.
+- **Cutoff (Milestone D):** `cutoff-lock.ts` menyediakan kunci `FOR SHARE`, cek
+  warehouse/mode/status dan wrapper transaksi, tetapi **belum dipanggil writer**
+  karena domain commit belum diizinkan. Status integrasi: PARTIAL/PREPARED.
+- **Migration inventory:** bukti berbasis git dan SQL tercatat di
+  `MIGRASI_REKONSILIASI_SPRINT4.md`; `bbc66f2` ada secara lokal. Risiko tinggi:
+  `010` menghapus UNIQUE global yang disyaratkan `proposed/012` baseline dan
+  ledger migrasi hanya memakai nama file. Tidak ada environment yang diverifikasi.
+- **PostgreSQL:** **BLOCKED/NOT RUN**. `DATABASE_MIGRATION_URL` dan
+  `SIRIS_RUN_PG_IMPORT_TESTS` tidak tersedia; tidak ada klaim runtime PASS.
+- **DOMAIN-COMMIT:** rekomendasi untuk PM adalah menunda writer sampai kontrak,
+  schema target, replay, dan otorisasi final ditetapkan; detail opsi ada di
+  `PM_DECISION_REGISTER.md`.
 
 ## Langkah berikutnya
 
