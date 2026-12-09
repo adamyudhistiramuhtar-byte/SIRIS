@@ -68,6 +68,10 @@ export const NAVIGATION_GROUPS: readonly NavGroup[] = [
     title: 'Pengawasan',
     items: [{ name: 'Audit Proses', path: '/audit', icon: ShieldCheck, ucId: 'UC-15' }],
   },
+  {
+    title: 'Validasi',
+    items: [{ name: 'Validasi Impor', path: '/imports/validation', icon: ShieldCheck, ucId: 'UC-16' }],
+  },
 ];
 
 /** Menu yang boleh tampil untuk role dan mode ini; grup tanpa item disembunyikan. */

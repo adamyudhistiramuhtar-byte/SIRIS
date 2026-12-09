@@ -2,7 +2,7 @@
 
 Terakhir diperbarui: 9 Desember 2026
 Branch: `feature/adam-sprint4-vertical-integration`
-Basis commit: `842276c` (di atas `f57b2c1`)
+Basis commit: `7ebe7d8` (di atas `842276c`); sesi ini menambah layar validasi UC-16.
 
 Dokumen ini mencatat kondisi implementasi aktual. Status QA/E2E/UAT/rilis **tidak** dinyatakan di sini.
 
@@ -20,7 +20,7 @@ Dokumen ini mencatat kondisi implementasi aktual. Status QA/E2E/UAT/rilis **tida
 | UC-12 | Rekonsiliasi stok (pratinjau hanya-baca) | `GET /api/v1/inventory/reconciliation` (engine `reconciliation-engine` + `reconciliation-preview`) | `ReconciliationPreviewPage.vue` | `reconciliation-routes.test.ts`, `ReconciliationPreviewPage.spec.ts` |
 | UC-14 | Metrik persediaan (I-VAR) | `GET /api/v1/inventory/metrics` (engine `inventory-metrics/i-var`) | `InventoryMetricsPage.vue` | `metrics-routes.test.ts`, `InventoryMetricsPage.spec.ts` |
 | UC-15 | Audit proses (staging/validasi/pembatalan, termasuk kegagalan/penolakan) | `audit/audit.repository.ts`, `modules/audit/audit.routes.ts`, `modules/imports/imports.routes.ts` | `AuditEventsPage.vue` | `audit-repository.test.ts`; unit/integration tersedia |
-| UC-16 | Validasi impor | `modules/import-validation/*`, terintegrasi ke preview | — | `import-validation.test.ts` |
+| UC-16 | Validasi impor (layar UJI) | `modules/imports/*`, `modules/import-validation/*`, endpoint staging UJI | `ImportValidationPage.vue` (`/imports/validation`) | `ImportValidationPage.spec.ts`, `import-validation.test.ts` |
 
 Catatan batas yang dijaga:
 

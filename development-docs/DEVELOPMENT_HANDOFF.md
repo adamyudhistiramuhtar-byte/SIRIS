@@ -1,0 +1,34 @@
+# Development Handoff — SIRIS (Sprint 4 / 9 Desember 2026)
+
+Branch kerja: `feature/adam-sprint4-vertical-integration`
+HEAD sesi ini: `7ebe7d8`
+Remote state: ahead 6 commit dari `origin`, belum di-push (sesi ini tidak mengubah ini).
+
+## Ringkasan sesi terakhir
+
+1. Recovery state: branch, HEAD, untracked files, migrasi, dan kontrak dipastikan.
+2. Perbaikan keamanan/otorisasi: redaksi log error, siklus sesi login sukses, re-check
+   otorisasi transaksional `FOR SHARE`, body pembatalan `{ reason }`, dan penolak wildcard
+   `ALLOWED_ORIGIN`. Tes terfokus lulus; PostgreSQL belum dijalankan.
+3. Penyelesaian akses UC-16: layar validasi impor baru (`/imports/validation`) berbasis
+   endpoint staging UJI yang sudah ada, tanpa commit. Route, navigasi, dan matriks akses
+   diperbarui bersama tes terkait.
+
+## Status implementasi saat ini
+
+- UC-01, UC-02, UC-03, UC-09, UC-10: staging + validasi + audit + preview + pembatalan.
+- UC-07, UC-08, UC-12, UC-14: backend/komponen sebagian nyata (fixture UJI untuk metrik dan
+  rekonsiliasi; history inbound masih fixture).
+- UC-15: kegagalan/penolakan audit tercatat; verifikasi PostgreSQL menyusul.
+- UC-16: layar validasi baru; backend domain commit/tabel domain belum tersedia.
+- UC-04, UC-05, UC-06, UC-11, UC-13: placeholder/terblokir karena keputusan PM atau sumber
+  yang belum ada.
+
+## Hal yang perlu dilakukan berikutnya
+
+1. Tunggu keputusan PM pada PM-001..PM-005 sebelum integrasi migrasi/PR #71.
+2. Selesaikan API-04 (domain commit) dan API-01 (idempotency) setelah keputusan Adam.
+3. Hubungkan UC-04/UC-05 ke source dan aturan bisnis final.
+4. Hubungkan UC-11/UC-13 dengan keputusan skema dan kebijakan run.
+
+Lihat `development-docs/NEXT_TASKS.md` dan `development-docs/PM_DECISION_REGISTER.md`.

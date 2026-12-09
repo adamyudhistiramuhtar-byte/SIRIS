@@ -27,7 +27,8 @@ export type PageUcId =
   | 'UC-12'
   | 'UC-13'
   | 'UC-14'
-  | 'UC-15';
+  | 'UC-15'
+  | 'UC-16';
 
 export const USER_ROLES: readonly UserRole[] = [
   'PURCHASING',
@@ -45,7 +46,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 
 /** Halaman yang diizinkan per role (§6.1 dan §10.2). */
 export const PAGE_ACCESS: Record<UserRole, readonly PageUcId[]> = {
-  PURCHASING: ['UC-01', 'UC-02', 'UC-04', 'UC-05', 'UC-06', 'UC-07', 'UC-08'],
+  PURCHASING: ['UC-01', 'UC-02', 'UC-04', 'UC-05', 'UC-06', 'UC-07', 'UC-08', 'UC-16'],
   WAREHOUSE: [
     'UC-03',
     'UC-04',
@@ -58,6 +59,7 @@ export const PAGE_ACCESS: Record<UserRole, readonly PageUcId[]> = {
     'UC-13',
     'UC-14',
     'UC-15',
+    'UC-16',
   ],
   PRODUCTION: ['UC-06'],
   MANAGEMENT: ['UC-08', 'UC-13', 'UC-14'],

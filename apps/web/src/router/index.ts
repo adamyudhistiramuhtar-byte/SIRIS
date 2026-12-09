@@ -10,6 +10,7 @@ import InventoryMetricsPage from '../pages/inventory/InventoryMetricsPage.vue';
 import ReconciliationPreviewPage from '../pages/inventory/ReconciliationPreviewPage.vue';
 import AuditEventsPage from '../pages/AuditEventsPage.vue';
 import ForbiddenPage from '../pages/ForbiddenPage.vue';
+import ImportValidationPage from '../pages/ImportValidationPage.vue';
 import { sessionStore } from '../shared/session/session-context';
 import { FORBIDDEN_ROUTE_NAME, installAccessGuard } from './access-guard';
 
@@ -234,6 +235,18 @@ const routes: RouteRecordRaw[] = [
           ucId: 'UC-15',
           sprint: 'Sprint 3',
           role: 'Warehouse',
+        },
+      },
+      {
+        path: 'imports/validation',
+        name: 'import-validation',
+        component: ImportValidationPage,
+        meta: {
+          title: 'Validasi Impor',
+          description: 'Jalankan validasi internal batch impor UJI dan baca preview tersimpan',
+          ucId: 'UC-16',
+          sprint: 'Sprint 3',
+          role: 'Purchasing, Warehouse',
         },
       },
     ],
