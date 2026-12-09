@@ -60,7 +60,7 @@ const IMPORT_WIZARD: ModuleDependency = {
 const IMPORT_UC01_FLOW: ModuleDependency = {
   label: 'Alur impor layar UC-01 (SRS-82)',
   state: 'MENUNGGU_REVIEW',
-  note: 'Halaman impor ada di PR #11 dan memakai ReferenceImportFlow sendiri, belum memakai ImportWizard dari PR #17. Penyambungannya dikerjakan Adam di SRS-82 dan belum masuk develop.',
+  note: 'Halaman impor ada di PR #11 dan memakai ReferenceImportFlow sendiri, belum memakai ImportWizard dari PR #17. Penyambungannya dikerjakan Adam di SRS-82 dan belum masuk develop. Route UC-01 sengaja tidak diubah oleh SRS-62 agar tidak menimpa halaman impor tersebut.',
 };
 
 const IMPORT_COMMIT: ModuleDependency = {

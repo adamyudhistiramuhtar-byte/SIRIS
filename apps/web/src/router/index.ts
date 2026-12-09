@@ -3,6 +3,7 @@ import AppShell from '../layouts/AppShell.vue';
 import HomePage from '../pages/HomePage.vue';
 import LoginPage from '../pages/LoginPage.vue';
 import ModuleStatusPage from '../pages/ModuleStatusPage.vue';
+import PlaceholderPage from '../pages/PlaceholderPage.vue';
 import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
 import ForbiddenPage from '../pages/ForbiddenPage.vue';
 import { sessionStore } from '../shared/session/session-context';
@@ -46,7 +47,10 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/import-reference',
         name: 'inbound-import-reference',
-        component: ModuleStatusPage,
+        // Sengaja tidak memakai ModuleStatusPage dan tetap seperti develop: route ini milik halaman
+        // impor UC-01 (PR #11) dan penyambungannya di SRS-82. Mengganti komponen di sini akan
+        // konflik atau menimpa halaman tersebut. Ganti hanya lewat PR #11 atau SRS-82.
+        component: PlaceholderPage,
         meta: {
           title: 'Impor Referensi Inbound',
           description: 'Impor referensi PO/Inbound EXPECTED dari Erasoft',

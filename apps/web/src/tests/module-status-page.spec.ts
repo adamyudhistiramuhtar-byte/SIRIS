@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import ModuleStatusPage from '../pages/ModuleStatusPage.vue';
+import PlaceholderPage from '../pages/PlaceholderPage.vue';
 import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
 import { router } from '../router';
 import { FORBIDDEN_ROUTE_NAME } from '../router/access-guard';
@@ -84,13 +85,27 @@ describe('registri modul', () => {
 });
 
 describe('route UC-01 sampai UC-15', () => {
-  it('semua use case punya route dan tidak ada yang placeholder', () => {
+  // UC-01 dikecualikan: route-nya milik halaman impor PR #11 dan SRS-82, jadi SRS-62 tidak
+  // mengganti komponennya (arahan PM, 9 Des). Selain UC-01, tidak ada route yang placeholder.
+  const EXPECTED_COMPONENT: Partial<Record<PageUcId, unknown>> = {
+    'UC-01': PlaceholderPage,
+    'UC-07': InboundHistoryPage,
+  };
+
+  it('semua use case punya route; selain UC-01 tidak ada yang placeholder', () => {
     for (const uc of ALL_UCS) {
       const record = routeFor(uc);
       expect(record, uc).toBeDefined();
       const component = record?.components?.default;
-      expect(component, uc).toBe(uc === 'UC-07' ? InboundHistoryPage : ModuleStatusPage);
+      expect(component, uc).toBe(EXPECTED_COMPONENT[uc] ?? ModuleStatusPage);
     }
+  });
+
+  it('route UC-01 tidak ditimpa ModuleStatusPage dan tetap bernama inbound-import-reference', () => {
+    const record = routeFor('UC-01');
+    expect(record?.name).toBe('inbound-import-reference');
+    expect(record?.path).toBe('/inbound/import-reference');
+    expect(record?.components?.default).not.toBe(ModuleStatusPage);
   });
 
   describe.each(MODULE_UCS)('%s', (uc) => {
