@@ -5,8 +5,10 @@ Terakhir diperbarui: 9 Desember 2026
 ## Tugas independen yang sedang dikerjakan
 
 1. Layar validasi UC-16 (`apps/web/src/pages/ImportValidationPage.vue`) + route
-   `/imports/validation`, navigasi, matriks akses, dan tes terkait. Status: **PARTIAL →
-   implementation branch sekarang memiliki layar UC-16 yang berbasis backend nyata**.
+   `/imports/validation`, navigasi, matriks akses, dan tes terkait. Status: **selesai pada
+   `1889d81`**.
+2. API-01 idempotency `import.stage` (migration `010`, backend idempotency-aware staging,
+   frontend key UUID v4 + conflict handling, tes). Status: **selesai pada sesi terakhir ini**.
 
 ## Tugas yang menunggu keputusan PM
 

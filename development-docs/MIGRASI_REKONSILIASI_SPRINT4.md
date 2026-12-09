@@ -63,6 +63,13 @@ Artinya nomor 004+ **belum pernah** menjadi bagian `develop`.
    `lockStageScope` dari `staging.repository.js`; ekspor tersebut tidak ada pada
    rantai branch ini.
 
+## Keputusan PM terbaru (baseline kerja, 9 Desember 2026)
+
+- PM memilih `bbc66f2` dari PR #71 sebagai baseline migration yang diprioritaskan.
+- Fitur dari jalur #77 yang masih diperlukan harus direkonsiliasi ke forward-only migration setelah baseline tersebut.
+- Nomor migration rancangan Amel `009`–`012` belum final; nomor final ditentukan berdasarkan urutan migrasi aktual saat integrasi ke `develop`.
+- Branch kerja ini kini memiliki migrasi baru `010_uji_idempotency_stage.sql` untuk scope idempotency actor-scoped; migrasi ini tidak menyentuh `001`–`009`.
+
 ## Rekomendasi teknis (perlu persetujuan PM)
 
 Jalur forward-only yang paling kecil risikonya:

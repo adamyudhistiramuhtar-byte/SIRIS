@@ -1,7 +1,7 @@
 # Development Handoff — SIRIS (Sprint 4 / 9 Desember 2026)
 
 Branch kerja: `feature/adam-sprint4-vertical-integration`
-HEAD sesi ini: `7ebe7d8`
+HEAD sesi terakhir yang dilaporkan: `1889d81`; sesi ini menambah API-01 idempotency.
 Remote state: ahead 6 commit dari `origin`, belum di-push (sesi ini tidak mengubah ini).
 
 ## Ringkasan sesi terakhir

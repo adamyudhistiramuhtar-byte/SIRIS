@@ -1,35 +1,37 @@
 # Register Keputusan Produk — SIRIS
 
-Terakhir diperbarui: 9 Desember 2026
+Terakhir diperbarui: 9 Desember 2026 (sesi terakhir)
 Branch: `feature/adam-sprint4-vertical-integration`
-Status keputusan: **perlu konfirmasi Adam (Product Owner) sebelum finalisasi implementasi**
+HEAD sesi terakhir: `1889d81` (sesi ini menambah implementasi API-01 idempotency)
 
-Dokumen ini mempertahankan keputusan PM yang belum diambil. Semua keputusan di bawah ini
-merupakan keputusan yang diperlukan oleh arsitektur atau kontrak yang belum disepakati;
-keputusan bernilai PM wajib diberikan oleh Adam sebelum implementasi tersebut dianggap final.
+Status keputusan: keputusan PM pada prompt terakhir menjadi baseline kerja.
 
-## Daftar keputusan
+## Keputusan PM terbaru (baseline kerja terkini)
 
-| ID | Judul | Terkait | Status saat ini |
+| ID | Keputusan | Status implementasi | Catatan |
 |---|---|---|---|
-| PM-001 | Migrasi dan baseline skema audit | SRS-44/SRS-49/PR #71 | **OPEN** — migrasi kanonik 001–009 dipertahankan pada branch ini; keputusan audit baseline perlu Adam |
-| PM-002 | API-01 request key / idempotency | SRS-52/PR #17 | **OPEN** — mitigasi sementara PR #17 dipertahankan; kontrak permanen menunggu persetujuan Adam |
-| PM-003 | API-04 domain commit | SRS-52/PR #71 | **OPEN** — domain writer commit dan tabel target belum ada pada migrasi aktif |
-| PM-004 | API-05 pembatalan dan reason | DOC-09/SRS-52 | **OPEN** — `{ reason }` kini diterima pada implementation branch ini; perilaku repeat cancellation perlu konfirmasi PM |
-| PM-005 | Siklus hidup batch (STAGED vs VALIDATED) | DOC-08/DOC-09/SRS-52 | **OPEN** — implementation branch mempertahankan `STAGED`; `VALIDATED` belum dipakai sebagai status operasi pada flow aktif |
-| PM-006 | Dependensi UC-04/UC-05 | OD-06/CF-06 | **OPEN** — aturan delay/mismatch dan prioritas notifikasi belum final |
-| PM-007 | Sumber referensi Work Order | SRS-34/UC-06 | **OPEN** — sumber materi WO belum tersedia |
-| PM-008 | Bukti stok (UC-11) | DOC-07/SRS-52 | **OPEN** — skema, penyimpanan, dan izin bukti belum disetujui |
-| PM-009 | Riwayat rekonsiliasi (UC-13) | D-05/D-06 | **OPEN** — persistensi run/line dan kebijakan latest run belum diputuskan |
-| PM-010 | Otorisasi dan cutoff commit | SRS-36/SRS-47/48 | **OPEN** — kebijakan owner-only, re-check `FOR SHARE`, dan cutoff re-check pada commit perlu keputusan final |
+| PM-001 | Baseline migration diprioritaskan dari PR #71 pada `bbc66f2`. | DECIDED (baseline kerja). | Branch kerja ini mempertahankan rantai kanonik `001`–`009`; migration baru `010` ditulis ulang sebagai forward-only untuk idempotency. |
+| PM-002 | Katalog audit canonical `import.*` dari jalur SRS-52/PR #22. | DECIDED (baseline kerja). | Implementasi event stage sekarang memakai `import.stage` via `idempotency_records`; konflik fingerprint -> `IDEMPOTENCY_CONFLICT`. |
+| PM-003 | API-01 idempotency untuk `import.stage` disetujui. | APPROVED; implementasi branch sesi ini (backend + frontend + migration 010 + tes). | Kontrak: header `Idempotency-Key`, UUID v4, replay -> HTTP 200, request baru -> HTTP 201, fingerprint beda -> HTTP 409 `IDEMPOTENCY_CONFLICT`. |
+| PM-004 | API-04 status database legacy `VALIDATED` dipetahankan; domain/API memakai `PREVIEW_READY`. | DECIDED (baseline kerja). | Mapping `DB VALIDATED` <-> `Domain/API PREVIEW_READY` menjadi acuan. |
+| PM-005 | API-05 pembatalan wajib `{ "reason": string }`. | DECIDED (baseline kerja). | Terimplementasi pada branch sesi sebelumnya (`INVALID_CANCELLATION_REQUEST`, audit `context_safe.reason`). |
+| PM-006 | Owner-only commit tetap baseline; mode ACTUAL ditolak. | DECIDED (baseline kerja). | Re-check otorisasi transaksional `FOR SHARE` terimplementasi; ACTUAL tetap dinonaktifkan. |
+| PM-007 | Preview/reference tetap `SOURCE_REQUIRED`. | DECIDED (baseline kerja). | Layar UC-16 tidak mengubah status ini. |
+
+## Daftar keputusan sebelumnya yang masih terbuka
+
+| ID | Judul | Status |
+|---|---|---|
+| PM-008 | Bukti stok (UC-11) | OPEN |
+| PM-009 | Riwayat rekonsiliasi (UC-13) | OPEN |
+| PM-010 | Otorisasi dan cutoff commit | OPEN |
 
 ## Catatan implementasi yang sedang berjalan tanpa menuntut keputusan PM
 
-- Re-check otorisasi transaksional (`FOR SHARE`) sudah diterapkan pada staging
-  create/validation/cancellation pada `apps/api/src/modules/imports/*`.
+- Re-check otorisasi transaksional (`FOR SHARE`) sudah diterapkan pada staging create/validation/cancellation.
 - Redaksi log error dan siklus sesi login sukses/kegagalan sudah diterapkan.
 - Body pembatalan wajib `{ reason }` dan tercatat pada `context_safe`.
-- Layar validasi UC-16 (`/imports/validation`) kini tersedia, berbasis endpoint
-  staging UJI yang sudah ada, dan tidak menawarkan commit.
+- Layar validasi UC-16 (`/imports/validation`) kini tersedia, berbasis endpoint staging UJI yang sudah ada, dan tidak menawarkan commit.
+- Idempotency API-01 (`import.stage`) kini terimplementasi pada backend (migration `010_uji_idempotency_stage.sql`, idempotency-aware `createBatch`, `IDEMPOTENCY_CONFLICT`) dan frontend (key UUID v4 + header `Idempotency-Key`, conflict handling). Tes terfokus lulus.
 
-Semua item di atas tetap membutuhkan persetujuan Adam sebelum menjadi baseline final.
+Semua keputusan PM baru pada prompt terakhir menjadi baseline kerja. Kekurangan keputusan PM yang masih memblokir integrasi domain commit, bukti stok, dan riwayat rekonsiliasi tetap harus disampaikan secara eksplisit sebelum implementasi tersebut dianggap final.

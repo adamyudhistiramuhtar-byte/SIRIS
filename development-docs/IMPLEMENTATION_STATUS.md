@@ -91,6 +91,19 @@ Tabrakan nomor/nama/skema migrasi dengan PR #71 didokumentasikan di
 rantai `004`–`009`. Keputusan katalog aksi audit, lineage `source_row_id`, dan
 status `VALIDATED` memerlukan persetujuan Product Manager.
 
+## Pembaruan 9 Desember 2026 — API-01 idempotency import.stage
+
+- Migration baru: `database/migrations/010_uji_idempotency_stage.sql` (forward-only, scope
+  `UNIQUE (actor_id, action_type, idempotency_key)`).
+- Backend: `apps/api/src/modules/imports/import-staging.repository.ts` kini
+  idempotency-aware (`computeImportStageFingerprint`, replay via `idempotency_records`,
+  conflict `IDEMPOTENCY_CONFLICT`) pada `createBatch`; route menerima header
+  `Idempotency-Key` dan fingerprint operasi.
+- Frontend: `UjiInboundImportPage.vue` membuat key UUID v4 per upaya upload, mengirim
+  `Idempotency-Key`, dan menangani `409 IDEMPOTENCY_CONFLICT`.
+- Tes terfokus: `apps/api/src/modules/imports/import-staging.repository.test.ts`,
+  `apps/web/src/tests/UjiInboundImportPage.spec.ts`.
+
 ## Langkah berikutnya
 
 1. Setelah OD-06/CF-06 ditutup, hubungkan UC-04/UC-05 ke engine metrik dan audit yang ada.

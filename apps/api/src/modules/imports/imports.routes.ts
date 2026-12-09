@@ -12,7 +12,7 @@ import { appendAuditEvent, recordAuditEvent, type AuditAction, type AuditOutcome
 import { env } from '../../config/env.js';
 import { getDbPool } from '../../shared/db/pool.js';
 import { FixtureSourceAdapter } from './fixture-source-adapter.js';
-import { PostgresImportStagingRepository, sourceHash } from './import-staging.repository.js';
+import { PostgresImportStagingRepository, computeImportStageFingerprint, sourceHash } from './import-staging.repository.js';
 import { PostgresImportPreviewService } from './import-preview.service.js';
 import { importKinds, StageError, stageMetadata, type ImportKind, type StageActor, type StageMetadata } from './staging-contract.js';
 
@@ -187,10 +187,30 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       }
       assertMetadataMatchesFixture(metadata, parsed.metadata);
       const repository = new PostgresImportStagingRepository(dependencies.getPool());
+      const idempotencyKeyHeader = req.get('idempotency-key');
+      const idempotencyKey = idempotencyKeyHeader?.trim() ? idempotencyKeyHeader.trim() : null;
+      if (idempotencyKey && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+        throw new BadRequestError('Idempotency key tidak valid.', 'INVALID_IDEMPOTENCY_KEY');
+      }
       const staged = await repository.createBatch({
         actor, metadata, rows: parsed.rows, fileName: basename(file.originalFilename ?? 'uji-fixture.json'),
         fileSize: file.size, sourceAdapterVersion: parsed.source_adapter_version,
         sourceMetadata: parsed.metadata, sourceHash: sourceHash(bytes), correlationId: req.correlationId ?? randomUUID(),
+        idempotencyKey,
+        fingerprint: computeImportStageFingerprint({
+          kind: metadata.kind,
+          warehouseId: metadata.warehouse_id,
+          mode: 'UJI',
+          contractVersion: metadata.contract_version,
+          sourceAdapterVersion: parsed.source_adapter_version,
+          sourceHash: sourceHash(bytes),
+          sourceReference: metadata.source_reference,
+          sourceTimezone: metadata.source_timezone ?? null,
+          cutoffId: metadata.cutoff_id ?? null,
+          metadata,
+          rowCount: parsed.rows.length,
+        }),
+        idempotencyTtlSeconds: 86400,
       });
       res.status(201).json({ data: staged, meta: { correlation_id: req.correlationId } });
     } catch (error) {

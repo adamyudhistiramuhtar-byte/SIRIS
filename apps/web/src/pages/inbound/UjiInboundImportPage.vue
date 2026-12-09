@@ -61,6 +61,22 @@ type ImportHistoryItem = {
   created_at: string;
 };
 
+function generateIdempotencyKey(): string {
+  const cryptoRef = (globalThis as { crypto?: { randomUUID?: () => string; getRandomValues?: (array: Uint8Array) => Uint8Array } }).crypto;
+  if (!cryptoRef) return '';
+  const randomUUID = cryptoRef.randomUUID;
+  if (randomUUID) return randomUUID.call(cryptoRef) || '';
+  const getRandomValues = cryptoRef.getRandomValues;
+  const bytes = new Uint8Array(16);
+  if (getRandomValues) {
+    getRandomValues.call(cryptoRef, bytes);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+  return '';
+}
+
 const session = computed(() => sessionStore.state);
 const route = useRoute();
 const useCaseId = computed(() => route.meta.ucId as string);
@@ -76,6 +92,7 @@ const inputId = computed(() => `fixture-${props.kind.toLowerCase()}`);
 const file = ref<File | null>(null);
 const fixtureMetadata = ref<FixtureMetadata | null>(null);
 const batch = ref<StagedBatch | null>(null);
+const idempotencyKey = ref<string>('');
 const preview = ref<PersistedPreview | null>(null);
 const isLoading = ref(false);
 const busyAction = ref<'stage' | 'validate' | 'read' | 'cancel' | null>(null);
@@ -157,13 +174,24 @@ async function stageFixture() {
   const body = new FormData();
   body.set('metadata', JSON.stringify(metadata));
   body.set('file', file.value, file.value.name);
+  idempotencyKey.value = generateIdempotencyKey();
+  if (!idempotencyKey.value) {
+    unknownPreparation.value = true;
+    errorMessage.value = 'Idempotency key tidak dapat dibuat dengan secure random; unggahan dibatalkan.';
+    return;
+  }
   try {
-    const response = await apiClient.post<StagedBatch>('/imports', body, { responseFormat: 'envelope' });
+    const response = await apiClient.post<StagedBatch>('/imports', body, {
+      responseFormat: 'envelope',
+      headers: { 'Idempotency-Key': idempotencyKey.value },
+    });
     batch.value = response.data;
     successMessage.value = `Batch UJI ${batch.value.batch_id} tersimpan di staging (${batch.value.row_count} baris).`;
     void loadHistory();
   } catch (error) {
-    errorMessage.value = requestError(error);
+    errorMessage.value = error instanceof ApiClientError && error.statusCode === 409 && error.code === 'IDEMPOTENCY_CONFLICT'
+      ? 'Idempotency conflict: key ini sudah dipakai untuk payload berbeda pada upaya upload yang sama.'
+      : requestError(error);
     unknownPreparation.value = error instanceof ApiClientError && error.outcome === 'unknown';
   } finally {
     isLoading.value = false;
