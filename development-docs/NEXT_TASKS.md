@@ -50,3 +50,13 @@ Terakhir diperbarui: 9 Desember 2026
   rekonsiliasi nomor migrasi.
 - Menunggu environment: `DATABASE_MIGRATION_URL` / `SIRIS_RUN_PG_IMPORT_TESTS`
   untuk verifikasi transaksi dan ledger migrasi per environment.
+
+## Eksekusi terakhir (`7f8555d`)
+
+- Selesai: orkestrasi commit domain satu transaksi dengan writer fail-closed
+  untuk lima kind; cutoff lock terintegrasi di boundary; ledger migrasi
+  memiliki SHA-256 + drift check; proposal `011` disiapkan (tidak diterapkan).
+- Menunggu PM: lima keputusan per-kind (lihat `PM_DECISION_REGISTER.md`),
+  allowlist reason code #22, penomoran migrasi final, dan review owner schema.
+- Menunggu environment: PostgreSQL UJI disposable untuk 9 skenario transaksi;
+  saat ini NOT RUN dan tidak boleh diklaim PASS.

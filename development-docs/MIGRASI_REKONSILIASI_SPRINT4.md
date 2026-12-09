@@ -159,3 +159,22 @@ verifikasi PostgreSQL).
 - Status/cancellation: local memetakan `VALIDATED`↔`PREVIEW_READY` dan API-05
   reason wajib; #71 tidak memiliki route cancellation dan commit masih test
   double. Preview source tetap `SOURCE_REQUIRED` di kedua jalur.
+
+## Penyelesaian ledger dan proposal forward-only (commit `7f8555d`)
+
+- `scripts/migrate.mjs` menambah kolom `content_hash` pada
+  `siris_schema_migrations` (nullable), menghitung SHA-256 isi file, backfill
+  baris lama, dan menolak drift (`Migration content drift detected`) sebelum
+  melanjutkan. Ini menutup celah ledger berbasis nama-file untuk siklus
+  berikutnya; environment yang sudah punya baris tanpa hash tidak dapat
+  diverifikasi historisnya (evidence gap). Runtime tidak dijalankan.
+- `database/migrations/proposed/011_reconcile_idempotency_scope.sql`
+  disiapkan: memastikan `uq_idempotency_actor_action_key` dari `010` ada,
+  menolak kembalinya UNIQUE global `001`, dan menambah partial index
+  `(actor_id, action_type, idempotency_key) WHERE actor_id IS NOT NULL`.
+  File berada di folder `proposed/` sehingga tidak dipilih runner top-level.
+  Tidak diterapkan, tidak mengubah data.
+- `proposed/012` PR #71 tidak diterapkan. Jika diputuskan dipakai, tulis ulang:
+  hapus keharusan UNIQUE global, selaraskan status `COMPLETED`/`IN_PROGRESS`
+  dengan `SUCCEEDED`, dan tambah `request_hash`/`batch_id` via migrasi
+  forward-only terpisah setelah keputusan PM.

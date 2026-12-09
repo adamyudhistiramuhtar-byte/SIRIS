@@ -1,7 +1,7 @@
 # Development Handoff — SIRIS (Sprint 4 / 9 Desember 2026)
 
 Branch kerja: `feature/adam-sprint4-vertical-integration`
-HEAD aktual: `6edf3fd`; ahead 15 / behind 0 terhadap `origin/feature/adam-sprint4-vertical-integration` (`f57b2c1`); belum di-push.
+HEAD aktual: `7f8555d`; ahead 18 / behind 0 terhadap `origin/feature/adam-sprint4-vertical-integration` (`f57b2c1`); belum di-push.
 Remote state: ahead 6 commit dari `origin`, belum di-push (sesi ini tidak mengubah ini).
 
 ## Ringkasan sesi terakhir
@@ -55,3 +55,15 @@ Lihat `development-docs/NEXT_TASKS.md` dan `development-docs/PM_DECISION_REGISTE
   `IMPLEMENTATION_STATUS.md`.
 - `proposed/012` PR #71 tidak diterapkan; konflik dengan `010` tercatat di
   `MIGRASI_REKONSILIASI_SPRINT4.md`.
+
+## Handoff phase domain commit
+
+- Commit baru: `7f8555d` — orkestrasi commit domain fail-closed + 11 tes;
+  perubahan `scripts/migrate.mjs` (ledger SHA-256) dan proposal
+  `database/migrations/proposed/011_reconcile_idempotency_scope.sql`.
+- Kelima writer tetap `SOURCE_REQUIRED`; tidak ada tabel target di migrasi
+  `001`–`010`, tidak ada route commit yang diaktifkan, ACTUAL tetap ditolak.
+- Tes: typecheck API/Web PASS, ESLint PASS, vitest terfokus 27 file / 264 tes
+  PASS. PostgreSQL NOT RUN (tanpa Docker/pg_isready/env DB).
+- Enam kode penolakan #22 sudah bersumber persis; review owner schema #22
+  masih diperlukan untuk perubahan allowlist.

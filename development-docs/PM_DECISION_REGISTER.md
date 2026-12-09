@@ -2,7 +2,7 @@
 
 Terakhir diperbarui: 9 Desember 2026 (sesi terakhir)
 Branch: `feature/adam-sprint4-vertical-integration`
-HEAD sesi terakhir: `080caf3` (implementasi API-01, API-04, API-05, cutoff lock, katalog audit kanonik)
+HEAD sesi terakhir: `7f8555d` (orkestrasi commit domain fail-closed; ledger checksum; migrasi proposed)
 
 Status keputusan: keputusan PM pada prompt terakhir menjadi baseline kerja.
 
@@ -94,3 +94,21 @@ semua kind — tidak ada writer, tidak ada penandaan COMMITTED tanpa baris domai
 yang benar-benar tersimpan, dan tidak ada `proposed/012` yang diterapkan otomatis.
 Cutoff `FOR SHARE`, audit `import.commit`, owner-only, dan replay identik sudah
 siap sebagai boundary tetapi tidak diaktifkan sebelum keputusan PM.
+
+## Keputusan terfokus yang masih diperlukan per kind (DOMAIN-COMMIT)
+
+| Kind | Pertanyaan tepat untuk PM | Opsi | Rekomendasi | Konsekuensi teknis | Sumber |
+|---|---|---|---|---|---|
+| EXPECTED | Apakah `inbound_references` dan aturan kuantitas `expected_quantity >=0` vs `>0` disetujui? | (1) setujui CF-06 + tabel DOC-07; (2) tunda | Tunda | Tanpa keputusan, writer `SOURCE_REQUIRED`; tidak ada duplikat `source_ref` yang dibuat | `07_DATABASE_DESIGN.md:315-336,602`; `08_DATA_CONTRACT_IMPORT_SPECIFICATION.md:77-86`; `00_MASTER_DOCUMENTATION_INDEX.md:229` |
+| COMMITMENT | Apakah urutan event INITIAL/CHANGE, `recorded_at`, dan `inbound_id` wajib disetujui? | (1) setujui skema + aturan urutan; (2) tunda | Tunda | Tidak ada event CHANGE sintetis; `inbound_references` harus benar-benar COMMITTED lebih dulu | `07_DATABASE_DESIGN.md:338-356,603`; `08_DATA_CONTRACT_IMPORT_SPECIFICATION.md:90-98` |
+| RECEIVING | Apakah aturan closing OD-06 dan koreksi negatif disetujui? | (1) setujui OD-06; (2) tunda | Tunda | `is_closing` tidak boleh dibuat tanpa bukti; tidak ada mutasi pasca-closing | `07_DATABASE_DESIGN.md:358-377`; `08_DATA_CONTRACT_IMPORT_SPECIFICATION.md:102-112`; `NEXT_TASKS.md:40` |
+| STOCK | Apakah `stock_snapshots`/`stock_lines`/`stock_support_rows`, presisi, multi-UOM, dan CF-04 disetujui? | (1) migrasi forward-only `011+` + writer; (2) tunda | Tunda | `cutoff-lock` siap tetapi tidak boleh menulis; `system_quantity` hanya dari QTY AKHIR | `07_DATABASE_DESIGN.md:400-451,600-604`; `08_DATA_CONTRACT_IMPORT_SPECIFICATION.md:116-124`; `MIGRASI_DATABASE_SRS-44.md:72` |
+| COUNT | Apakah SRS-27 `count_sessions`/`count_lines`, `LockedBatch.cutoff_id`, dan duplikat material+UOM disetujui? | (1) setujui kontrak SRS-27 + nomor migrasi akhir; (2) tunda | Tunda | Tidak ada count line tanpa `is_counted` eksplisit; tidak ada `010` reserved yang dipakai sepihak | `07_DATABASE_DESIGN.md:453-487`; `SRS-27` ref `origin/feature/SRS-27-count-commit-writer`; `PM_DECISION_REGISTER.md:27` |
+
+Enam kode penolakan bisnis #22 sudah diambil persis dari
+`origin/feature/SRS-52-commit-idempotency-fase-b:development-docs/SERAH_TERIMA_PERSISTENCE_SRS-52.md:211-214`
+yaitu `IDEMPOTENCY_CONFLICT`, `PREVIEW_CHANGED`, `PREVIEW_EXPIRED`,
+`STATE_CONFLICT`, `WARNING_ACKNOWLEDGEMENT_OPEN`, `MODE_NOT_ENABLED`. Sumber
+yang sama menyatakan kode-kode ini sengaja **tanpa `reason_code`** karena tidak
+ada padanan di allowlist #22. Review independen dari schema owner #22 masih
+diperlukan sebelum allowlist diubah; tidak ada kode baru yang saya tambahkan.

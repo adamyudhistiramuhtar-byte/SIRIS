@@ -2,7 +2,7 @@
 
 Terakhir diperbarui: 9 Desember 2026
 Branch: `feature/adam-sprint4-vertical-integration`
-Basis commit: `6edf3fd` (di atas `be94fc9`, `080caf3`, `877bfc8`, `4b622e2`, `f78560a`, `cc2afe1`, `475839c`, `1889d81`).
+Basis commit: `7f8555d` (di atas `b4182d1`, `6edf3fd`, `be94fc9`, `080caf3`, `877bfc8`, `4b622e2`, `f78560a`, `cc2afe1`, `475839c`, `1889d81`).
 
 Dokumen ini mencatat kondisi implementasi aktual. Status QA/E2E/UAT/rilis **tidak** dinyatakan di sini.
 
@@ -230,6 +230,46 @@ juga menghapus reservation `IN_PROGRESS` (tidak ada state IN_PROGRESS permanen).
 Retensi hanya `expires_at` TTL; tidak ada deletion policy (OD-08). Proposal #71
 `012` membutuhkan UNIQUE global yang sudah dihapus `010`, kolom `request_hash`/
 `batch_id`, dan status `SUCCEEDED`; **jangan diterapkan otomatis**.
+
+## Pembaruan 9 Desember 2026 — orkestrasi commit domain dan ledger
+
+- `apps/api/src/modules/imports/domain-commit.ts` menyediakan orkestrasi satu
+  transaksi: lock batch `FOR UPDATE`, recheck otorisasi `FOR SHARE`, state
+  `VALIDATED` (= API `PREVIEW_READY`), fingerprint, cutoff `FOR SHARE` untuk
+  STOCK/COUNT, writer, audit `import.commit`, dan rollback. Kelima writer bawaan
+  (`EXPECTED`, `COMMITMENT`, `RECEIVING`, `STOCK`, `COUNT`) sengaja
+  **fail-closed `SOURCE_REQUIRED`** karena tabel target tidak ada di migrasi
+  `001`–`010`. Tidak ada route yang mengaktifkan commit domain.
+- Tes `domain-commit.test.ts` (11 tes) membuktikan: tidak ada INSERT ke tabel
+  domain, audit FAILURE/DENIED, non-owner 404 + `DENIED`, cutoff mismatch
+  memblokir writer, state/fingerprint/mode ditolak, rollback saat writer gagal,
+  dan writer test double menerima client transaksi yang sama.
+- `scripts/migrate.mjs` kini menyimpan `content_hash` (SHA-256) di ledger,
+  melakukan backfill untuk baris lama, dan **fail-closed** pada content drift.
+  Runtime migrate tetap **NOT RUN** (tidak ada DB).
+- `database/migrations/proposed/011_reconcile_idempotency_scope.sql` disiapkan
+  sebagai forward-only proposal (folder `proposed/`, tidak dibaca runner).
+  Tidak diterapkan ke environment mana pun.
+
+### Inventori environment dan evidence gap
+
+| Environment | Bukti yang diperiksa | Status |
+|---|---|---|
+| Working tree lokal | file migrasi `001`–`010`, SQL, `scripts/migrate.mjs` | PASS (statik) |
+| `origin/feature/adam-sprint4-vertical-integration` | `f57b2c1` (refs terverifikasi) | PASS (statik) |
+| `origin/develop` | `cf83dc4` | PASS (statik) |
+| PR #71 `3269cf7` | tree migrasi + `proposed/012` via git object | PASS (statik) |
+| Environment DB bersama | tidak ada koneksi, `DATABASE_MIGRATION_URL` kosong | BLOCKED / NOT RUN |
+| Isi ledger `siris_schema_migrations` | tidak tersedia | BLOCKED / NOT RUN |
+
+### Kesiapan PostgreSQL (belum dijalankan)
+
+Tidak ada Docker, `pg_isready`, atau variabel DB. Tes yang masih harus
+dijalankan pada schema UJI disposable (bukan database bersama): replay identik,
+conflict payload, concurrent duplicate, rollback reservation, commit/cancel
+race, ownership 404 + DENIED, cutoff lock + concurrent update, audit atomicity,
+dan writer domain setelah disetujui. Semua saat ini **NOT RUN**. Tes fake
+repository/unit tidak boleh disamakan dengan bukti runtime PostgreSQL.
 
 ## Langkah berikutnya
 
