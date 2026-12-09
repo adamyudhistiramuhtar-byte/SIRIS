@@ -53,7 +53,7 @@ Semua berkas ada di `apps/api/src/modules/import-commit/`.
 
 ### 2.1 Lokasi penting (file:baris)
 
-Nomor baris dicek di branch `feature/SRS-52-commit-idempotency-fase-b` pada HEAD revisi 0.4 dokumen ini. Revisi 0.4 hanya mengubah dokumen ini, sehingga baris kode sama dengan `3036828`. Bila kode berubah, perbarui tabel ini. Path modul relatif terhadap `apps/api/src/modules/import-commit/`.
+Nomor baris dicek ulang di branch `feature/SRS-52-commit-idempotency-fase-b` pada 9 Des 2026 (revisi 0.5 dokumen ini). Revisi 0.4 dan 0.5 hanya mengubah dokumen ini, sehingga baris kode sama dengan `3036828`. Bila kode berubah, perbarui tabel ini. Path modul relatif terhadap `apps/api/src/modules/import-commit/`.
 
 | Yang dicari | Lokasi |
 | --- | --- |
@@ -273,7 +273,7 @@ Tempat yang menulis nomor itu secara langsung (dicek di HEAD tiap PR pada 9 Des 
 
 | PR @ HEAD | Lokasi |
 | --- | --- |
-| #71 @ HEAD dokumen ini | Nama file `database/migrations/proposed/012_import_commit_idempotency.sql` (juga `:2`, `:8`); `commit-pg.adapters.ts:6, 11, 223`; `tests/integration/imports/import-commit.test.ts:8, 30, 65, 137, 185, 209`; dokumen ini §9, §10.1; nama file `KONTRAK_SCHEMA_012_IDEMPOTENCY_SRS-52.md` |
+| #71 @ HEAD dokumen ini | Nama file `database/migrations/proposed/012_import_commit_idempotency.sql` (juga `:2`, `:8`, `:27`); `commit-pg.adapters.ts:6, 11, 223`; `commit-ports.ts:6` dan `request-hash.ts:5` (rujukan nama dokumen kontrak 012); `tests/integration/imports/import-commit.test.ts:8, 30, 65, 137, 185, 209`; kode error berprefiks `IDEMPOTENCY012_` di SQL 012 `:44, 46, 59, 75, 84, 98, 109, 180` dan di tes integrasi `:178, 180, 191, 194, 196, 200, 202, 212, 222`; dokumen ini §9, §10.1; nama file `KONTRAK_SCHEMA_012_IDEMPOTENCY_SRS-52.md` |
 | #46 @ `6cf5bbf` | `apps/api/src/tests/import-commit-db.todo.test.ts:6, 11–13, 16` (file ini dihapus di #71) |
 | #47 @ `542384b` | Nama file `KONTRAK_SCHEMA_011_RECONCILIATION_SRS-29.md` (juga `:8`); `modules/reconciliation/reconciliation-ports.ts:4, 18, 25, 64, 86`; `reconciliation.service.ts:12`; `tests/reconciliation-db.todo.test.ts:6, 10, 11, 15` |
 | #48 @ `2d6fd67` | Nama file `KONTRAK_SCHEMA_010_COUNT_SRS-27.md` (juga `:8`); `modules/count/count-commit-writer.ts:11`; `tests/count-commit-db.todo.test.ts:5, 6, 10, 15` |
@@ -324,3 +324,4 @@ Dokumen ini tidak menyatakan SRS-52 Done atau lulus QA.
 | 0.2 | 2026-12-08 | Validasi `response_payload.batch_id` (§5.2); pemetaan `reason_code` audit (§6.1); `committed_count` tidak lagi dipetakan ke `row_count` (§8 butir 11); dampak owner-only (§8 butir 6); `PREVIEW_EXPIRED` ditandai belum selaras (§6, §8 butir 14); deteksi drift 012 (§9); status verifikasi (§10) | Belum ada; seluruh isi PROPOSED |
 | 0.3 | 2026-12-08 | Bukti PostgreSQL UJI terisolasi dan CI `workflow_dispatch` (§10, §10.1) | Belum ada; seluruh isi PROPOSED |
 | 0.4 | 2026-12-09 | Dokumen saja: daftar isi; lokasi penting file:baris (§2.1); selisih `CountCommitWriter` vs `DomainCommitWriter` (§1); nomor migrasi 009–012 masih reservasi dan daftar tempat yang menuliskannya (§9.1). Kode, tes, dan migrasi tidak berubah | Belum ada; seluruh isi PROPOSED |
+| 0.5 | 2026-12-09 | Dokumen saja: nomor baris §2.1 dan klaim §1 dicek ulang (tidak ada yang bergeser); baris #71 di §9.1 dilengkapi rujukan yang terlewat (`012…sql:27`, `commit-ports.ts:6`, `request-hash.ts:5`) dan kode error berprefiks `IDEMPOTENCY012_`. Kode, tes, dan migrasi tidak berubah | Belum ada; seluruh isi PROPOSED |
