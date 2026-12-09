@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import type { Component } from 'vue';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import ModuleStatusPage from '../pages/ModuleStatusPage.vue';
 import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
+import InventoryMetricsPage from '../pages/inventory/InventoryMetricsPage.vue';
+import ReconciliationPage from '../pages/inventory/ReconciliationPage.vue';
 import { router } from '../router';
 import { FORBIDDEN_ROUTE_NAME } from '../router/access-guard';
 import { PAGE_ACCESS, USER_ROLES, VIEW_ONLY_PAGES, type PageUcId } from '../shared/access/access-matrix';
@@ -16,6 +19,13 @@ import { DEFAULT_UJI_CONTEXT, sessionStore } from '../shared/session/session-con
 
 const ALL_UCS = Array.from({ length: 15 }, (_, i) => `UC-${String(i + 1).padStart(2, '0')}` as PageUcId);
 const MODULE_UCS = ALL_UCS.filter((uc) => uc !== 'UC-07');
+
+// Halaman khusus (bukan status generik): UC-07 riwayat inbound, UC-12 dan UC-14 dengan fixture SIMULATED.
+const DEDICATED_PAGES: Partial<Record<PageUcId, Component>> = {
+  'UC-07': InboundHistoryPage,
+  'UC-12': ReconciliationPage,
+  'UC-14': InventoryMetricsPage,
+};
 
 function rolesAllowed(uc: PageUcId) {
   return USER_ROLES.filter((role) => (PAGE_ACCESS[role] as readonly string[]).includes(uc));
@@ -89,7 +99,7 @@ describe('route UC-01 sampai UC-15', () => {
       const record = routeFor(uc);
       expect(record, uc).toBeDefined();
       const component = record?.components?.default;
-      expect(component, uc).toBe(uc === 'UC-07' ? InboundHistoryPage : ModuleStatusPage);
+      expect(component, uc).toBe(DEDICATED_PAGES[uc] ?? ModuleStatusPage);
     }
   });
 
@@ -193,7 +203,7 @@ describe('ModuleStatusPage: state', () => {
     const label = wrapper.find('[data-testid="data-source"]').text();
     expect(label).toContain('belum dinyatakan');
     expect(label).not.toContain('SIMULATED');
-    expect(wrapper.text()).not.toContain('Data SIMULATED');
+    expect(wrapper.text()).not.toContain('bukan bukti persistence');
   });
 
   it('menandai data SIMULATED sebagai bukan data backend', async () => {

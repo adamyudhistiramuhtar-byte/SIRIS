@@ -4,6 +4,8 @@ import HomePage from '../pages/HomePage.vue';
 import LoginPage from '../pages/LoginPage.vue';
 import ModuleStatusPage from '../pages/ModuleStatusPage.vue';
 import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
+import InventoryMetricsPage from '../pages/inventory/InventoryMetricsPage.vue';
+import ReconciliationPage from '../pages/inventory/ReconciliationPage.vue';
 import ForbiddenPage from '../pages/ForbiddenPage.vue';
 import { sessionStore } from '../shared/session/session-context';
 import { FORBIDDEN_ROUTE_NAME, installAccessGuard } from './access-guard';
@@ -180,7 +182,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/reconcile',
         name: 'inventory-reconcile',
-        component: ModuleStatusPage,
+        component: ReconciliationPage,
         meta: {
           title: 'Rekonsiliasi Stok',
           description: 'Eksekusi perbandingan stok sistem dengan hitung fisik',
@@ -205,7 +207,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/metrics',
         name: 'inventory-metrics',
-        component: ModuleStatusPage,
+        component: InventoryMetricsPage,
         meta: {
           title: 'Metrik Persediaan',
           description: 'Pemantauan akurasi persediaan dan tingkat selisih stok',

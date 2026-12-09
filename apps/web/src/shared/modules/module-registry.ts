@@ -202,7 +202,7 @@ export const MODULE_REGISTRY: Record<RegistryUcId, ModuleDefinition> = {
       {
         label: 'Fixture layar rekonsiliasi (SIMULATED)',
         state: 'MENUNGGU_REVIEW',
-        note: 'Ada pada PR #59 (Draft). Belum dipakai oleh halaman ini dan bukan data backend.',
+        note: 'Dipakai halaman ini dari PR #59 (Draft, commit 75c5ee3). Data SIMULATED, bukan data backend, dan bukan bukti integrasi.',
       },
       { label: 'Endpoint hasil rekonsiliasi', state: 'BELUM_ADA', note: 'Belum ada route yang memanggil engine.' },
       SESI_NYATA,
@@ -226,7 +226,7 @@ export const MODULE_REGISTRY: Record<RegistryUcId, ModuleDefinition> = {
       {
         label: 'Fixture layar metrik (SIMULATED)',
         state: 'MENUNGGU_REVIEW',
-        note: 'Ada pada PR #60 (Draft). Belum dipakai oleh halaman ini dan bukan data backend.',
+        note: 'Dipakai halaman ini dari PR #60 (Draft, commit bffb273). Data SIMULATED, bukan data backend, dan bukan bukti integrasi.',
       },
       { label: 'Endpoint baca metrik persediaan', state: 'BELUM_ADA', note: 'Belum ada route yang memanggil logika metrik.' },
       SESI_NYATA,
