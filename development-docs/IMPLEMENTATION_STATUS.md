@@ -2,7 +2,7 @@
 
 Terakhir diperbarui: 9 Desember 2026
 Branch: `feature/adam-sprint4-vertical-integration`
-Basis commit: `080caf3` (di atas `877bfc8`, `4b622e2`, `f78560a`, `cc2afe1`, `475839c`, `1889d81`).
+Basis commit: `6edf3fd` (di atas `be94fc9`, `080caf3`, `877bfc8`, `4b622e2`, `f78560a`, `cc2afe1`, `475839c`, `1889d81`).
 
 Dokumen ini mencatat kondisi implementasi aktual. Status QA/E2E/UAT/rilis **tidak** dinyatakan di sini.
 
@@ -183,6 +183,53 @@ UAT PASS, atau rilis.
 - **DOMAIN-COMMIT:** rekomendasi untuk PM adalah menunda writer sampai kontrak,
   schema target, replay, dan otorisasi final ditetapkan; detail opsi ada di
   `PM_DECISION_REGISTER.md`.
+
+## Pembaruan 9 Desember 2026 — reconciliasi PR dan paket keputusan domain commit
+
+LOCAL/REMOTE: HEAD lokal `6edf3fd`; `origin/feature/adam-sprint4-vertical-integration`
+`f57b2c1`; `origin/develop` `cf83dc4`; tip PR #71
+`origin/feature/SRS-52-commit-idempotency-fase-b` `3269cf7`.
+`git rev-list --left-right --count origin/feature/adam-sprint4-vertical-integration...HEAD`
+= `0 15` (ahead 15, behind 0). Belum ada push/merge/PR approval.
+
+### Matriks domain commit per kind (SEMUA fail-closed / belum disetujui)
+
+| Kind | Target table (DOC-07) | Ada di migrasi 001–010? | Business key | Cutoff | Audit | Rekomendasi |
+|---|---|---|---|---|---|---|
+| EXPECTED | `inbound_references` (`07_DATABASE_DESIGN.md:315-336`) | TIDAK | `UNIQUE (warehouse_id, mode, source_ref)` `:332` | tidak ada kolom cutoff; scope batch tetap dicek `:577` | `import.commit` | Tunda: CF-06 (qty `>=0` vs `>0`) & OD-05 belum final |
+| COMMITMENT | `commitment_events` `:338-356` | TIDAK | `UNIQUE (inbound_id, event_ref)` + INITIAL unik `:352` | tidak ada kolom cutoff | `import.commit` | Tunda: urutan event & `recorded_at` belum final (`:603`, DOC-08:225) |
+| RECEIVING | `receiving_events` `:358-377` | TIDAK | `UNIQUE (inbound_id, event_ref)` + closing unik `:373` | tidak ada kolom cutoff | `import.commit` | Tunda: OD-06 closing/correction belum disetujui |
+| STOCK | `stock_snapshots` + `stock_lines` + `stock_support_rows` `:400-451` | TIDAK | `UNIQUE(batch_id)`, `UNIQUE(snapshot_id,material_id,uom)` | `cutoff_id` wajib, scope/mode sama `:408` | `import.commit` | Tunda: CF-04/OD-05 & reconcilasi cutoff; helper lock sudah siap |
+| COUNT | `count_sessions` + `count_lines` `:453-487` | TIDAK | `UNIQUE(batch_id)`, `UNIQUE(session_id,material_id,uom)`; CHECK counted/qty `:485` | `cutoff_id` wajib; non-UJI → `CUTOFF_UNVERIFIED` | `import.commit` | Tunda: SRS-27 §8 & migrasi 010 reserved belum final |
+
+Cross-cutting: owner `created_by` + recheck peran/gudang/mode di transaksi;
+non-owner 404 + audit DENIED; ACTUAL ditolak; satu transaksi untuk batch lock,
+reservation idempotency, cek cutoff `FOR SHARE`, domain + lineage, audit,
+status COMMITTED, dan response idempotency; rollback membatalkan semuanya, audit
+FAILURE di transaksi terpisah; `source_row_id` sebagai lineage
+(`07_DATABASE_DESIGN.md:575-579`, DOC-08:169-173). Tidak ada tabel target yang
+dibuat oleh migrasi manapun, jadi tidak ada domain write yang diaktifkan.
+
+### Cutoff integration boundary
+
+`cutoff-lock.ts` menyediakan `LockedBatch.cutoffId`, `FOR SHARE`, cek
+warehouse/mode/status `SIMULATED`, dan `withLockedCutoff` yang memakai satu
+client transaksi untuk writer. Tes `6edf3fd` membuktikan writer menerima client
+yang sama, writer **tidak dipanggil** saat cutoff mismatch, dan transaksi
+di-**ROLLBACK** saat writer gagal. Ini adalah integration boundary, bukan domain
+writer; tidak ada data bisnis yang ditulis.
+
+### Idempotency 010 vs proposal 012
+
+`010` mengganti UNIQUE global `001` dengan `(actor_id, action_type, idempotency_key)`.
+Dampak: key yang sama boleh dipakai aktor lain (`lintas aktor`) dan operasi lain
+(`lintas operation`), tetapi replay hanya untuk kombinasi yang sama. Fingerprint
+sama → 200 + batch lama; fingerprint beda → 409; early `INSERT ... ON CONFLICT
+DO NOTHING` + `FOR UPDATE` menangani concurrent duplicate; rollback transaksi
+juga menghapus reservation `IN_PROGRESS` (tidak ada state IN_PROGRESS permanen).
+Retensi hanya `expires_at` TTL; tidak ada deletion policy (OD-08). Proposal #71
+`012` membutuhkan UNIQUE global yang sudah dihapus `010`, kolom `request_hash`/
+`batch_id`, dan status `SUCCEEDED`; **jangan diterapkan otomatis**.
 
 ## Langkah berikutnya
 

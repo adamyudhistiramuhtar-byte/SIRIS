@@ -1,7 +1,7 @@
 # Development Handoff — SIRIS (Sprint 4 / 9 Desember 2026)
 
 Branch kerja: `feature/adam-sprint4-vertical-integration`
-HEAD aktual: `080caf3`; branch ahead 12+ commit, belum di-push.
+HEAD aktual: `6edf3fd`; ahead 15 / behind 0 terhadap `origin/feature/adam-sprint4-vertical-integration` (`f57b2c1`); belum di-push.
 Remote state: ahead 6 commit dari `origin`, belum di-push (sesi ini tidak mengubah ini).
 
 ## Ringkasan sesi terakhir
@@ -43,3 +43,15 @@ Lihat `development-docs/NEXT_TASKS.md` dan `development-docs/PM_DECISION_REGISTE
 - Cutoff lock sudah tersedia tetapi tidak dipanggil writer (domain commit belum
   disetujui). Rekomendasi PM-003/domain commit ada di `PM_DECISION_REGISTER.md`.
 - Empat file untracked tetap dipertahankan; tidak ada push/merge/PR approval.
+
+## Handoff terakhir (commit `6edf3fd`)
+
+- Commit baru sejak laporan sebelumnya: `080caf3` (audit kanonik), `be94fc9`
+  (dokumen inventory + rekomendasi), `6edf3fd` (boundary cutoff & filter audit legacy).
+- Tes: typecheck API/Web PASS, ESLint PASS, vitest terfokus 27 file / 253 tes PASS
+  (termasuk 8 tes cutoff-lock dan 3 tes AuditEventsPage). PostgreSQL NOT RUN.
+- Tidak ada domain writer/target table baru; semua kind EXPECTED/COMMITMENT/
+  RECEIVING/STOCK/COUNT tetap fail-closed. Matriks lengkap ada di
+  `IMPLEMENTATION_STATUS.md`.
+- `proposed/012` PR #71 tidak diterapkan; konflik dengan `010` tercatat di
+  `MIGRASI_REKONSILIASI_SPRINT4.md`.

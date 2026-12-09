@@ -136,3 +136,26 @@ verifikasi PostgreSQL).
   (`003`, `008`, `009`, `010`). Status data nyata tetap **BLOCKED/NOT RUN**.
 - Eksekusi `npm run migrate`, runtime `003`/`008`/`010`, dan isi ledger tidak
   dijalankan karena `DATABASE_MIGRATION_URL` tidak tersedia (hanya `.env.example`).
+
+## Reconciliation PR #71 vs #77 (commit `6edf3fd`)
+
+- Ancestry: merge-base `0ff9e4a`; #71 tip `3269cf7`, #77/local remote tip
+  `f57b2c1`; local `6edf3fd` = `f57b2c1` + 15 commit. `001`–`003` identik.
+- Overlap konflik: `004`–`008` bernomor sama tetapi DDL berbeda
+  (`004_audit_lineage` vs `004_z_auth_sessions`, `005_cutoff_time_nullable` vs
+  `005_uji_import_preview_persistence`, `006_import_staging_sources` vs
+  `006_uji_source_metadata`, `007_audit_append_only_hardening` vs
+  `007_uji_validation_version_width`, `008_cutoff_uji_guards` vs
+  `008_uji_audit_events`). `009` hanya di #77; `proposed/012` dan
+  `recovery/005` hanya di #71. `010` hanya di local.
+- Overlap kode: `audit.repository.ts`, `import-preview.service.ts`,
+  `import-staging.repository.ts`, `imports.routes.ts`, `validation-bridge.*`,
+  dan test terkait dihapus/diganti di #71, sedangkan local mengembangkannya;
+  `staging-contract.ts` diubah di kedua jalur. Tidak ada cherry-pick atau merge.
+- Audit schema: #71 `audit_events` memuat `source_row_id`, allowlist aksi
+  kanonik, dan composite FK; #77 `008` hanya CHECK panjang aksi dan trigger
+  append-only, `009` menghapus FK batch. Kode local kini menulis `import.*`
+  dengan fallback baca `IMPORT_*`.
+- Status/cancellation: local memetakan `VALIDATED`↔`PREVIEW_READY` dan API-05
+  reason wajib; #71 tidak memiliki route cancellation dan commit masih test
+  double. Preview source tetap `SOURCE_REQUIRED` di kedua jalur.

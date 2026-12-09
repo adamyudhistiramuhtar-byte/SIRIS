@@ -83,3 +83,14 @@ Enam penolakan bisnis SRS-52 (`IDEMPOTENCY_CONFLICT`, `PREVIEW_CHANGED`,
 `MODE_NOT_ENABLED`) pada sumber #22 sengaja **tanpa `reason_code`** karena
 tidak ada padanan tepat di allowlist. Menambahnya sebagai reason code baru
 memerlukan keputusan perubahan allowlist #22; tidak saya lakukan sepihak.
+
+## Paket keputusan DOMAIN-COMMIT per kind (disiapkan, belum diputuskan)
+
+Matriks lengkap ada di `IMPLEMENTATION_STATUS.md`. Ringkasan: kelima kind
+(EXPECTED/COMMITMENT/RECEIVING/STOCK/COUNT) memiliki tabel target PROPOSED yang
+**tidak dibuat** migrasi `001`–`010`; business key dan field sudah dispesifikasi
+di DOC-07/DOC-08 tetapi CF/OD masih terbuka. Rekomendasi: **fail-closed** untuk
+semua kind — tidak ada writer, tidak ada penandaan COMMITTED tanpa baris domain
+yang benar-benar tersimpan, dan tidak ada `proposed/012` yang diterapkan otomatis.
+Cutoff `FOR SHARE`, audit `import.commit`, owner-only, dan replay identik sudah
+siap sebagai boundary tetapi tidak diaktifkan sebelum keputusan PM.

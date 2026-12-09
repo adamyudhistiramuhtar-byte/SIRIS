@@ -39,3 +39,14 @@ Terakhir diperbarui: 9 Desember 2026
 
 1. UC-04 (OD-06/CF-06), UC-05 (prioritas notifikasi), UC-06 (sumber WO), UC-11 (skema bukti),
    UC-13 (D-05/D-06).
+
+## Catatan eksekusi terakhir (`6edf3fd`)
+
+- Selesai: boundary cutoff dengan tes (writer memakai client transaksi sama,
+  tidak dipanggil saat mismatch, rollback saat gagal); filter audit legacy
+  `IMPORT_*` teruji di UI; matriks keputusan domain commit per kind disiapkan.
+- Menunggu PM: ID final untuk DOMAIN-COMMIT, schema target (CF/OD), DTO commit,
+  replay/double-commit, otorisasi final, allowlist reason code #22, dan
+  rekonsiliasi nomor migrasi.
+- Menunggu environment: `DATABASE_MIGRATION_URL` / `SIRIS_RUN_PG_IMPORT_TESTS`
+  untuk verifikasi transaksi dan ledger migrasi per environment.
