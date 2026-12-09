@@ -225,6 +225,30 @@ describe('ImportWizard: Hasil Validasi', () => {
     await tombol(wrapper, 'Periksa Status')!.trigger('click');
     expect(wrapper.emitted('checkStatus')).toHaveLength(1);
   });
+
+  it('persiapan tidak pasti tanpa batchId: tidak ada Periksa Status, ada peringatan STAGED', () => {
+    const wrapper = mountTrack({ phase: 'preparation-unknown' });
+    expect(wrapper.text()).toContain('Status batch tidak diketahui');
+    expect(wrapper.text()).toContain('STAGED');
+    expect(wrapper.text()).toContain('tidak mengulang unggahan secara otomatis');
+    expect(tombol(wrapper, 'Periksa Status')).toBeUndefined();
+    expect(labelTombol(wrapper)).toEqual(['Mulai Ulang']);
+  });
+
+  it('mulai ulang tanpa batchId: warning dulu, restart hanya setelah konfirmasi', async () => {
+    const wrapper = mountTrack({ phase: 'preparation-unknown' });
+    await tombol(wrapper, 'Mulai Ulang')!.trigger('click');
+    expect(wrapper.emitted('restart')).toBeUndefined();
+    expect(wrapper.text()).toContain('Mulai ulang dapat meninggalkan batch STAGED');
+    expect(labelTombol(wrapper)).toEqual(['Tetap Mulai Ulang', 'Kembali']);
+    await tombol(wrapper, 'Kembali')!.trigger('click');
+    expect(wrapper.emitted('restart')).toBeUndefined();
+    expect(labelTombol(wrapper)).toEqual(['Mulai Ulang']);
+    await tombol(wrapper, 'Mulai Ulang')!.trigger('click');
+    await tombol(wrapper, 'Tetap Mulai Ulang')!.trigger('click');
+    expect(wrapper.emitted('restart')).toHaveLength(1);
+    expect(wrapper.emitted('checkStatus')).toBeUndefined();
+  });
 });
 
 describe('ImportWizard: Preview dan konfirmasi', () => {

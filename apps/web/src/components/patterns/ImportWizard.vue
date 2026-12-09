@@ -193,6 +193,14 @@ function formatExpiry(value: string | undefined): string {
   );
 }
 
+// Persiapan tidak pasti tanpa batchId (keputusan PM, opsi B, SRS-53 P1): DOC-09 API-01 belum
+// menyediakan kunci permintaan untuk unggah, jadi frontend tidak membuat kunci sendiri dan tidak
+// ada Periksa Status. Mulai ulang hanya setelah pengguna membaca peringatan; tanpa retry otomatis.
+const confirmingRestart = ref(false);
+watch(phase, () => {
+  confirmingRestart.value = false;
+});
+
 const batchId = computed(() => {
   const state = props.state;
   if (state.phase === 'preview') return state.preview.batchId;
@@ -346,19 +354,54 @@ const batchId = computed(() => {
             </BaseButton>
           </div>
         </template>
-        <template v-else-if="state.phase === 'preparation-unknown'">
+        <template v-else-if="state.phase === 'preparation-unknown' && batchId">
           <AlertBanner
             variant="warning"
             title="Hasil persiapan belum pasti"
           >
-            Layanan belum memastikan hasil unggah atau validasi
-            <template v-if="batchId">
-              untuk batch {{ batchId }}
-            </template>. Periksa status proses sebelum mencoba kembali.
+            Layanan belum memastikan hasil unggah atau validasi untuk batch {{ batchId }}.
+            Periksa status proses sebelum mencoba kembali.
           </AlertBanner>
           <div class="siris-wizard__actions">
             <BaseButton @click="emit('checkStatus')">
               Periksa Status
+            </BaseButton>
+          </div>
+        </template>
+        <template v-else-if="state.phase === 'preparation-unknown'">
+          <AlertBanner
+            variant="warning"
+            title="Status batch tidak diketahui"
+          >
+            Layanan belum memastikan hasil unggah atau validasi dan belum ada identitas batch,
+            sehingga status tidak dapat diperiksa. Mungkin sudah ada batch berstatus STAGED
+            yang tertinggal. Sistem tidak mengulang unggahan secara otomatis.
+          </AlertBanner>
+          <AlertBanner
+            v-if="confirmingRestart"
+            variant="warning"
+            title="Mulai ulang dapat meninggalkan batch STAGED"
+          >
+            Jika dilanjutkan, berkas diunggah sebagai batch baru dan batch sebelumnya
+            (bila ada) tetap tertinggal serta tidak dibatalkan dari layar ini.
+          </AlertBanner>
+          <div class="siris-wizard__actions">
+            <template v-if="confirmingRestart">
+              <BaseButton @click="emit('restart')">
+                Tetap Mulai Ulang
+              </BaseButton>
+              <BaseButton
+                variant="tertiary"
+                @click="confirmingRestart = false"
+              >
+                Kembali
+              </BaseButton>
+            </template>
+            <BaseButton
+              v-else
+              @click="confirmingRestart = true"
+            >
+              Mulai Ulang
             </BaseButton>
           </div>
         </template>

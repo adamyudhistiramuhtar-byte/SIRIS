@@ -309,6 +309,29 @@ describe('Regresi review PM: operasi terlambat dan hasil tidak pasti', () => {
   });
 });
 
+describe('Regresi review PM P1 (opsi B): persiapan tidak pasti tanpa batchId', () => {
+  it('Periksa Status tidak memanggil layanan dan tidak membuat kunci permintaan sendiri', async () => {
+    const service = makeService({ validate: async () => { throw new Error('network'); } });
+    const flow = useImportFlow(createSessionStore(TWO_WAREHOUSES), service);
+    flow.handlers.selectFile(FILE); await flow.handlers.submit();
+    expect(flow.state.value).toEqual({ phase: 'preparation-unknown' });
+    await flow.handlers.checkStatus();
+    expect(service.status).not.toHaveBeenCalled();
+    expect(flow.state.value).toEqual({ phase: 'preparation-unknown' });
+  });
+  it('tidak ada retry otomatis: validate dipanggil sekali; restart eksplisit membersihkan berkas', async () => {
+    const service = makeService({ validate: async () => { throw new Error('network'); } });
+    const validate = vi.spyOn(service, 'validate');
+    const flow = useImportFlow(createSessionStore(TWO_WAREHOUSES), service);
+    flow.handlers.selectFile(FILE); await flow.handlers.submit();
+    await flow.handlers.submit();
+    expect(validate).toHaveBeenCalledTimes(1);
+    flow.handlers.restart();
+    expect(flow.state.value.phase).toBe('initial');
+    expect(flow.file.value).toBeNull();
+  });
+});
+
 describe('Regresi review PM P2: sumber acak untuk kunci idempotensi', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
