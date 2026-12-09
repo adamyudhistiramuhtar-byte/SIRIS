@@ -294,3 +294,13 @@ repository/unit tidak boleh disamakan dengan bukti runtime PostgreSQL.
   diperbaiki.
 - Tes: `npx vitest run` 46 file lulus + 2 di-skip (467 lulus, 14 di-skip);
   typecheck API/Web PASS; ESLint `apps/web/src` PASS. PostgreSQL NOT RUN.
+
+## Siklus lanjutan (`56bfad1`)
+
+- Komponen `StockBalancePreview.vue` yang sebelumnya tidak terpakai kini terhubung
+  ke layar impor STOCK (UC-09): baris saldo dan cutoff dibaca dari preview tersimpan.
+- Respons preview menyertakan `kind`, `warehouse_id`, `mode`, dan `cutoff_id`
+  (aditif) agar UI tidak mengarang tanggal/jam cutoff. CF-04 tetap OPEN: jam tidak
+  diisi bila sumber tidak mengirim.
+- Tes suite penuh: 46 file lulus + 2 di-skip; 471 lulus, 14 di-skip. Typecheck
+  API/Web PASS, ESLint PASS, `npm run build` PASS. PostgreSQL tetap NOT RUN.

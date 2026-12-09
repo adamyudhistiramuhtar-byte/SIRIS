@@ -70,3 +70,9 @@ Terakhir diperbarui: 9 Desember 2026
   tabel/dialog.
 - Tetap menunggu: lima keputusan per-kind, allowlist #22, nomor migrasi final,
   review schema owner, dan PostgreSQL UJI disposable (NOT RUN).
+
+## Eksekusi lanjutan (`56bfad1`)
+
+- Selesai: integrasi `StockBalancePreview` ke UC-09 dan `cutoff_id` pada preview.
+- Berikutnya: QA visual cutoff/jam, review kontrak preview DOC-08, dan pemetaan
+  pesan error bersama. Commit domain tetap menunggu keputusan per-kind.

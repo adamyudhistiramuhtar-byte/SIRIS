@@ -74,3 +74,12 @@ boleh diklaim selesai.
 - `npx vitest run` — 45 file lulus, 2 di-skip; 460 lulus, 14 di-skip (baseline sebelum siklus).
 - Tes baru siklus: `safe-redirect.spec.ts`, tambahan `AppShell.spec.ts`, tambahan `UjiInboundImportPage.spec.ts`.
 - PostgreSQL: NOT RUN.
+
+## Tambahan (`56bfad1`)
+
+- `StockBalancePreview.vue` sudah dipakai pada `UjiInboundImportPage.vue` untuk
+  jenis STOCK. QA perlu memverifikasi cutoff tanggal-saja, nilai null vs nol, dan
+  baris yang tidak valid pada preview tersimpan.
+- `PersistedPreview` menambah `cutoff_id`; perubahan ini aditif tetapi perlu
+  direview bersama kontrak DOC-08 (khususnya status cutoff CF-04).
+- build produksi `npm run build` PASS pada commit ini.
