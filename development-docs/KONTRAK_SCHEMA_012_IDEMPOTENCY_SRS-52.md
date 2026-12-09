@@ -5,9 +5,9 @@
 | Issue | [SRS-52](https://adamyudhistiramuhtar.atlassian.net/browse/SRS-52) (T-18), parent SRS-6 / EPIC-03 |
 | UC terkait | UC-01, UC-02, UC-03, UC-09, UC-10 |
 | FR/NFR terkait | SOURCE REQUIRED (mengikuti deskripsi SRS-52); tidak ada ID FR/NFR baru |
-| Status dokumen | **PROPOSED — Fase A.** Dokumen ini adalah rancangan, **bukan** file migrasi dan bukan keputusan final. Nomor 012 adalah reservasi nomor/modul dari Adam (komentar Jira SRS-38 nomor 10153 butir 5), bukan schema final. Butir bertanda **MENUNGGU ADAM** merujuk pertanyaan pada komentar Jira SRS-52 nomor 10198 |
-| Tanggal | 25 November 2026, Asia/Jakarta |
-| Baseline repo | `origin/develop` @ `0ff9e4a` (migrasi 001–003; belum memuat 004–008, audit #22, staging #27, preview SRS-51) |
+| Status dokumen | **PROPOSED — Fase A dan Fase B (revisi 0.4).** Dokumen ini adalah rancangan dan bukan keputusan final. File migrasi 012 berada di `database/migrations/proposed/` dan **belum diterapkan ke database mana pun**. Nomor 012 adalah reservasi nomor/modul dari Adam (komentar Jira SRS-38 nomor 10153 butir 5), bukan schema final. Butir bertanda **MENUNGGU ADAM** merujuk komentar Jira SRS-52 nomor 10198/10221 |
+| Tanggal | 25 November 2026 (0.1–0.2); 7 Desember 2026 (0.3); 8 Desember 2026 (0.4), Asia/Jakarta |
+| Baseline repo | Fase A: `origin/develop` @ `0ff9e4a` (migrasi 001–003). Fase B: kandidat stacked `bbc66f2` (`qa/staging-integrasi`, Adam) yang memuat migrasi 001–008, audit append-only, staging, dan guard transaksi `readOwnedStaging`; **belum merged ke develop** |
 | Pemilik | Backend & Database (Dwi Rani Amelia); reviewer nonpenulis Adam dan Luthfi (deskripsi SRS-52) |
 
 ## 1. Sumber
@@ -45,7 +45,24 @@ Akibat unique global, dua aktor berbeda tidak dapat memakai key yang sama, dan t
 
 `import_batches.status` pada 001 memiliki domain STAGED/VALIDATED/COMMITTED/CANCELLED, berbeda dari state machine DOC-08 (VALIDATING, INVALID, PREVIEW_READY, EXPIRED). Daftar state final adalah C58-03 (OPEN).
 
-## 3. Usulan bentuk 012 — MENUNGGU ADAM (butir 5)
+## 3. Usulan bentuk 012
+
+**Revisi 0.3 — bentuk yang ditulis pada Fase B.** Komentar Jira SRS-52 nomor 10215 butir 5 merekomendasikan agar data 001 dipertahankan dan perubahan diajukan secara **additive**. File `database/migrations/proposed/012_import_commit_idempotency.sql` mengikuti arah itu, sehingga berbeda dari opsi A di bawah:
+
+| Unsur | Fase B (0.3, PROPOSED) |
+| --- | --- |
+| Kolom/constraint 001 | Tidak ada yang di-drop atau di-rename. **UNIQUE global `idempotency_key` tetap ada**, sehingga key sama dari aktor berbeda tetap ditolak (fail-closed, dipetakan ke `IDEMPOTENCY_CONFLICT`). Melepas UNIQUE global adalah usulan lanjutan setelah inventaris data |
+| `request_hash` | Kolom baru `VARCHAR(64)` nullable di level tabel; CHECK `ck_srs52_request_hash_format` (hex huruf kecil 64) |
+| `batch_id` | Kolom baru UUID nullable, FK `fk_srs52_idempotency_batch` ke `import_batches(id)` `ON DELETE RESTRICT`, index `ix_srs52_idempotency_batch` |
+| Aturan `import.commit` | CHECK `ck_srs52_import_commit_record`: actor, request_hash, batch_id wajib; `status='SUCCEEDED'`; `response_payload` objek JSON |
+| Scope DOC-07 §15 | UNIQUE index parsial `uq_srs52_idempotency_scope` (`actor_id`, `action_type`, `idempotency_key`) `WHERE actor_id IS NOT NULL` |
+| Baris lama | Baris `action_type` lain dipertahankan apa adanya. Baris `import.commit` lama tanpa sumber hash → migrasi berhenti atomik `IDEMPOTENCY012_LEGACY_IMPORT_ROWS_REVIEW_REQUIRED` (pola 008) |
+| `import.cancel` | Tidak diberi aturan; idempotency cancel masih OPEN (10215 butir 4) |
+| Penempatan | `database/migrations/proposed/` agar tidak dibaca runner/harness (`database/migrations/NNN_*.sql`). Dipindah setelah review schema |
+
+Bagian di bawah ini adalah usulan revisi 0.1–0.2 dan dipertahankan sebagai riwayat.
+
+### Usulan awal 0.1–0.2 — MENUNGGU ADAM (butir 5)
 
 | Opsi | Uraian | Kelebihan | Kekurangan |
 | --- | --- | --- | --- |
@@ -88,6 +105,17 @@ Scope disertakan sesuai DOC-07 ("payload canonical + scope").
 Akibatnya, kesegaran referensi saat ini hanya dijaga oleh perbandingan `ReferenceRevisionReader.current()` dengan `reference_revision` yang disimpan bersama preview (lihat §6, adapter `PreviewReader`). **PERTANYAAN TERBUKA (MENUNGGU ADAM, komentar Jira SRS-52 nomor 10221):** dari mana reference revision diambil, apakah reference revision masuk fingerprint, dan apakah actor masuk fingerprint. Sumber reference revision: tidak ditemukan.
 
 **Siklus record (usulan).** Record ditulis hanya untuk hasil sukses, di transaksi yang sama dengan domain, audit SUCCESS, dan perubahan state batch. Kegagalan di-rollback sehingga tidak meninggalkan record, dan retry dengan key yang sama tetap aman. Karena record tidak pernah terlihat sebelum COMMIT, state IN_PROGRESS pada DOC-07 tidak diperlukan; ini perbedaan dengan DOC-07 yang perlu dikonfirmasi Adam.
+
+**Konkurensi tanpa IN_PROGRESS (revisi 0.3, menanggapi 10215 butir 9; PROPOSED).** Skenario pesaing ditutup oleh dua mekanisme PostgreSQL, bukan oleh state reservasi:
+
+| Skenario | Mekanisme | Hasil yang diharapkan |
+| --- | --- | --- |
+| Key sama, body sama, batch sama, paralel | Request kedua menunggu `SELECT … FOR UPDATE` pada `import_batches`. Pada `READ COMMITTED`, pembacaan idempotency sesudah lock melihat record yang baru ter-commit | Replay; satu domain write |
+| Key sama, body beda (batch beda), paralel | Kedua transaksi berjalan; INSERT kedua menunggu unique index lalu gagal 23505 saat transaksi pertama COMMIT | Satu sukses, satu `IDEMPOTENCY_CONFLICT`; domain write kedua di-rollback |
+| Commit vs cancel, batch sama | `FOR UPDATE` + guard state ganda pada `UPDATE … WHERE status = ANY(...)` | Tepat satu state terminal |
+| COMMIT terputus | Klien mengulang dengan key sama: bila sudah ter-commit → replay; bila belum → dijalankan ulang | Tidak ada mutasi ganda |
+
+Syaratnya, `PgUnitOfWork` wajib membuka transaksi `READ COMMITTED` (eksplisit di `BEGIN`). Pada `REPEATABLE READ`, snapshot diambil sebelum menunggu lock sehingga replay tidak terlihat. Bukti PostgreSQL untuk tabel ini masih **NOT RUN** (§9).
 
 **Tabel keputusan (diimplementasikan di `commit-rules.ts`).**
 
@@ -170,19 +198,37 @@ Service bergantung pada port di `commit-ports.ts`, bukan pada kode yang belum me
 
 Bentuk yang tidak sesuai dilempar `SRS51_PREVIEW_SHAPE_INVALID` dan berakhir `TRANSACTION_FAILED` tanpa data parsial. Karena #54 tidak menyimpan preview, `Srs51PreviewSource` belum punya implementasi nyata (C58-03).
 
+**Adapter PostgreSQL Fase B (revisi 0.3).** Semua di `apps/api/src/modules/import-commit/commit-pg.adapters.ts`, memakai ulang kode kandidat `bbc66f2` tanpa menyalin:
+
+| Port | Adapter | Catatan |
+| --- | --- | --- |
+| `UnitOfWork` | `PgUnitOfWork` | `BEGIN ISOLATION LEVEL READ COMMITTED`; work gagal → ROLLBACK + error asli; COMMIT gagal → `UnitOfWorkOutcomeUnknownError`, client dibuang, tanpa pesan driver; COMMIT dijawab tag `ROLLBACK` (transaksi sudah aborted, misalnya error SQL ditelan di dalam work) → `TransactionRolledBackError`, dipetakan service ke `TRANSACTION_FAILED` (0.4, pertahanan berlapis; belum terjangkau lewat `CommitService` karena query lanjutan setelah writer gagal lebih dulu) |
+| `BatchStore` | `PgBatchStore` | `status AS state` dari `import_batches`; UPDATE dengan guard state; 0 baris → `STATE_CONFLICT` |
+| `CommitAuthorizer` | `PgCommitAuthorizer` | Memakai `lockStageScope` (#27): role per kind, user dan assignment aktif, `FOR SHARE`. **Ditambah syarat pemilik batch** (`created_by = actor`), sejalan dengan `readOwnedStaging`; PROPOSED sampai kebijakan SRS-47/48 final |
+| `IdempotencyStore` | `PgIdempotencyStore` | Memerlukan 012. 23505 hanya pada `idempotency_records_idempotency_key_key` atau `uq_srs52_idempotency_scope` → `IdempotencyKeyTakenError`; constraint lain dilempar apa adanya |
+| `CommitAuditWriter` | `PgCommitAuditWriter` | Dalam transaksi: `appendAuditEvent` + `createAuditRecord`; setelah rollback: `AuditService.recordOutcome`. **`committed_count` dipetakan ke `row_count`** karena allowlist `context_safe` #22 bersifat strict dan tidak memuat `committed_count` (tanpa pemetaan ini setiap commit gagal `INVALID_AUDIT_EVENT`). PROPOSED |
+| `PreviewReader` | `sourceRequiredPreviewReader` | Selalu `SOURCE_REQUIRED` sampai C58-03 menetapkan penyimpanan preview |
+| `ReferenceRevisionReader` | `sourceRequiredReferenceReader` | Selalu `SOURCE_REQUIRED` sampai sumber revisi disetujui (10215 butir 7) |
+| `DomainCommitWriter` | — | Dibuat pemilik schema domain per kind (COUNT: SRS-27 / migrasi 010) |
+
+Factory `createPgCommitDependencies` dan `createPgMutationDependencies` mewajibkan `previews`, `references`, dan `writers` diisi eksplisit, sehingga tidak ada default yang diam-diam menerima commit. Belum ada route HTTP; jalur API menunggu SRS-58 dan SRS-51.
+
 ## 7. Keputusan yang masih terbuka
 
 | No. | Keputusan | Status | Perlakuan sementara di Fase A |
 | --- | --- | --- | --- |
 | 1 | Kelas error konflik dan `reason_code` audit baru | MENUNGGU ADAM (10198 butir 1) | Error domain bertipe dengan allowlist; audit memakai kode #22 yang ada |
-| 2 | Guard transaksi `readOwnedStaging` | MENUNGGU ADAM (butir 2) | Port `PreviewReader` mewajibkan `tx`; belum ada pembungkus |
+| 2 | Guard transaksi `readOwnedStaging` | **Dijawab 10215 butir 2**; guard ada di `bbc66f2` (SAVEPOINT/25P01, Pool ditolak) | Fase B memakai `PgTx` = `PoolClient` dalam BEGIN |
 | 3 | State C58-03, warning C58-04, expiry C58-05, retensi | MENUNGGU ADAM (butir 3) | Empat state 001; warning ditolak; expiry dari preview; retensi parameter wajib tanpa default |
 | 4 | Idempotency untuk cancel | MENUNGGU ADAM (butir 4) | Cancel tanpa key; pembatalan ulang ditolak |
-| 5 | Bentuk 012 (opsi A atau B) | MENUNGGU ADAM (butir 5) | Belum ada file migrasi |
-| 6 | Basis Fase B | MENUNGGU ADAM (butir 6) | Branch dari develop; tes DB berupa TODO |
+| 5 | Bentuk 012 (opsi A atau B) | **Arah dijawab 10215 butir 5** (additive, data 001 dipertahankan); alter vs tabel baru tetap PROPOSED | File PROPOSED additive di `database/migrations/proposed/` (§3), belum diterapkan |
+| 6 | Basis Fase B | **Dijawab 10215 butir 6** (stacked candidate ber-SHA) | Branch `feature/SRS-52-commit-idempotency-fase-b` = #46 + merge `bbc66f2` |
 | 7 | Sumber reference revision | MENUNGGU ADAM (butir 7); **tidak ditemukan** | Port `ReferenceRevisionReader` |
 | 8 | Audit untuk replay | **Belum ditanyakan**; tidak ditemukan keputusannya | Replay tidak menulis audit kedua |
-| 9 | State IN_PROGRESS DOC-07 vs record sukses saja | **Belum ditanyakan** | Hanya `SUCCEEDED` (§4) |
+| 9 | State IN_PROGRESS DOC-07 vs record sukses saja | OPEN (10215 butir 9) | Hanya `SUCCEEDED`; konkurensi ditutup lock batch + unique index + READ COMMITTED (§4), menunggu konfirmasi |
+| 16 | Syarat pemilik batch pada otorisasi commit/cancel | **Baru (0.3)**, PROPOSED | Fail-closed: hanya `created_by`; kebijakan final SRS-47/48 |
+| 17 | Pemetaan `committed_count` → `row_count` pada audit #22 | **Baru (0.3)**, PROPOSED | Dipetakan di adapter; field baru memerlukan perubahan file audit #22 |
+| 18 | Melepas UNIQUE global `idempotency_key` dari 001 | **Baru (0.3)**, PROPOSED | Dipertahankan; key sama lintas aktor → `IDEMPOTENCY_CONFLICT` |
 | 10 | Nama kode placeholder (`STATE_CONFLICT`, dll.) | Termasuk butir 1 | Ditandai placeholder (§5) |
 | 11 | Penyimpanan preview dan pemetaan VALID/INVALID ke VALIDATED/PREVIEW_READY (C58-03) | MENUNGGU ADAM (komentar 10221) | Port `Srs51PreviewSource`; preview tidak dapat di-commit dihitung sebagai error |
 | 12 | Format ID warning dan pembatalan acknowledgement saat validasi ulang (C58-04) | MENUNGGU ADAM (komentar 10221) | Warning tetap ditolak; tes kontrak P2/P4 berupa `it.todo` |
@@ -199,6 +245,13 @@ Fase B (file migrasi 012 dan tes DB) dimulai setelah:
 3. Bentuk 012 diputuskan (butir 5) dan schema contract ini direview Adam dan Luthfi.
 
 Daftar tes DB tercatat sebagai `it.todo` pada `apps/api/src/tests/import-commit-db.todo.test.ts` (13 butir): perilaku migrasi 012, konkurensi dua koneksi, pemetaan 23505, COMMIT terputus, fault injection, audit atomik, commit vs cancel dengan `FOR UPDATE`, dan guard transaksi.
+
+**Status revisi 0.3.** Prasyarat 1 dan 2 terpenuhi melalui kandidat stacked `bbc66f2` (belum merged). Prasyarat 3 belum: file 012 ditulis sebagai PROPOSED dan menunggu review schema Adam/Luthfi. File `it.todo` di atas diganti oleh tes nyata:
+
+- `apps/api/src/tests/import-commit-pg-adapters.test.ts`: perilaku adapter dengan client palsu (bukan bukti PostgreSQL);
+- `tests/integration/imports/import-commit.test.ts`: PostgreSQL 16.6 UJI pada schema terisolasi `createUjiDatabase`, menerapkan 012 PROPOSED hanya ke schema uji itu. Di-skip tanpa `DATABASE_URL`/`DATABASE_MIGRATION_URL`.
+
+Butir TODO lama "reapply 012 aman dan checksum ledger 001–011 tidak berubah" diganti dengan uji reapply 012; ledger tidak relevan selama 012 berada di `proposed/`. Butir "guard `readOwnedStaging`" tidak diulang karena sudah diuji oleh suite staging kandidat.
 
 ## 9. Verifikasi Fase A
 
@@ -218,6 +271,18 @@ Diisi dari hasil eksekusi aktual pada branch `feature/SRS-52-commit-idempotency`
 | Catatan lingkungan | Dengan hanya `DATABASE_URL` dikosongkan, `migrations.test.ts` membaca `.env` lokal lewat `dotenv/config` lalu gagal `ECONNREFUSED` karena DB lokal mati. Ini perilaku lingkungan yang sudah ada sebelumnya dan tidak terkait perubahan ini |
 
 Batas bukti: fake meniru kunci per batch dan rollback, tetapi **tidak** membuktikan perilaku PostgreSQL (isolasi, deadlock, FK, CHECK, trigger). Konkurensi, unknown COMMIT, dan audit atomik pada database nyata masih NOT RUN. Belum ada route, sesi nyata, atau integrasi SRS-51.
+
+**Verifikasi Fase B (revisi 0.3, 7 Desember 2026, branch `feature/SRS-52-commit-idempotency-fase-b`).** Sesuai aturan Sprint 4, test suite tidak dijalankan manual.
+
+| Pemeriksaan | Hasil |
+| --- | --- |
+| `npm run lint` | PASS (tanpa temuan) |
+| `npm run typecheck` (contracts, api, web) | PASS |
+| `npm run typecheck:harness` | 0 error pada berkas non-Playwright, termasuk tes integrasi baru. Error tersisa hanya `@playwright/test` tidak ditemukan karena `node_modules` lokal belum di-install ulang setelah merge `bbc66f2`; tidak terkait perubahan ini |
+| `npm run build` | PASS |
+| Tes unit adapter, tes integrasi PostgreSQL 012 | **NOT RUN** (ditulis; eksekusi pada fase QA Sprint 5) |
+| Penerapan 012 ke database | **NOT RUN / tidak diterapkan** ke DB mana pun, termasuk `siris_uji` lokal |
+| CI | Tidak terpicu: workflow hanya untuk PR ke `develop`/`main`, sedangkan PR Fase B stacked di atas #46 |
 
 ## 10. Keterlacakan dan iterasi Prototyping
 
@@ -242,3 +307,5 @@ SRS-52 **belum selesai**: Definition of Done memerlukan implementasi DB, integra
 | --- | --- | --- | --- |
 | 0.1 | 2026-11-25 | Rancangan awal Fase A: kondisi 001 vs DOC-07, usulan 012 opsi A/B, komposisi request_hash, tabel keputusan, urutan service, port, keputusan terbuka, rencana Fase B | Belum ada; seluruh isi PROPOSED |
 | 0.2 | 2026-11-25 | Cabut klaim "reference revision terikat melalui `preview_fingerprint`" dan catat fakta fingerprint PR #54 @ `ab91423` (§4); tambah adapter `PreviewReader` untuk bentuk #54 (§6); tambah penolakan ACTUAL eksplisit dengan placeholder `MODE_NOT_ENABLED` (§5); tambah tes kontrak P2/P4/P5/P9 sebagai `it.todo`; butir terbuka 11–15 (§7); perbarui §9 | Belum ada; seluruh isi PROPOSED |
+| 0.3 | 2026-12-07 | Fase B di atas kandidat `bbc66f2`: file migrasi PROPOSED 012 additive (§3), penjelasan konkurensi tanpa IN_PROGRESS (§4), adapter PostgreSQL (§6), butir 2/5/6 dijawab dan butir baru 16–18 (§7), status prasyarat (§8), verifikasi statis Fase B (§9). Izin menulis file 012 di feature branch: Dwi, 7 Des 2026 | Belum ada review nonpenulis; seluruh isi PROPOSED |
+| 0.4 | 2026-12-08 | `PgUnitOfWork` memeriksa command tag COMMIT: jawaban `ROLLBACK` menjadi `TransactionRolledBackError` (rollback pasti), bukan sukses (§6); tes unit fake client dan satu kasus PostgreSQL (ditulis, NOT RUN) | Belum ada review nonpenulis; seluruh isi PROPOSED |
