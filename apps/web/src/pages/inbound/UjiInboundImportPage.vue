@@ -22,7 +22,7 @@ type StagedBatch = {
   kind: ImportKind;
   warehouse_id: string;
   mode: 'UJI';
-  status: 'STAGED' | 'CANCELLED';
+  status: 'STAGED' | 'PREVIEW_READY' | 'CANCELLED';
   source_hash: string;
   row_count: number;
 };
@@ -54,7 +54,7 @@ type ImportHistoryItem = {
   kind: ImportKind;
   warehouse_id: string;
   mode: 'UJI';
-  status: 'STAGED' | 'VALIDATED' | 'COMMITTED' | 'CANCELLED';
+  status: 'STAGED' | 'PREVIEW_READY' | 'COMMITTED' | 'CANCELLED';
   preview_state: 'VALID' | 'INVALID' | null;
   row_count: number;
   source_reference: string;
@@ -106,6 +106,7 @@ const historyLoaded = ref(false);
 
 const warehouse = computed(() => session.value.warehouses.find((item) => item.id === session.value.activeWarehouseId) ?? null);
 const canStage = computed(() => Boolean(file.value && fixtureMetadata.value && warehouse.value && !batch.value && !isLoading.value && !unknownPreparation.value));
+const canManageBatch = computed(() => batch.value?.status === 'STAGED' || batch.value?.status === 'PREVIEW_READY');
 const displayedIssues = computed(() => preview.value?.issues ?? []);
 
 function resetResult() {
@@ -202,7 +203,7 @@ async function stageFixture() {
 }
 
 async function validateAndReadPreview() {
-  if (!batch.value || batch.value.status !== 'STAGED' || isLoading.value) return;
+  if (!batch.value || !canManageBatch.value || isLoading.value) return;
   isLoading.value = true;
   busyAction.value = 'validate';
   errorMessage.value = '';
@@ -222,7 +223,7 @@ async function validateAndReadPreview() {
 }
 
 async function cancelBatch() {
-  if (!batch.value || batch.value.status !== 'STAGED' || isLoading.value) return;
+  if (!batch.value || !canManageBatch.value || isLoading.value) return;
   if (!window.confirm(`Batalkan batch UJI ${batch.value.batch_id}? Preview batch ini tidak dapat digunakan lagi.`)) return;
   isLoading.value = true;
   busyAction.value = 'cancel';
@@ -393,13 +394,13 @@ function formatValue(value: unknown): string {
         <button
           type="button"
           class="min-h-11 rounded border border-siris-border px-4 py-2 text-sm font-semibold text-siris-ink disabled:opacity-50"
-          :disabled="isLoading || batch.status !== 'STAGED'"
+          :disabled="isLoading || !canManageBatch"
           @click="validateAndReadPreview"
         >
           <span v-if="busyAction === 'validate'">Memvalidasi…</span><span v-else-if="busyAction === 'read'">Membaca preview…</span><span v-else>Validasi dan baca preview</span>
         </button>
         <button
-          v-if="batch.status === 'STAGED'"
+          v-if="canManageBatch"
           type="button"
           class="inline-flex min-h-11 items-center gap-2 rounded border border-red-200 px-4 py-2 text-sm font-semibold text-red-800 disabled:opacity-50"
           :disabled="isLoading"

@@ -6,7 +6,7 @@ import { ApiClientError, apiClient } from '../shared/api/client';
 import { sessionStore } from '../shared/session/session-context';
 
 type ImportKind = 'EXPECTED' | 'COMMITMENT' | 'RECEIVING' | 'STOCK' | 'COUNT';
-type BatchStatus = 'STAGED' | 'VALIDATED' | 'COMMITTED' | 'CANCELLED';
+type BatchStatus = 'STAGED' | 'PREVIEW_READY' | 'COMMITTED' | 'CANCELLED';
 type ImportHistoryItem = {
   batch_id: string;
   kind: ImportKind;

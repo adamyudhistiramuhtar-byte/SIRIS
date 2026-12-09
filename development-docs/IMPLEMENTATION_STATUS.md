@@ -74,8 +74,8 @@ Implementasi yang diselesaikan pada sesi ini:
   validasi, dan pembatalan.
 - **Kontrak API-05:** endpoint pembatalan menerima `{ "reason": string }` sesuai
   DOC-09 (wajib, 1–500 karakter), mencatat `reason` pada `context_safe`, dan
-  halaman impor mengirim reason eksplisit. Status batch tetap `STAGED`; perubahan
-  ke `VALIDATED` belum dilakukan karena DOC-08/DOC-09 belum menetapkannya.
+  halaman impor mengirim reason eksplisit. Setelah PM-004 ditetapkan, DB menyimpan
+  `VALIDATED` dan API mengekspos `PREVIEW_READY`; lihat pembaruan di bawah.
 - **Penjaga migrasi:** `tests/integration/database/migration-sequence.test.ts`
   memastikan prefiks migrasi unik dan berurutan pada branch ini.
 
@@ -88,8 +88,8 @@ PostgreSQL untuk re-check otorisasi transaksional **belum dijalankan**.
 
 Tabrakan nomor/nama/skema migrasi dengan PR #71 didokumentasikan di
 `development-docs/MIGRASI_REKONSILIASI_SPRINT4.md`. Branch ini mempertahankan
-rantai `004`–`009`. Keputusan katalog aksi audit, lineage `source_row_id`, dan
-status `VALIDATED` memerlukan persetujuan Product Manager.
+rantai `004`–`009`. Keputusan katalog aksi audit dan lineage `source_row_id`
+masih memerlukan tindak lanjut; status `VALIDATED` telah diputuskan PM (PM-004).
 
 ## Pembaruan 9 Desember 2026 — API-01 idempotency import.stage
 
@@ -103,6 +103,29 @@ status `VALIDATED` memerlukan persetujuan Product Manager.
   `Idempotency-Key`, dan menangani `409 IDEMPOTENCY_CONFLICT`.
 - Tes terfokus: `apps/api/src/modules/imports/import-staging.repository.test.ts`,
   `apps/web/src/tests/UjiInboundImportPage.spec.ts`.
+
+## Pembaruan 9 Desember 2026 — API-04/API-05 alignment
+
+- **PM-004 (status):** modul baru `apps/api/src/modules/imports/batch-status.ts`
+  memetakan `DB VALIDATED` ke `API PREVIEW_READY` (dan sebaliknya). Validasi
+  sekarang menulis `status='VALIDATED'` pada `import_batches` tanpa mengubah
+  CHECK constraint migrasi `001`. Validasi ulang dan preview menerima
+  `STAGED`/`VALIDATED`. Response validasi/preview menyertakan `state`
+  (`PREVIEW_READY`/`INVALID`); riwayat dan response staging memakai state API.
+- **PM-005 (pembatalan):** `reason` wajib (1–500), pembatalan diizinkan dari
+  `STAGED`/`VALIDATED`, state `COMMITTED` menghasilkan 409 `BATCH_STATE_INVALID`
+  sebagai `ConflictError` (audit `DENIED`), non-owner 404 diaudit `DENIED`
+  tanpa referensi batch pada event, dan perubahan state yang hilang menghasilkan
+  409 `BATCH_STATE_CHANGED`. Replay owner pada `CANCELLED` tetap 200.
+- Frontend: tipe status memakai state API (`PREVIEW_READY`), validasi ulang dan
+  pembatalan tersedia untuk batch `PREVIEW_READY`.
+- Migration 010 ditinjau: menambah unik `(actor_id, action_type, idempotency_key)`
+  sebagai forward-only. Inventory migration per environment **belum dapat
+  diperiksa** (tidak ada koneksi/kredensial PostgreSQL).
+- Verifikasi terfokus: typecheck API/Web PASS, ESLint PASS, vitest modul
+  `batch-status`, `import-staging.repository`, `validation-bridge`,
+  `UjiInboundImportPage`, `ImportValidationPage` PASS. PostgreSQL verification
+  NOT RUN (`SIRIS_RUN_PG_IMPORT_TESTS` tidak tersedia).
 
 ## Langkah berikutnya
 

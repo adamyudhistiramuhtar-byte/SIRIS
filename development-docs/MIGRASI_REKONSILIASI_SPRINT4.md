@@ -84,11 +84,17 @@ Jalur forward-only yang paling kecil risikonya:
 4. Putuskan apakah lineage `source_row_id` dan tabel `import_source_files`
    diperlukan sekarang; jika ya, tambahkan sebagai migrasi `010+`, bukan dengan
    menimpa 004–009.
-5. Putuskan status batch pasca-validasi: `STAGED` (DOC-08 PROPOSED: `PREVIEW_READY`
-   sebagai state terpisah) atau `VALIDATED` (permintaan review SRS-52). Kode saat
-   ini mempertahankan `STAGED` karena DOC-08/DOC-09 belum menetapkan `VALIDATED`.
+5. Status batch pasca-validasi sudah diputuskan PM (PM-004): DB legacy `VALIDATED`,
+   domain/API `PREVIEW_READY`. CHECK constraint migrasi `001` tidak diubah.
 
-Sampai keputusan diberikan, branch ini mempertahankan rantai 004–009 dan tidak
-mengadopsi skema PR #71. Penjaga urutan ada di
+Catatan tinjauan migration `010` (commit `475839c`): forward-only, tidak mengubah
+`001`–`009`; menambah `UNIQUE (actor_id, action_type, idempotency_key)` untuk
+scope API-01. Konsekuensi: uniqueness global lama pada `idempotency_key`
+digantikan oleh scope actor+action sesuai keputusan PM. Inventory migration per
+environment belum dapat diperiksa karena tidak ada koneksi PostgreSQL yang
+tersedia; statusnya BLOCKED/NOT RUN, bukan PASS.
+
+Branch ini mempertahankan rantai 004–009 dan tidak mengadopsi skema PR #71
+tanpa rekonsiliasi. Penjaga urutan ada di
 `tests/integration/database/migration-sequence.test.ts` (tidak menggantikan
 verifikasi PostgreSQL).

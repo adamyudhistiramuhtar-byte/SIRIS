@@ -15,6 +15,7 @@ import { FixtureSourceAdapter } from './fixture-source-adapter.js';
 import { PostgresImportStagingRepository, computeImportStageFingerprint, sourceHash } from './import-staging.repository.js';
 import { PostgresImportPreviewService } from './import-preview.service.js';
 import { importKinds, StageError, stageMetadata, type ImportKind, type StageActor, type StageMetadata } from './staging-contract.js';
+import { isPreviewableDbStatus, toApiBatchState } from './batch-status.js';
 
 interface UploadPayload { fields: Fields; files: Files; }
 interface ImportsRouterDependencies {
@@ -160,7 +161,10 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       const history = await repository.withClient((client) => PostgresImportStagingRepository.listOwnedBatches(
         client, actor, query.data.kind, query.data.warehouse_id, query.data.limit,
       ));
-      res.json({ data: { items: history }, meta: { correlation_id: req.correlationId } });
+      res.json({
+        data: { items: history.map((item) => ({ ...item, status: toApiBatchState(item.status) })) },
+        meta: { correlation_id: req.correlationId },
+      });
     } catch (error) { next(error); }
   });
 
@@ -212,7 +216,10 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
         }),
         idempotencyTtlSeconds: 86400,
       });
-      res.status(staged.replayed ? 200 : 201).json({ data: staged, meta: { correlation_id: req.correlationId } });
+      res.status(staged.replayed ? 200 : 201).json({
+        data: { ...staged, status: toApiBatchState(staged.status) },
+        meta: { correlation_id: req.correlationId },
+      });
     } catch (error) {
       if (error instanceof ForbiddenError && uploadMetadata) {
         await recordAuditEvent(getDbPool(), {
@@ -276,11 +283,17 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       const input = z.object({ reason: z.string().trim().min(1).max(500) }).strict().safeParse(req.body);
       if (!input.success) throw new BadRequestError('Permintaan pembatalan UJI tidak valid.', 'INVALID_CANCELLATION_REQUEST');
       cancellationReason = input.data.reason;
+      const actor = trustedActor(req);
+      cancellationContextRef.current = {
+        batchId: parsedBatchId.data,
+        kind: '',
+        warehouseId: actor.warehouse_ids[0] ?? '',
+        previousState: null,
+      };
       const repository = new PostgresImportStagingRepository(dependencies.getPool());
       const result = await repository.withClient(async (client) => {
         await client.query('BEGIN');
         try {
-          const actor = trustedActor(req);
           const batch = await PostgresImportStagingRepository.findOwnedBatch(client, parsedBatchId.data, actor, true);
           if (!batch) throw new AppError(404, 'NOT_FOUND', 'Batch UJI tidak ditemukan.');
           cancellationContextRef.current = { batchId: batch.batch_id, kind: batch.kind, warehouseId: batch.warehouse_id, previousState: batch.status };
@@ -294,16 +307,19 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
             await client.query('COMMIT');
             return { batch_id: batch.batch_id, state: 'CANCELLED' as const };
           }
-          if (batch.status !== 'STAGED') {
-            throw new AppError(409, 'BATCH_STATE_INVALID', 'Hanya batch UJI yang belum di-commit dapat dibatalkan.');
+          if (!isPreviewableDbStatus(batch.status)) {
+            throw new ConflictError('Hanya batch UJI yang belum di-commit dapat dibatalkan.', 'BATCH_STATE_INVALID');
           }
-          await client.query(
+          const cancelled = await client.query(
             `UPDATE import_batches
              SET status='CANCELLED', preview_state=NULL, preview_fingerprint=NULL,
                  preview_expires_at=NULL, updated_at=CURRENT_TIMESTAMP
-             WHERE id=$1 AND created_by=$2 AND status='STAGED'`,
-            [batch.batch_id, authorizedActor.actor_id],
+              WHERE id=$1 AND created_by=$2 AND status IN ('STAGED','VALIDATED')`,
+             [batch.batch_id, authorizedActor.actor_id],
           );
+          if (cancelled.rowCount !== 1) {
+            throw new ConflictError('State batch berubah selama pembatalan.', 'BATCH_STATE_CHANGED');
+          }
           await appendAuditEvent(client, {
             actorId: authorizedActor.actor_id,
             warehouseId: batch.warehouse_id,
@@ -323,19 +339,22 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       });
       res.json({ data: result, meta: { correlation_id: req.correlationId } });
     } catch (error) {
-      const context: { batchId: string; kind: string; warehouseId: string; previousState: string | null } | null = cancellationContextRef.current;
-      if (context) {
-        const auditOutcome: AuditOutcome = error instanceof ForbiddenError || error instanceof ConflictError ? 'DENIED' : 'FAILURE';
+      const context = cancellationContextRef.current;
+      if (context && context.warehouseId) {
+        const securityDenial = error instanceof ForbiddenError
+          || (error instanceof AppError && error.statusCode === 404)
+          || (error instanceof AppError && error.statusCode === 409 && error.code === 'BATCH_STATE_INVALID');
+        const auditOutcome: AuditOutcome = securityDenial ? 'DENIED' : 'FAILURE';
         await recordImportAudit({
           actorId: req.authContext?.actor.accountId ?? '',
           warehouseId: context.warehouseId,
-          batchId: context.batchId,
+          batchId: securityDenial ? null : context.batchId,
           action: 'IMPORT_CANCELLED',
           correlationId: req.correlationId,
           outcome: auditOutcome,
           contextSafe: {
             kind: context.kind,
-            batch_id: context.batchId,
+            ...(securityDenial ? {} : { batch_id: context.batchId }),
             previous_state: context.previousState,
             reason: cancellationReason,
           },

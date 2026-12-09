@@ -144,10 +144,12 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
         .set(csrfHeaders(purchasing)).send({});
       expect(validation.status, JSON.stringify(validation.body)).toBe(200);
       expect(validation.body.data).toMatchObject({
-        batch_id: batchId, kind: 'EXPECTED', status: 'VALID', row_count: 2,
+        batch_id: batchId, kind: 'EXPECTED', status: 'VALID', state: 'PREVIEW_READY', row_count: 2,
         commit_enabled: false, reference_revision: null, reference_revision_status: 'SOURCE REQUIRED', audit_event_status: 'RECORDED',
       });
       expect(validation.body.data.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+      const validatedBatch = await getDbPool().query('SELECT status FROM import_batches WHERE id=$1', [batchId]);
+      expect(validatedBatch.rows[0]?.status).toBe('VALIDATED');
 
       const readBack = await request(app).get(`/api/v1/imports/${batchId}/preview`)
         .set('Cookie', purchasing.cookie);
@@ -210,22 +212,35 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
         .set(csrfHeaders(purchasing)).send({});
       expect(commitRoute.status).toBe(404);
 
+      const cancellationReason = 'Dibatalkan oleh pengguna melalui layar impor UJI.';
       const wrongOwnerCancel = await request(app).post(`/api/v1/imports/${batchId}/cancellation`)
-        .set(csrfHeaders(management)).send({});
+        .set(csrfHeaders(management)).send({ reason: cancellationReason });
       expect(wrongOwnerCancel.status).toBe(404);
+      expect(wrongOwnerCancel.body.error.code).toBe('NOT_FOUND');
+      const denialAudit = await getDbPool().query(
+        "SELECT action, outcome, batch_id FROM audit_events WHERE action='IMPORT_CANCELLED' AND outcome='DENIED'",
+      );
+      expect(denialAudit.rows).toEqual(expect.arrayContaining([
+        expect.objectContaining({ action: 'IMPORT_CANCELLED', outcome: 'DENIED', batch_id: null }),
+      ]));
 
       const cancelled = await request(app).post(`/api/v1/imports/${batchId}/cancellation`)
-        .set(csrfHeaders(purchasing)).send({});
+        .set(csrfHeaders(purchasing)).send({ reason: cancellationReason });
       expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
       expect(cancelled.body.data).toEqual({ batch_id: batchId, state: 'CANCELLED' });
       const cancelledAgain = await request(app).post(`/api/v1/imports/${batchId}/cancellation`)
-        .set(csrfHeaders(purchasing)).send({});
+        .set(csrfHeaders(purchasing)).send({ reason: cancellationReason });
       expect(cancelledAgain.status).toBe(200);
       const cancelledAudit = await getDbPool().query(
         `SELECT action, outcome, count(*) FILTER (WHERE action='IMPORT_CANCELLED')::int AS cancellations
          FROM audit_events WHERE batch_id=$1 GROUP BY action, outcome ORDER BY action`, [batchId],
       );
       expect(cancelledAudit.rows).toContainEqual({ action: 'IMPORT_CANCELLED', outcome: 'CANCELLED', cancellations: 1 });
+      const cancellationAudits = await getDbPool().query(
+        `SELECT context_safe->>'reason' AS reason FROM audit_events
+         WHERE batch_id=$1 AND action='IMPORT_CANCELLED'`, [batchId],
+      );
+      expect(cancellationAudits.rows[0]?.reason).toBe(cancellationReason);
       const cancelledPreview = await request(app).get(`/api/v1/imports/${batchId}/preview`)
         .set('Cookie', purchasing.cookie);
       expect(cancelledPreview.status).toBe(404);

@@ -6,6 +6,7 @@ import { PostgresImportStagingRepository, type PersistedBatch, type StoredValida
 import { createStagedValidationBridge } from './validation-bridge.js';
 import type { StageActor, StageMetadata, StageResult } from './staging-contract.js';
 import { appendAuditEvent } from '../../audit/audit.repository.js';
+import { isPreviewableDbStatus, toApiPreviewState } from './batch-status.js';
 
 export const UJI_VALIDATION_VERSION = 'srs34-business-validator@b3253627b6ac63d80b18485f7d4167bd10cd3f99';
 
@@ -17,6 +18,7 @@ export interface PersistedPreview {
   source_hash: string;
   source_adapter_version: string;
   status: 'VALID' | 'INVALID';
+  state: 'INVALID' | 'PREVIEW_READY';
   status_contract_status: 'PROPOSED';
   row_count: number;
   error_count: number;
@@ -75,6 +77,7 @@ function response(batch: PersistedBatch, result: ImportValidationResult, rows: r
     source_hash: batch.source_hash,
     source_adapter_version: batch.source_adapter_version,
     status: result.status,
+    state: toApiPreviewState(result.status),
     status_contract_status: result.statusContractStatus,
     row_count: result.rowCount,
     error_count: result.errorCount,
@@ -106,7 +109,7 @@ export class PostgresImportPreviewService {
         actor.actor_id,
         batch.warehouse_id,
       );
-      if (batch.mode !== 'UJI' || batch.status !== 'STAGED' || !batch.source_hash || !batch.source_adapter_version || !batch.contract_version) {
+      if (batch.mode !== 'UJI' || !isPreviewableDbStatus(batch.status) || !batch.source_hash || !batch.source_adapter_version || !batch.contract_version) {
         throw new ConflictError('State batch tidak dapat divalidasi.', 'BATCH_STATE_INVALID');
       }
       const rows = await PostgresImportStagingRepository.readRows(client, batch.batch_id);
@@ -176,10 +179,10 @@ export class PostgresImportPreviewService {
       const expiresAt = new Date(databaseClock.rows[0]!.now.getTime() + this.previewTtlSeconds * 1000).toISOString();
       const updated = await client.query(
         `UPDATE import_batches
-         SET preview_state=$2, preview_fingerprint=$3, preview_expires_at=$4,
-             reference_snapshot_hash=$5, validation_version=$6, validated_at=CURRENT_TIMESTAMP,
-             updated_at=CURRENT_TIMESTAMP
-         WHERE id=$1 AND created_by=$7 AND status='STAGED'`,
+          SET status='VALIDATED', preview_state=$2, preview_fingerprint=$3, preview_expires_at=$4,
+              reference_snapshot_hash=$5, validation_version=$6, validated_at=CURRENT_TIMESTAMP,
+              updated_at=CURRENT_TIMESTAMP
+          WHERE id=$1 AND created_by=$7 AND status IN ('STAGED','VALIDATED')`,
         [batch.batch_id, result.status, result.fingerprint, expiresAt, referenceHash,
           result.validationVersion, actor.actor_id],
       );
@@ -223,7 +226,7 @@ export class PostgresImportPreviewService {
       if (expiration.rows[0]?.expired) {
         throw new AppError(410, 'PREVIEW_EXPIRED', 'Preview UJI telah kedaluwarsa.');
       }
-      if (batch.status !== 'STAGED') throw new ConflictError('State batch tidak lagi dapat ditampilkan sebagai preview.', 'BATCH_STATE_INVALID');
+      if (!isPreviewableDbStatus(batch.status)) throw new ConflictError('State batch tidak lagi dapat ditampilkan sebagai preview.', 'BATCH_STATE_INVALID');
       const rows = await PostgresImportStagingRepository.readRows(client, batch.batch_id);
       const snapshot = await readUjiReferenceSnapshot(client, snapshotContext(batch)).catch(() => {
         throw new AppError(503, 'REFERENCE_SOURCE_UNAVAILABLE', 'Sumber referensi UJI tidak tersedia.');

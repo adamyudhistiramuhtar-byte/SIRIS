@@ -12,10 +12,15 @@ Terakhir diperbarui: 9 Desember 2026
 
 ## Tugas yang menunggu keputusan PM
 
-1. Migrasi/audit baseline (PM-001).
-2. Idempotency API-01 (PM-002).
-3. Domain commit API-04 (PM-003).
-4. Siklus hidup batch STAGED/VALIDATED (PM-005).
+1. Domain commit API-04 (PM-003) — menunggu contract alignment aman.
+2. Katalog aksi audit kanonik `import.*` dan enam kode penolakan bisnis #22.
+
+## Tugas selesai pada sesi terakhir
+
+- API-04 status mapping PM-004: `batch-status.ts`, validasi menulis `VALIDATED`,
+  API mengekspos `PREVIEW_READY`, frontend dan tes diselaraskan.
+- API-05 alignment PM-005: reason wajib, replay 200, COMMITTED 409, non-owner 404
+  + audit `DENIED` tanpa referensi batch, race check `BATCH_STATE_CHANGED`.
 
 ## Tugas bisnis yang menunggu dependensi
 
