@@ -43,5 +43,8 @@ describe('Environment Configuration Validation Tests', () => {
 
   it('menolak wildcard origin karena cookie dikirim dengan credentials', () => {
     expect(() => loadEnv({ ALLOWED_ORIGIN: '*' })).toThrow(/tidak boleh wildcard/);
+    expect(() => loadEnv({ ALLOWED_ORIGIN: 'http://localhost:5173, *' })).toThrow(
+      /tidak boleh wildcard/,
+    );
   });
 });

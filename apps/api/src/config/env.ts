@@ -75,7 +75,11 @@ export function loadEnv(override?: Record<string, string | undefined>): Env {
   if (parsed.NODE_ENV === 'production' && parsed.SIRIS_UJI_AUTH_ENABLED) {
     throw new Error('Autentikasi akun UJI tidak boleh diaktifkan pada production.');
   }
-  if (parsed.ALLOWED_ORIGIN === '*') {
+  if (
+    parsed.ALLOWED_ORIGIN.split(',')
+      .map((origin) => origin.trim())
+      .some((origin) => origin === '*')
+  ) {
     throw new Error('ALLOWED_ORIGIN tidak boleh wildcard saat credential cookie digunakan.');
   }
   return parsed;
