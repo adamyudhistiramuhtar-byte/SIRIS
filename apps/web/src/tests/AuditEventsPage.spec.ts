@@ -20,7 +20,7 @@ describe('AuditEventsPage', () => {
     const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: {
       events: [{
         id: 'audit-1', actor_id: 'actor-1', warehouse_id: warehouseId, batch_id: 'batch-1', mode: 'UJI',
-        action: 'IMPORT_STAGED', outcome: 'SUCCESS', correlation_id: 'correlation-1',
+        action: 'import.stage', outcome: 'SUCCESS', correlation_id: 'correlation-1',
         context_safe: { kind: 'EXPECTED', row_count: 2 }, created_at: '2026-12-09T00:00:00.000Z',
       }], has_more: false, next_offset: null,
     } } as never);
@@ -29,7 +29,7 @@ describe('AuditEventsPage', () => {
     expect(get).toHaveBeenCalledWith('/audit/events', expect.objectContaining({
       params: expect.objectContaining({ warehouse_id: warehouseId, limit: 50, offset: 0 }), responseFormat: 'envelope',
     }));
-    expect(wrapper.text()).toContain('IMPORT_STAGED');
+    expect(wrapper.text()).toContain('import.stage');
     expect(wrapper.text()).toContain('row_count: 2');
     expect(wrapper.text()).not.toContain('raw');
   });

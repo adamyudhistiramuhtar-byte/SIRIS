@@ -192,7 +192,7 @@ export class PostgresImportPreviewService {
         warehouseId: batch.warehouse_id,
         mode: 'UJI',
         batchId: batch.batch_id,
-        action: 'IMPORT_VALIDATED',
+        action: 'import.validate',
         outcome: 'SUCCESS',
         correlationId,
         contextSafe: {
@@ -257,7 +257,7 @@ export class PostgresImportPreviewService {
       const auditEvent = await client.query<{ recorded: boolean }>(
         `SELECT EXISTS (
            SELECT 1 FROM audit_events
-           WHERE batch_id=$1 AND action='IMPORT_VALIDATED' AND outcome='SUCCESS'
+           WHERE batch_id=$1 AND action IN ('import.validate','IMPORT_VALIDATED') AND outcome='SUCCESS'
          ) AS recorded`, [batch.batch_id],
       );
       const errorCount = issues.filter((issue) => issue.severity === 'ERROR').length;

@@ -4,7 +4,8 @@ import { AlertCircle, LoaderCircle, RefreshCw, ShieldCheck } from 'lucide-vue-ne
 import { ApiClientError, apiClient } from '../shared/api/client';
 import { sessionStore } from '../shared/session/session-context';
 
-type AuditAction = 'IMPORT_STAGED' | 'IMPORT_VALIDATED' | 'IMPORT_CANCELLED';
+type AuditAction = 'import.stage' | 'import.validate' | 'import.commit' | 'import.cancel'
+  | 'IMPORT_STAGED' | 'IMPORT_VALIDATED' | 'IMPORT_COMMITTED' | 'IMPORT_CANCELLED';
 interface AuditEvent {
   id: string;
   actor_id: string | null;
@@ -108,9 +109,13 @@ onMounted(() => { void loadEvents(); });
             class="mt-1 block min-h-11 rounded border border-siris-border bg-white px-3"
           >
             <option value="">Semua event UJI</option>
-            <option value="IMPORT_STAGED">Staging impor</option>
-            <option value="IMPORT_VALIDATED">Validasi impor</option>
-            <option value="IMPORT_CANCELLED">Pembatalan impor</option>
+            <option value="import.stage">Staging impor</option>
+            <option value="import.validate">Validasi impor</option>
+            <option value="import.commit">Commit impor</option>
+            <option value="import.cancel">Pembatalan impor</option>
+            <option value="IMPORT_STAGED">Staging impor (legacy)</option>
+            <option value="IMPORT_VALIDATED">Validasi impor (legacy)</option>
+            <option value="IMPORT_CANCELLED">Pembatalan impor (legacy)</option>
           </select>
         </label>
         <label class="text-sm font-medium text-siris-ink">

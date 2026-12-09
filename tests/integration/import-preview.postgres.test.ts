@@ -106,7 +106,7 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
         .set('Cookie', warehouse.cookie);
       expect(warehouseAudit.status).toBe(200);
       expect(warehouseAudit.body.data.events).toEqual(expect.arrayContaining([
-        expect.objectContaining({ action: 'IMPORT_STAGED', outcome: 'SUCCESS', batch_id: batchId }),
+        expect.objectContaining({ action: 'import.stage', outcome: 'SUCCESS', batch_id: batchId }),
       ]));
 
       const persisted = await getDbPool().query(
@@ -120,7 +120,7 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
         `SELECT action, outcome, context_safe->>'kind' AS kind
          FROM audit_events WHERE batch_id=$1 ORDER BY created_at`, [batchId],
       );
-      expect(stagedAudit.rows).toContainEqual({ action: 'IMPORT_STAGED', outcome: 'SUCCESS', kind: 'EXPECTED' });
+      expect(stagedAudit.rows).toContainEqual({ action: 'import.stage', outcome: 'SUCCESS', kind: 'EXPECTED' });
       const importHistory = await request(app).get(`/api/v1/imports?kind=EXPECTED&warehouse_id=${requestMetadata.warehouse_id}&limit=20`)
         .set('Cookie', purchasing.cookie);
       expect(importHistory.status).toBe(200);
@@ -165,7 +165,7 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
         `SELECT action, outcome, context_safe->>'error_count' AS error_count
          FROM audit_events WHERE batch_id=$1 ORDER BY created_at`, [batchId],
       );
-      expect(validatedAudit.rows.map((row) => row.action)).toContain('IMPORT_VALIDATED');
+      expect(validatedAudit.rows.map((row) => row.action)).toContain('import.validate');
       const firstAuditPage = await request(app).get(`/api/v1/audit/events?warehouse_id=${requestMetadata.warehouse_id}&batch_id=${batchId}&limit=1`)
         .set('Cookie', warehouse.cookie);
       expect(firstAuditPage.status).toBe(200);
@@ -218,10 +218,10 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
       expect(wrongOwnerCancel.status).toBe(404);
       expect(wrongOwnerCancel.body.error.code).toBe('NOT_FOUND');
       const denialAudit = await getDbPool().query(
-        "SELECT action, outcome, batch_id FROM audit_events WHERE action='IMPORT_CANCELLED' AND outcome='DENIED'",
+        "SELECT action, outcome, batch_id FROM audit_events WHERE action='import.cancel' AND outcome='DENIED'",
       );
       expect(denialAudit.rows).toEqual(expect.arrayContaining([
-        expect.objectContaining({ action: 'IMPORT_CANCELLED', outcome: 'DENIED', batch_id: null }),
+        expect.objectContaining({ action: 'import.cancel', outcome: 'DENIED', batch_id: null }),
       ]));
 
       const cancelled = await request(app).post(`/api/v1/imports/${batchId}/cancellation`)
@@ -232,13 +232,13 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
         .set(csrfHeaders(purchasing)).send({ reason: cancellationReason });
       expect(cancelledAgain.status).toBe(200);
       const cancelledAudit = await getDbPool().query(
-        `SELECT action, outcome, count(*) FILTER (WHERE action='IMPORT_CANCELLED')::int AS cancellations
+        `SELECT action, outcome, count(*) FILTER (WHERE action='import.cancel')::int AS cancellations
          FROM audit_events WHERE batch_id=$1 GROUP BY action, outcome ORDER BY action`, [batchId],
       );
-      expect(cancelledAudit.rows).toContainEqual({ action: 'IMPORT_CANCELLED', outcome: 'CANCELLED', cancellations: 1 });
+      expect(cancelledAudit.rows).toContainEqual({ action: 'import.cancel', outcome: 'CANCELLED', cancellations: 1 });
       const cancellationAudits = await getDbPool().query(
         `SELECT context_safe->>'reason' AS reason FROM audit_events
-         WHERE batch_id=$1 AND action='IMPORT_CANCELLED'`, [batchId],
+         WHERE batch_id=$1 AND action='import.cancel'`, [batchId],
       );
       expect(cancellationAudits.rows[0]?.reason).toBe(cancellationReason);
       const cancelledPreview = await request(app).get(`/api/v1/imports/${batchId}/preview`)

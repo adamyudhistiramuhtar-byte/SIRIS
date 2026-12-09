@@ -1,7 +1,20 @@
 import type { Pool, PoolClient } from 'pg';
 
-export const AUDIT_ACTIONS = ['IMPORT_STAGED', 'IMPORT_VALIDATED', 'IMPORT_CANCELLED'] as const;
+export const CANONICAL_AUDIT_ACTIONS = ['import.stage', 'import.validate', 'import.commit', 'import.cancel'] as const;
+export const LEGACY_AUDIT_ACTIONS = ['IMPORT_STAGED', 'IMPORT_VALIDATED', 'IMPORT_COMMITTED', 'IMPORT_CANCELLED'] as const;
+export const AUDIT_ACTIONS = [...CANONICAL_AUDIT_ACTIONS, ...LEGACY_AUDIT_ACTIONS] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+const CANONICAL_BY_LEGACY: Partial<Record<AuditAction, (typeof CANONICAL_AUDIT_ACTIONS)[number]>> = {
+  IMPORT_STAGED: 'import.stage',
+  IMPORT_VALIDATED: 'import.validate',
+  IMPORT_COMMITTED: 'import.commit',
+  IMPORT_CANCELLED: 'import.cancel',
+};
+
+export function canonicalAuditAction(action: AuditAction): AuditAction {
+  return CANONICAL_BY_LEGACY[action] ?? action;
+}
 
 export const AUDIT_OUTCOMES = ['SUCCESS', 'FAILURE', 'CANCELLED', 'DENIED'] as const;
 export type AuditOutcome = (typeof AUDIT_OUTCOMES)[number];

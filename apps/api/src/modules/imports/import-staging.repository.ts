@@ -193,7 +193,7 @@ export class PostgresImportStagingRepository {
         warehouseId: input.metadata.warehouse_id,
         mode: 'UJI',
         batchId,
-        action: 'IMPORT_STAGED',
+        action: 'import.stage',
         outcome: 'SUCCESS',
         correlationId: input.correlationId,
         contextSafe: {
@@ -226,7 +226,7 @@ export class PostgresImportStagingRepository {
         warehouseId: input.metadata.warehouse_id,
         mode: 'UJI',
         batchId,
-        action: 'IMPORT_STAGED',
+        action: 'import.stage',
         outcome: 'FAILURE',
         correlationId: input.correlationId,
         contextSafe: {

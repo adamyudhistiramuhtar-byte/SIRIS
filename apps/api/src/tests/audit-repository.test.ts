@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Pool } from 'pg';
-import { recordAuditEvent, type AuditEventInput } from '../audit/audit.repository.js';
+import { canonicalAuditAction, recordAuditEvent, type AuditEventInput } from '../audit/audit.repository.js';
 import { PostgresImportStagingRepository } from '../modules/imports/import-staging.repository.js';
 import { StageError } from '../modules/imports/staging-contract.js';
 import type { StageActor, StageMetadata } from '../modules/imports/staging-contract.js';
@@ -41,7 +41,7 @@ function createFakePool(clients: FakeClient[], factory?: (index: number) => Fake
 }
 
 describe('UC-15 audit repository: catat kegagalan operasi setelah rollback', () => {
-  it('mencatat event IMPORT_STAGED dengan outcome FAILURE pada transaksi audit baru', async () => {
+  it('mencatat event import.stage dengan outcome FAILURE pada transaksi audit baru', async () => {
     const clients: FakeClient[] = [];
     const pool = createFakePool(clients);
     const event: AuditEventInput = {
@@ -49,7 +49,7 @@ describe('UC-15 audit repository: catat kegagalan operasi setelah rollback', () 
       warehouseId: 'warehouse-1',
       mode: 'UJI',
       batchId: 'batch-1',
-      action: 'IMPORT_STAGED',
+      action: 'import.stage',
       outcome: 'FAILURE',
       correlationId: 'correlation-1',
       contextSafe: { kind: 'EXPECTED', failure_code: 'STAGING_FAILED' },
@@ -100,5 +100,13 @@ describe('UC-15 audit repository: catat kegagalan operasi setelah rollback', () 
       'INSERT INTO audit_events\n      (actor_id, warehouse_id, mode, batch_id, action, outcome, correlation_id, context_safe)\n     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)',
       'COMMIT',
     ]);
+  });
+
+  it('memetakan aksi legacy ke katalog kanonik import.* tanpa mengubah histori', () => {
+    expect(canonicalAuditAction('IMPORT_STAGED')).toBe('import.stage');
+    expect(canonicalAuditAction('IMPORT_VALIDATED')).toBe('import.validate');
+    expect(canonicalAuditAction('IMPORT_COMMITTED')).toBe('import.commit');
+    expect(canonicalAuditAction('IMPORT_CANCELLED')).toBe('import.cancel');
+    expect(canonicalAuditAction('import.stage')).toBe('import.stage');
   });
 });
