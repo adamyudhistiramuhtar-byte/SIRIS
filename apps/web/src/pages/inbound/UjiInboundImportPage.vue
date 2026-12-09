@@ -222,6 +222,38 @@ async function validateAndReadPreview() {
   }
 }
 
+/** Lanjutkan batch tersimpan dari riwayat agar pengguna tidak kehilangan konteks setelah muat ulang. */
+async function openStagedBatch(item: ImportHistoryItem) {
+  if (isLoading.value || !['STAGED', 'PREVIEW_READY'].includes(item.status)) return;
+  resetResult();
+  batch.value = {
+    batch_id: item.batch_id,
+    kind: item.kind,
+    warehouse_id: item.warehouse_id,
+    mode: item.mode,
+    status: item.status as StagedBatch['status'],
+    source_hash: '',
+    row_count: item.row_count,
+  };
+  successMessage.value = `Melanjutkan batch ${item.batch_id} (${item.row_count} baris).`;
+  if (!item.preview_state) return;
+  isLoading.value = true;
+  busyAction.value = 'read';
+  try {
+    const response = await apiClient.get<PersistedPreview>(
+      `/imports/${encodeURIComponent(item.batch_id)}/preview`,
+      { responseFormat: 'envelope' },
+    );
+    preview.value = response.data;
+    successMessage.value = `Preview tersimpan batch ${item.batch_id} dibaca kembali.`;
+  } catch (error) {
+    errorMessage.value = requestError(error);
+  } finally {
+    isLoading.value = false;
+    busyAction.value = null;
+  }
+}
+
 async function cancelBatch() {
   if (!batch.value || !canManageBatch.value || isLoading.value) return;
   if (!window.confirm(`Batalkan batch UJI ${batch.value.batch_id}? Preview batch ini tidak dapat digunakan lagi.`)) return;
@@ -388,7 +420,7 @@ function formatValue(value: unknown): string {
       >
         <div class="text-sm">
           <strong>Batch {{ batch.status }}</strong><div class="mt-1 text-xs text-siris-muted">
-            {{ batch.row_count }} baris · {{ batch.source_hash }}
+            {{ batch.row_count }} baris<span v-if="batch.source_hash"> · {{ batch.source_hash }}</span>
           </div>
         </div>
         <button
@@ -477,10 +509,12 @@ function formatValue(value: unknown): string {
                 Baris
               </th><th class="px-3 py-2">
                 Status batch
-              </th><th class="px-3 py-2">
+              </th>              <th class="px-3 py-2">
                 Validasi
               </th><th class="px-3 py-2">
                 ID batch
+              </th><th class="px-3 py-2">
+                Aksi
               </th>
             </tr>
           </thead>
@@ -507,6 +541,16 @@ function formatValue(value: unknown): string {
               </td>
               <td class="px-3 py-3 font-mono text-xs">
                 {{ item.batch_id }}
+              </td>
+              <td class="px-3 py-3">
+                <button
+                  type="button"
+                  class="min-h-9 rounded border border-siris-border px-3 text-xs font-semibold disabled:opacity-50"
+                  :disabled="isLoading || !['STAGED', 'PREVIEW_READY'].includes(item.status)"
+                  @click="openStagedBatch(item)"
+                >
+                  {{ item.preview_state ? 'Buka preview' : 'Lanjutkan' }}
+                </button>
               </td>
             </tr>
           </tbody>

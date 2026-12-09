@@ -23,6 +23,19 @@ const warehouseName = computed(
 );
 const warehouseCode = computed(() => sessionStore.activeWarehouse.value?.code ?? '-');
 const modeLabel = computed(() => (session.mode === 'UJI' ? 'UJI (Simulasi)' : session.mode));
+const warehouseOptions = computed(() => session.warehouses);
+const hasMultipleWarehouses = computed(() => session.warehouses.length > 1);
+const contextError = ref('');
+
+function changeWarehouse(event: Event) {
+  contextError.value = '';
+  const value = (event.target as HTMLSelectElement).value;
+  if (!value || value === sessionStore.state.activeWarehouseId) return;
+  const result = sessionStore.setActiveWarehouse(value);
+  if (!result.ok) {
+    contextError.value = 'Gudang yang dipilih tidak termasuk assignment sesi ini.';
+  }
+}
 
 const currentTitle = computed(() => {
   return (route.meta.title as string) || 'Sistem Informasi Rekonsiliasi & Inbound';
@@ -84,8 +97,34 @@ async function handleLogout() {
 
       <!-- Right Header context badges & actions -->
       <div class="flex items-center gap-2 sm:gap-3">
-        <!-- Active Warehouse Badge -->
+        <!-- Active Warehouse Badge / Switcher -->
         <div
+          v-if="hasMultipleWarehouses"
+          class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-100 text-xs font-medium text-siris-ink border border-siris-border"
+        >
+          <Warehouse class="w-3.5 h-3.5 text-siris-muted" />
+          <label
+            for="active-warehouse"
+            class="sr-only"
+          >Gudang aktif</label>
+          <select
+            id="active-warehouse"
+            data-testid="warehouse-switcher"
+            class="max-w-40 bg-transparent text-xs font-medium text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary rounded"
+            :value="session.activeWarehouseId ?? ''"
+            @change="changeWarehouse"
+          >
+            <option
+              v-for="option in warehouseOptions"
+              :key="option.id"
+              :value="option.id"
+            >
+              {{ option.name }}
+            </option>
+          </select>
+        </div>
+        <div
+          v-else
           class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-100 text-xs font-medium text-siris-ink border border-siris-border"
         >
           <Warehouse class="w-3.5 h-3.5 text-siris-muted" />
@@ -196,6 +235,13 @@ async function handleLogout() {
               role="alert"
             >
               {{ logoutError }}
+            </p>
+            <p
+              v-if="contextError"
+              class="mt-2 text-xs text-siris-danger"
+              role="alert"
+            >
+              {{ contextError }}
             </p>
           </div>
         </div>

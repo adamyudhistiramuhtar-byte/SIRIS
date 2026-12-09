@@ -115,6 +115,7 @@ onMounted(() => { void loadEvents(); });
             <option value="import.cancel">Pembatalan impor</option>
             <option value="IMPORT_STAGED">Staging impor (legacy)</option>
             <option value="IMPORT_VALIDATED">Validasi impor (legacy)</option>
+            <option value="IMPORT_COMMITTED">Commit impor (legacy)</option>
             <option value="IMPORT_CANCELLED">Pembatalan impor (legacy)</option>
           </select>
         </label>

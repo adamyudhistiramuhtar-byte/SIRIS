@@ -151,4 +151,39 @@ describe('UjiInboundImportPage', () => {
     expect(wrapper.text()).toContain('Batch UJI dibatalkan');
     expect(wrapper.findAll('button').find((button) => button.text().includes('Batalkan batch UJI'))).toBeUndefined();
   });
+
+  it('melanjutkan batch tersimpan dari riwayat dan membaca ulang preview', async () => {
+    sessionStore.setAccount({
+      accountId: 'uji-actor', displayName: 'Purchasing UJI', role: 'PURCHASING',
+      warehouses: [{ id: warehouseId, code: 'WH-UJI', name: 'Gudang UJI' }], activeWarehouseId: warehouseId, mode: 'UJI',
+    });
+    const preview = {
+      batch_id: 'batch-resume', status: 'VALID' as const, status_contract_status: 'PROPOSED' as const,
+      error_count: 0, warning_count: 0, row_count: 2, issues: [],
+      normalized_rows: [{ row_number: 1, normalized: { source_ref: 'UJI-RESUME-001' } }],
+      preview_expires_at: '2026-12-09T12:30:00.000Z', reference_revision_status: 'SOURCE REQUIRED' as const,
+      audit_event_status: 'RECORDED' as const, commit_enabled: false as const,
+    };
+    const get = vi.spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({ data: { items: [{
+        batch_id: 'batch-resume', kind: 'EXPECTED', warehouse_id: warehouseId, mode: 'UJI', status: 'PREVIEW_READY',
+        preview_state: 'VALID', row_count: 2, source_reference: 'UJI-SRC-RESUME', created_at: '2026-12-09T00:00:00.000Z',
+      }] } } as never)
+      .mockResolvedValueOnce({ data: preview } as never);
+    const wrapper = mountPage();
+    const loadHistoryButton = wrapper.findAll('button').find((button) => button.text().includes('Muat riwayat batch'));
+    expect(loadHistoryButton).toBeDefined();
+    await loadHistoryButton?.trigger('click');
+    await flushPromises();
+    const resumeButton = wrapper.findAll('button').find((button) => button.text().includes('Buka preview'));
+    expect(resumeButton).toBeDefined();
+    await resumeButton?.trigger('click');
+    await flushPromises();
+    expect(get).toHaveBeenNthCalledWith(1, '/imports', expect.objectContaining({
+      params: { kind: 'EXPECTED', warehouse_id: warehouseId, limit: 20 }, responseFormat: 'envelope',
+    }));
+    expect(get).toHaveBeenNthCalledWith(2, '/imports/batch-resume/preview', { responseFormat: 'envelope' });
+    expect(wrapper.text()).toContain('Preview tersimpan batch batch-resume');
+    expect(wrapper.text()).toContain('UJI-RESUME-001');
+  });
 });

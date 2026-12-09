@@ -25,6 +25,18 @@ export function validateApiBaseUrl(value: string): string {
   }
 }
 
+let unauthorizedHandler: (() => void) | null = null;
+
+/**
+ * Daftarkan penanganan sesi kedaluwarsa global. Pemanggilan terjadi untuk
+ * respons 401 non-autentikasi agar halaman tidak tertahan pada state error.
+ * Implementasi pembersihan sesi dan navigasi tetap dimiliki lapisan aplikasi
+ * (lihat `main.ts`) supaya klien API tidak bergantung pada router.
+ */
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
 export class ApiClientError extends Error {
   public readonly code: string;
   public readonly statusCode: number;
@@ -155,6 +167,13 @@ export class ApiClient {
 
     if (!response.ok) {
       const outcome = uncertainHttpOutcome ? 'unknown' : 'failed';
+      if (response.status === 401 && !path.startsWith('/auth/')) {
+        try {
+          unauthorizedHandler?.();
+        } catch {
+          // Penanganan global tidak boleh menutupi error API yang sebenarnya.
+        }
+      }
       if (isRecord(payload) && isErrorPayload(payload.error)) throw new ApiClientError(response.status, payload.error, outcome);
       throw clientError(response.status, 'HTTP_ERROR', `Permintaan gagal (HTTP ${response.status}).`, correlationId, outcome);
     }

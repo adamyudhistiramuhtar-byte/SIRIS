@@ -110,4 +110,29 @@ describe('AppShell Component Smoke Test', () => {
     expect(text).toContain('Gudang Bahan Baku (WH-01)');
     expect(text).toContain('MODE UJI');
   });
+
+  it('menampilkan pemilih gudang dan mengganti konteks saat sesi punya beberapa gudang', async () => {
+    sessionStore.setAccount({
+      ...DEFAULT_UJI_CONTEXT,
+      warehouses: [
+        { id: 'WH-01', code: 'WH-01', name: 'Gudang Bahan Baku' },
+        { id: 'WH-02', code: 'WH-02', name: 'Gudang Produk Jadi' },
+      ],
+      activeWarehouseId: 'WH-01',
+    });
+    const wrapper = mountShell();
+    const select = wrapper.find('[data-testid="warehouse-switcher"]');
+    expect(select.exists()).toBe(true);
+    expect(select.findAll('option')).toHaveLength(2);
+
+    await select.setValue('WH-02');
+    expect(sessionStore.state.activeWarehouseId).toBe('WH-02');
+    expect(sessionStore.activeWarehouse.value?.name).toBe('Gudang Produk Jadi');
+    expect(wrapper.text()).toContain('Gudang Produk Jadi (WH-02)');
+  });
+
+  it('tidak menampilkan pemilih gudang bila sesi hanya punya satu gudang', async () => {
+    sessionStore.setAccount(DEFAULT_UJI_CONTEXT);
+    expect(mountShell().find('[data-testid="warehouse-switcher"]').exists()).toBe(false);
+  });
 });

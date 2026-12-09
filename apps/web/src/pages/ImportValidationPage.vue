@@ -197,7 +197,7 @@ onMounted(() => {
       <dl class="grid gap-3 rounded border border-siris-border bg-slate-50 p-4 text-sm sm:grid-cols-3">
         <div>
           <dt class="text-xs text-siris-muted">
-            Referenisasi snapshot
+            Referensi snapshot
           </dt>
           <dd class="mt-1 font-medium">
             {{ result?.reference_revision_status ?? 'SOURCE REQUIRED' }}
@@ -375,7 +375,7 @@ onMounted(() => {
 
       <div class="grid gap-2 sm:grid-cols-2">
         <p class="flex items-start gap-2 rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
-          <TriangleAlert class="h-4 w-4 shrink-0" />Referenisasi snapshot: {{ result.reference_revision_status }}. Tidak ada revisi referensi bisnis pada tahap ini.
+          <TriangleAlert class="h-4 w-4 shrink-0" />Referensi snapshot: {{ result.reference_revision_status }}. Tidak ada revisi referensi bisnis pada tahap ini.
         </p>
         <p class="flex items-start gap-2 rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
           <CircleHelp class="h-4 w-4 shrink-0" />Audit event: {{ result.audit_event_status }} pada batch {{ result.batch_id }}. Commit: {{ result.commit_enabled ? 'tersedia' : 'dinonaktifkan' }}.

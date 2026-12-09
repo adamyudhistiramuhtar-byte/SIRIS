@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { Lock, User, Eye, EyeOff, AlertCircle } from 'lucide-vue-next';
 import { apiClient, ApiClientError } from '../shared/api/client';
 import { sessionStore } from '../shared/session/session-context';
+import { safeInternalRedirect } from '../shared/navigation/safe-redirect';
 import type { AuthSessionResponse } from '@siris/contracts';
 
 const router = useRouter();
@@ -39,11 +40,7 @@ async function handleSubmit() {
       mode: 'UJI',
     });
     if (!result.ok) throw new Error('Konteks akun UJI tidak valid.');
-    const redirect =
-      typeof router.currentRoute.value.query.redirect === 'string'
-        ? router.currentRoute.value.query.redirect
-        : '/';
-    await router.replace(redirect);
+    await router.replace(safeInternalRedirect(router.currentRoute.value.query.redirect));
   } catch (error) {
     if (error instanceof ApiClientError && error.statusCode === 401) {
       // A failed account switch for the new credentials must not leave the prior
