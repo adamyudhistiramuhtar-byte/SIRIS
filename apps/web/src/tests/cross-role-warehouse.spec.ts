@@ -64,7 +64,7 @@ afterEach(() => {
 });
 
 describe('Pembacaan dokumen baseline', () => {
-  it('matriks §6.2 terbaca lengkap: 16 use case, termasuk UC-16 sebagai non-halaman', () => {
+  it('matriks §6.2 terbaca lengkap: 16 use case; UC-16 tidak termasuk 15 halaman pada dokumen', () => {
     expect(MATRIX.size).toBe(16);
     expect(PAGE_UCS).toHaveLength(15);
   });
@@ -84,8 +84,11 @@ describe('Matriks halaman role x use case sama dengan SRS-36 §6.2', () => {
     }
   });
 
-  it('UC-16 tidak pernah menjadi halaman untuk role mana pun', () => {
-    for (const role of ROLE_COLUMNS) expect(canViewPage(role, 'UC-16', 'UJI')).toBe(false);
+  it('UC-16 menjadi halaman validasi untuk PURCHASING dan WAREHOUSE', () => {
+    expect(canViewPage('PURCHASING', 'UC-16', 'UJI')).toBe(true);
+    expect(canViewPage('WAREHOUSE', 'UC-16', 'UJI')).toBe(true);
+    expect(canViewPage('PRODUCTION', 'UC-16', 'UJI')).toBe(false);
+    expect(canViewPage('MANAGEMENT', 'UC-16', 'UJI')).toBe(false);
   });
 
   it('mode ACTUAL menolak semua kombinasi role x use case', () => {
@@ -103,9 +106,9 @@ describe('Route nyata aplikasi diblokir sesuai matriks (semua role x semua route
     .filter((r) => typeof r.meta?.ucId === 'string')
     .map((r) => ({ path: r.path, uc: r.meta.ucId as string, viewOnly: r.meta.viewOnly === true }));
 
-  it('setiap use case halaman punya tepat satu route, dan UC-16 tidak punya route', () => {
-    expect(routes.map((r) => r.uc).sort()).toEqual([...PAGE_UCS].sort());
-    expect(routes.some((r) => r.uc === 'UC-16')).toBe(false);
+  it('setiap use case halaman punya tepat satu route, termasuk halaman validasi UC-16', () => {
+    expect(routes.map((r) => r.uc).sort()).toEqual([...PAGE_UCS, 'UC-16'].sort());
+    expect(routes.filter((r) => r.uc === 'UC-16')).toHaveLength(1);
   });
 
   it('penanda viewOnly pada route sama dengan dokumen', () => {

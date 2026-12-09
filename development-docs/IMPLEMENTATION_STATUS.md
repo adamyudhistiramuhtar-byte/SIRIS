@@ -2,7 +2,7 @@
 
 Terakhir diperbarui: 9 Desember 2026
 Branch: `feature/adam-sprint4-vertical-integration`
-Basis commit: `7ebe7d8` (di atas `842276c`); sesi ini menambah layar validasi UC-16.
+Basis commit: `4b622e2` (di atas `f78560a`, `cc2afe1`, `475839c`, `1889d81`).
 
 Dokumen ini mencatat kondisi implementasi aktual. Status QA/E2E/UAT/rilis **tidak** dinyatakan di sini.
 
@@ -126,6 +126,44 @@ masih memerlukan tindak lanjut; status `VALIDATED` telah diputuskan PM (PM-004).
   `batch-status`, `import-staging.repository`, `validation-bridge`,
   `UjiInboundImportPage`, `ImportValidationPage` PASS. PostgreSQL verification
   NOT RUN (`SIRIS_RUN_PG_IMPORT_TESTS` tidak tersedia).
+
+## Klasifikasi integrasi vertikal UC-01–UC-16 (9 Desember 2026)
+
+| UC | Status | Keterangan |
+|---|---|---|
+| UC-01, UC-02, UC-03, UC-09, UC-10 | PARTIAL | Pipeline staging UJI, validasi, preview, pembatalan, dan audit tersedia; commit domain belum diimplementasikan dan verifikasi PostgreSQL belum dijalankan. |
+| UC-07 | PARTIAL | Riwayat inbound masih berbasis fixture sisi klien. |
+| UC-08, UC-12, UC-14 | PARTIAL | Endpoint UJI dan layar tersedia dengan data sintetis; persistence/rekonsiliasi penuh belum tersedia (UC-12/BLOCKED untuk penyimpanan run). |
+| UC-15 | PARTIAL | Event audit success/failure/denied tercatat; katalog `import.*` dan enam kode penolakan #22 belum terselesaikan; PostgreSQL NOT RUN. |
+| UC-16 | PARTIAL | Layar validasi UJI `/imports/validation` berbasis endpoint nyata; commit sengaja dinonaktifkan. |
+| UC-04, UC-05 | BLOCKED | OD-06/CF-06 dan aturan prioritas notifikasi belum final. |
+| UC-06 | BLOCKED | Sumber Work Order otoritatif belum tersedia. |
+| UC-11 | BLOCKED | Skema bukti, storage, ownership, dan izin belum disetujui; masukan Amel belum diterima. |
+| UC-13 | BLOCKED | Keputusan persistensi/rekonsiliasi history (D-05/D-06) belum tersedia. |
+
+Route yang tersedia tidak dijadikan bukti operasional. Tidak ada klaim QA PASS,
+UAT PASS, atau rilis.
+
+## Catatan milestone lanjutan (9 Desember 2026)
+
+- Milestone D (cutoff): helper `apps/api/src/modules/imports/cutoff-lock.ts`
+  menyediakan `FOR SHARE` + verifikasi warehouse/mode/status SIMULATED (D-02)
+  dan `withLockedCutoff` untuk transaksi. Belum dipanggil dari commit writer
+  karena route/domain commit belum diimplementasikan (lihat Milestone F).
+- Milestone E (PreviewReader/ReferenceRevisionReader): tetap `SOURCE_REQUIRED`.
+  Bukti: `PersistedPreview.reference_revision = null`,
+  `reference_revision_status = 'SOURCE REQUIRED'`, dan tidak ada penyimpanan
+  revision selain `reference_snapshot_hash`. Preview tersimpan tidak cukup
+  untuk dijadikan source of truth; ketergantungan tetap dicatat.
+- Milestone F (domain commit): BLOCKED oleh keputusan PM-003 untuk DTO commit,
+  aturan duplicate/replay, dan otorisasi final. Tidak ada business rule fiktif
+  yang ditambahkan. Helper cutoff sudah siap dipakai setelah keputusan tersedia.
+- Audit #22: enam penolakan bisnis
+  `IDEMPOTENCY_CONFLICT`, `PREVIEW_CHANGED`, `PREVIEW_EXPIRED`,
+  `STATE_CONFLICT`, `WARNING_ACKNOWLEDGEMENT_OPEN`, `MODE_NOT_ENABLED`
+  pada #22 sengaja **tanpa** `reason_code` karena tidak ada padanan tepat di
+  allowlist #22. Menambahkannya sebagai `reason_code` baru memerlukan keputusan
+  perubahan allowlist; kode di atas tidak ditebak.
 
 ## Langkah berikutnya
 

@@ -22,6 +22,13 @@ Terakhir diperbarui: 9 Desember 2026
 - API-05 alignment PM-005: reason wajib, replay 200, COMMITTED 409, non-owner 404
   + audit `DENIED` tanpa referensi batch, race check `BATCH_STATE_CHANGED`.
 
+## Tugas lanjutan yang tidak terblokir
+
+- Hubungkan `cutoff-lock.ts` ke commit writer setelah PM-003 menetapkan DTO dan
+  aturan commit; jalankan tes cutoff transaksional dengan PostgreSQL.
+- Verifikasi inventory migration per environment (BLOCKED: tidak ada koneksi
+  PostgreSQL pada sesi ini).
+
 ## Tugas bisnis yang menunggu dependensi
 
 1. UC-04 (OD-06/CF-06), UC-05 (prioritas notifikasi), UC-06 (sumber WO), UC-11 (skema bukti),
