@@ -7,25 +7,29 @@ Status: **NOT DEPLOYED / PENDING** — tidak ada klaim staging PASS.
 
 | Gate | Status | Keterangan |
 | --- | --- | --- |
-| Approval PR #77 | **BELUM** | 0 review terkirim; 3 reviewer diminta; belum merged |
+| Approval PR #77 | **BELUM** | 0 review terkirim; 3 reviewer diminta |
 | Otorisasi staging PM | **BELUM** | Tidak ada otorisasi staging eksplisit |
 | Target hosting + kredensial | **BELUM** | Tidak ada host, secret, atau akun staging di repositori/mesin ini |
-| CI pada head final | Lulus | `application-ci` dan `repository-checks` success pada `017a8b1` |
+| CI pada head final | Lulus (sebelum Phase 3) | success pada `2426da8`; CI tip Phase 3 berjalan setelah push |
 | Migrasi diverifikasi | Sebagian | Ledger UJI 10 baris; rekonsiliasi PR #71 masih BLOCKED |
-| Critical security issue | Tidak diketahui | Tidak ada P0 terbuka; audit keamanan independen belum dilakukan |
+| Critical security issue | Tidak ada P0 | Runtime non-superuser terbukti; audit independen belum |
+| Browser E2E | Lulus lokal | 11/11 PASS pada dev lokal, **bukan staging** |
 
-Deploy tanpa gate di atas akan melanggar release control. Karena itu environment **disiapkan
-sebagai runbook dan artefak**, bukan dieksekusi.
+Deploy tanpa gate di atas melanggar release control. Environment disiapkan sebagai runbook dan
+artefak, bukan dieksekusi.
 
 ## 2. Kandidat rilis
 
 | Field | Nilai |
 | --- | --- |
 | Branch | `feature/adam-sprint4-vertical-integration` |
-| Kode/integration baseline | `017a8b1` (remote head terverifikasi; CI hijau) |
-| Dokumentasi Phase 2 | commit docs setelah `017a8b1` (aditif, tidak mengubah kode) |
+| Kode/integration baseline | `2426da8` |
+| Tooling E2E | `6bffeb4` |
+| Dokumentasi Phase 3 | commit tip |
 | Build | `npm run build` (contracts → api → web), lulus |
-| Artefak web | `apps/web/dist` (JS 215,50 kB / gzip 68,94; CSS 38,89 kB / gzip 7,84) |
+| Artefak web | `apps/web/dist`, 3 file, digest `1f10eb2d239eb8fcdff8cfc139f2857be1c192040e38f834c445d64d93352e34` |
+| Artefak API | `apps/api/dist`, 284 file, digest `d1af914aa5bc40ef1438db2fed67e33216084df573d48d2b8a53bb4bfc45bb19` |
+| Ukuran web | JS 215,50 kB (gzip 68,94); CSS 38,89 kB (gzip 7,84) |
 | Runtime | Node 22 (CI) / Node 24.21 (lokal) |
 | Database | PostgreSQL 18.6 (lokal UJI) |
 
@@ -52,10 +56,9 @@ Secret tidak boleh ditulis ke repositori, log, atau dokumen. Akun UJI staging ha
 
 ## 4. Runbook deployment
 
-1. **Pra-deploy:** pastikan PR merged/approved, CI hijau pada SHA yang sama, dan backup
-   `pg_dump` staging dibuat.
-2. **Database:** jalankan `npm run db:migrate` dengan role migrasi; verifikasi ledger dan checksum.
-3. **Role runtime:** jalankan `npm run db:provision-roles -- --apply` (password via secret manager);
+1. **Pra-deploy:** PR merged/approved, CI hijau pada SHA yang sama, backup `pg_dump` staging.
+2. **Database:** `npm run db:migrate` dengan role migrasi; verifikasi ledger dan checksum.
+3. **Role runtime:** `npm run db:provision-roles -- --apply` (password via secret manager);
    verifikasi `siris_app` non-superuser dan tanpa `CREATE` pada `public`.
 4. **Seed UJI:** hanya bila `SIRIS_UJI_SEED_ENABLED=true`; jangan seed ulang akun yang ada.
 5. **Build & rilis:** `npm ci && npm run build`; publikasikan `apps/web/dist` dan API.
@@ -69,7 +72,7 @@ Secret tidak boleh ditulis ke repositori, log, atau dokumen. Akun UJI staging ha
 
 - Deployment SHA + timestamp.
 - Output migrasi + ledger.
-- Health check + smoke test.
+- Health check + smoke test (termasuk `npm run test:e2e` terhadap staging).
 - Log/monitoring awal.
 - Backup path + restore drill.
 

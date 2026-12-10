@@ -16,10 +16,10 @@ Catatan: klasifikasi berbasis state/draft/base/merged. Review dan CI hanya diver
 
 | Field | Nilai |
 | --- | --- |
-| Head SHA | `017a8b1455ee774936ef91a131ed308a41e8cf72` |
+| Head SHA | `2426da86432fdd29636f6e5392d81cdba08a9759` |
 | Base | `develop` |
 | State / draft / merged | open / false / belum |
-| Commit / file berubah | 43 / 141 |
+| Commit / file berubah | 45 / 153 |
 | Mergeable state | `clean` |
 | Review terkirim | **0** (diminta: Yunaaaaa13, vassellenha, dwiraniameru-source) |
 | CI pada head | application-ci: success; repository-checks: success |
@@ -31,7 +31,7 @@ Disposisi: **REVIEW_PENDING**. CI hijau dan tidak ada konflik, tetapi belum ada 
 
 | PR | Klasifikasi | Draft | Head → Base | Head SHA | Pemilik | Dibuat | Update | Merge | Judul |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| #77 | OPEN_REVIEW_PENDING | tidak | `feature/adam-sprint4-vertical-integration` → `develop` | `017a8b1` | adamyudhistiramuhtar-byte | 2026-12-08 | 2026-12-10 | — | Sprint 4: Vertical Integration, Backend Foundation & Frontend Improvements |
+| #77 | OPEN_REVIEW_PENDING | tidak | `feature/adam-sprint4-vertical-integration` → `develop` | `2426da8` | adamyudhistiramuhtar-byte | 2026-12-08 | 2026-12-10 | — | Sprint 4: Vertical Integration, Backend Foundation & Frontend Improvements |
 | #76 | DRAFT | ya | `feature/SRS-62-modul-frontend-uc01-15` → `develop` | `962de60` | vassellenha | 2026-12-08 | 2026-12-09 | — | feat(web): halaman status integrasi UC-01 sampai UC-15 (SRS-62) |
 | #75 | OPEN_REVIEW_PENDING | tidak | `feature/SRS-33-audit-process-trace` → `develop` | `e433707` | Yunaaaaa13 | 2026-12-07 | 2026-12-07 | — | [SRS-33] Query interface audit proses: filter, pagination, proyeksi aman |
 | #74 | OPEN_REVIEW_PENDING | tidak | `feature/SRS-23-inbound-history-timeline` → `develop` | `11e80d1` | Yunaaaaa13 | 2026-12-07 | 2026-12-07 | — | [SRS-23] Timeline riwayat inbound: lineage, filter, dan pagination keyset |
