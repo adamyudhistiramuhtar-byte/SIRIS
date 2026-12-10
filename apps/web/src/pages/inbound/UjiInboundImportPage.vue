@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { AlertCircle, CheckCircle2, CircleHelp, LoaderCircle, Upload, TriangleAlert, XCircle } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
@@ -319,7 +319,7 @@ async function loadHistory() {
       params: { kind: props.kind, warehouse_id: warehouse.value.id, limit: 20 },
       responseFormat: 'envelope',
     });
-    historyItems.value = response.data.items;
+    historyItems.value = Array.isArray(response.data.items) ? response.data.items : [];
     historyLoaded.value = true;
   } catch (error) {
     historyError.value = requestError(error);
@@ -335,15 +335,6 @@ function formatValue(value: unknown): string {
   return String(value);
 }
 
-watch(
-  () => [session.value.activeWarehouseId, props.kind] as const,
-  () => {
-    resetResult();
-    historyItems.value = [];
-    historyLoaded.value = false;
-    void loadHistory();
-  },
-);
 </script>
 
 <template>

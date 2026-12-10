@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { AlertCircle, CheckCircle2, CircleHelp, LoaderCircle, TriangleAlert } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../shared/api/client';
@@ -139,7 +139,7 @@ async function loadHistory(): Promise<void> {
       params: { kind: effectiveKind.value, warehouse_id: warehouse.value.id, limit: 50 },
       responseFormat: 'envelope',
     });
-    items.value = response.data.items;
+    items.value = Array.isArray(response.data.items) ? response.data.items : [];
     historyLoaded.value = true;
     if (!items.value.some((item) => item.batch_id === selectedBatchId.value)) {
       selectedBatchId.value = runnableBatches.value.length > 0 ? runnableBatches.value[0].batch_id : null;
@@ -169,17 +169,6 @@ async function runValidation(): Promise<void> {
     running.value = false;
   }
 }
-
-watch(
-  () => [session.value.activeWarehouseId, effectiveKind.value] as const,
-  () => {
-    result.value = null;
-    errorMessage.value = '';
-    successMessage.value = '';
-    selectedBatchId.value = null;
-    void loadHistory();
-  },
-);
 
 onMounted(() => {
   void loadHistory();
