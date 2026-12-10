@@ -4,9 +4,10 @@ Terakhir diperbarui: 9 Desember 2026
 
 ## Tugas independen yang sedang dikerjakan
 
-1. Layar validasi UC-16 (`apps/web/src/pages/ImportValidationPage.vue`) + route
-   `/imports/validation`, navigasi, matriks akses, dan tes terkait. Status: **selesai pada
-   `1889d81`**.
+1. UC-16 bukan layar/route/menu; validasi dijalankan internal melalui alur impor berizin
+   (API-02 `POST /imports/{batch_id}/validation` + `GET /imports/{batch_id}/preview`). Tidak ada
+   `ImportValidationPage.vue` maupun route `/imports/validation`. Status: diselaraskan dengan
+   acceptance PRD "tidak ada navigasi UC-16", `design.md` L232/L1529, dan MATRIK SRS-36 §6.2.
 2. API-01 idempotency `import.stage` (migration `010`, backend idempotency-aware staging,
    frontend key UUID v4 + conflict handling, tes). Status: **selesai pada sesi terakhir ini**.
 

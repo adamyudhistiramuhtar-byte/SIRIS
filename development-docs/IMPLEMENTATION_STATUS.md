@@ -20,7 +20,7 @@ Dokumen ini mencatat kondisi implementasi aktual. Status QA/E2E/UAT/rilis **tida
 | UC-12 | Rekonsiliasi stok (pratinjau hanya-baca) | `GET /api/v1/inventory/reconciliation` (engine `reconciliation-engine` + `reconciliation-preview`) | `ReconciliationPreviewPage.vue` | `reconciliation-routes.test.ts`, `ReconciliationPreviewPage.spec.ts` |
 | UC-14 | Metrik persediaan (I-VAR) | `GET /api/v1/inventory/metrics` (engine `inventory-metrics/i-var`) | `InventoryMetricsPage.vue` | `metrics-routes.test.ts`, `InventoryMetricsPage.spec.ts` |
 | UC-15 | Audit proses (staging/validasi/pembatalan, termasuk kegagalan/penolakan) | `audit/audit.repository.ts`, `modules/audit/audit.routes.ts`, `modules/imports/imports.routes.ts` | `AuditEventsPage.vue` | `audit-repository.test.ts`; unit/integration tersedia |
-| UC-16 | Validasi impor (layar UJI) | `modules/imports/*`, `modules/import-validation/*`, endpoint staging UJI | `ImportValidationPage.vue` (`/imports/validation`) | `ImportValidationPage.spec.ts`, `import-validation.test.ts` |
+| UC-16 | Validasi impor (fungsi internal) | `modules/imports/*`, `modules/import-validation/*` (API-02) | — (internal via ImportWizard; tanpa halaman/route/menu) | `import-validation.test.ts` |
 
 Catatan batas yang dijaga:
 
@@ -135,7 +135,7 @@ masih memerlukan tindak lanjut; status `VALIDATED` telah diputuskan PM (PM-004).
 | UC-07 | PARTIAL | Riwayat inbound masih berbasis fixture sisi klien. |
 | UC-08, UC-12, UC-14 | PARTIAL | Endpoint UJI dan layar tersedia dengan data sintetis; persistence/rekonsiliasi penuh belum tersedia (UC-12/BLOCKED untuk penyimpanan run). |
 | UC-15 | PARTIAL | Event audit success/failure/denied tercatat; katalog `import.*` dan enam kode penolakan #22 belum terselesaikan; PostgreSQL NOT RUN. |
-| UC-16 | PARTIAL | Layar validasi UJI `/imports/validation` berbasis endpoint nyata; commit sengaja dinonaktifkan. |
+| UC-16 | PARTIAL | Validasi internal melalui alur impor (API-02); tanpa layar/route/menu mandiri; commit sengaja dinonaktifkan. |
 | UC-04, UC-05 | BLOCKED | OD-06/CF-06 dan aturan prioritas notifikasi belum final. |
 | UC-06 | BLOCKED | Sumber Work Order otoritatif belum tersedia. |
 | UC-11 | BLOCKED | Skema bukti, storage, ownership, dan izin belum disetujui; masukan Amel belum diterima. |
