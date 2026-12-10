@@ -80,20 +80,20 @@ onMounted(() => { void load(); });
 </script>
 
 <template>
-  <main
+  <div
     class="mx-auto w-full max-w-6xl space-y-6"
     :aria-busy="loading"
   >
-    <section class="space-y-5 rounded-lg border border-siris-border bg-white p-5 sm:p-6">
+    <section class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
       <header class="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div class="flex items-center gap-2">
             <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">UC-14</span>
-            <span class="rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900">UJI — I-VAR per pasangan</span>
+            <span class="rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">UJI — I-VAR per pasangan</span>
           </div>
-          <h1 class="mt-3 text-xl font-semibold text-siris-ink">
+          <h2 class="mt-3 text-xl font-semibold text-siris-ink">
             Metrik Persediaan
-          </h1>
+          </h2>
           <p class="mt-1 max-w-3xl text-sm text-siris-muted">
             I-VAR (physical quantity − system quantity) dihitung server-side per pasangan valid dari
             fixture UJI. Setiap run ditampilkan terpisah; pasangan nonvalid tidak pernah ditampilkan
@@ -119,16 +119,33 @@ onMounted(() => { void load(); });
       </header>
 
       <div
+        class="rounded border border-siris-border bg-siris-canvas p-3 text-xs text-siris-muted"
+        data-testid="metrics-filter-status"
+      >
+        <span class="font-semibold text-siris-ink">Filter:</span>
+        gudang aktif dari konteks sesi. Filter periode belum tersedia pada API metrik
+        (SOURCE REQUIRED) sehingga tidak ditampilkan sebagai kontrol yang dapat dipakai.
+      </div>
+
+      <div
+        role="note"
+        class="rounded border border-siris-warning bg-siris-warning-bg p-3 text-xs text-siris-warning"
+      >
+        I-EXACT, I-COVER, dan I-REPEAT belum tersedia dari API metrik UJI. Halaman ini hanya
+        menampilkan I-VAR yang benar-benar dihitung server-side.
+      </div>
+
+      <div
         v-if="error"
         role="alert"
-        class="flex items-start gap-2 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-900"
+        class="flex items-start gap-2 rounded border border-siris-danger bg-siris-danger-bg p-3 text-sm text-siris-danger"
       >
         <AlertCircle class="mt-0.5 h-4 w-4 shrink-0" />{{ error }}
       </div>
       <div
         v-else-if="loading && !data"
         role="status"
-        class="flex items-center gap-2 rounded bg-slate-50 p-4 text-sm text-siris-muted"
+        class="flex items-center gap-2 rounded bg-siris-canvas p-4 text-sm text-siris-muted"
       >
         <LoaderCircle class="h-4 w-4 animate-spin" /> Menghitung I-VAR UJI di server…
       </div>
@@ -137,7 +154,7 @@ onMounted(() => { void load(); });
         <div
           v-if="!data.ok"
           role="alert"
-          class="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-900"
+          class="rounded border border-siris-danger bg-siris-danger-bg p-3 text-sm text-siris-danger"
         >
           Fixture metrik ditolak engine dengan kode <strong>{{ data.code }}</strong>
           <span v-if="data.run_id"> pada run {{ data.run_id }}</span>
@@ -146,7 +163,7 @@ onMounted(() => { void load(); });
 
         <template v-else>
           <dl class="grid gap-3 text-sm sm:grid-cols-3">
-            <div class="rounded bg-slate-50 p-3">
+            <div class="rounded bg-siris-canvas p-3">
               <dt class="text-xs text-siris-muted">
                 Versi aturan
               </dt>
@@ -154,7 +171,7 @@ onMounted(() => { void load(); });
                 {{ data.metric_version }}
               </dd>
             </div>
-            <div class="rounded bg-slate-50 p-3">
+            <div class="rounded bg-siris-canvas p-3">
               <dt class="text-xs text-siris-muted">
                 Jumlah run
               </dt>
@@ -162,7 +179,7 @@ onMounted(() => { void load(); });
                 {{ runs.length }}
               </dd>
             </div>
-            <div class="rounded bg-slate-50 p-3">
+            <div class="rounded bg-siris-canvas p-3">
               <dt class="text-xs text-siris-muted">
                 Sumber
               </dt>
@@ -175,7 +192,7 @@ onMounted(() => { void load(); });
           <p
             v-if="runs.length === 0"
             role="status"
-            class="rounded border border-dashed border-siris-border bg-slate-50 p-4 text-sm text-siris-muted"
+            class="rounded border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
           >
             Belum ada run rekonsiliasi pada fixture ini.
           </p>
@@ -202,7 +219,7 @@ onMounted(() => { void load(); });
 
             <p
               v-if="run.insufficient_data"
-              class="rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"
+              class="rounded border border-siris-warning bg-siris-warning-bg p-3 text-xs text-siris-warning"
             >
               Tidak ada pasangan valid pada run ini; data dianggap tidak cukup, bukan nol.
             </p>
@@ -222,12 +239,18 @@ onMounted(() => { void load(); });
                   v-else
                   class="min-w-full text-left text-sm"
                 >
-                  <thead class="bg-slate-50 text-xs uppercase text-siris-muted">
+                  <thead class="bg-siris-canvas text-xs uppercase text-siris-muted">
                     <tr>
-                      <th class="px-3 py-2">
+                      <th
+                        scope="col"
+                        class="px-3 py-2"
+                      >
                         Material
                       </th>
-                      <th class="px-3 py-2">
+                      <th
+                        scope="col"
+                        class="px-3 py-2"
+                      >
                         I-VAR
                       </th>
                     </tr>
@@ -263,12 +286,18 @@ onMounted(() => { void load(); });
                   v-else
                   class="min-w-full text-left text-sm"
                 >
-                  <thead class="bg-slate-50 text-xs uppercase text-siris-muted">
+                  <thead class="bg-siris-canvas text-xs uppercase text-siris-muted">
                     <tr>
-                      <th class="px-3 py-2">
+                      <th
+                        scope="col"
+                        class="px-3 py-2"
+                      >
                         Material
                       </th>
-                      <th class="px-3 py-2">
+                      <th
+                        scope="col"
+                        class="px-3 py-2"
+                      >
                         Status
                       </th>
                     </tr>
@@ -297,7 +326,7 @@ onMounted(() => { void load(); });
           <h2 class="text-sm font-semibold text-siris-ink">
             Keputusan yang masih terbuka
           </h2>
-          <ul class="list-inside list-disc space-y-1 rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+          <ul class="list-inside list-disc space-y-1 rounded border border-siris-warning bg-siris-warning-bg p-3 text-xs text-siris-warning">
             <li
               v-for="decision in data.open_decisions"
               :key="decision"
@@ -308,5 +337,5 @@ onMounted(() => { void load(); });
         </section>
       </template>
     </section>
-  </main>
+  </div>
 </template>

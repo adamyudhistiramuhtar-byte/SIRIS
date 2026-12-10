@@ -11,7 +11,10 @@ setUnauthorizedHandler(() => {
   if (current.name === 'login') return;
   void router.replace({
     name: 'login',
-    query: current.fullPath && current.fullPath !== '/' ? { redirect: current.fullPath } : {},
+    query: {
+      reason: 'session-expired',
+      ...(current.fullPath && current.fullPath !== '/' ? { redirect: current.fullPath } : {}),
+    },
   });
 });
 

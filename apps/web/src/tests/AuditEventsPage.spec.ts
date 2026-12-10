@@ -57,6 +57,23 @@ describe('AuditEventsPage', () => {
     expect(wrapper.text()).toContain('IMPORT_STAGED');
   });
 
+  it('mengirim filter ID batch yang didukung kontrak audit', async () => {
+    sessionStore.setAccount({
+      accountId: 'uji-warehouse', displayName: 'Warehouse UJI', role: 'WAREHOUSE',
+      warehouses: [{ id: warehouseId, code: 'WH-UJI', name: 'Gudang UJI' }], activeWarehouseId: warehouseId, mode: 'UJI',
+    });
+    const batch = '20000000-0000-4000-8000-000000000002';
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { events: [], has_more: false, next_offset: null } } as never);
+    const wrapper = mount(AuditEventsPage);
+    await flushPromises();
+    await wrapper.get('input[placeholder="UUID batch (opsional)"]').setValue(batch);
+    await wrapper.findAll('button').find((button) => button.text().includes('Muat ulang'))!.trigger('click');
+    await flushPromises();
+    expect(get).toHaveBeenLastCalledWith('/audit/events', expect.objectContaining({
+      params: expect.objectContaining({ batch_id: batch }), responseFormat: 'envelope',
+    }));
+  });
+
   it('menampilkan empty state saat API tidak memiliki event', async () => {
     sessionStore.setAccount({
       accountId: 'uji-warehouse', displayName: 'Warehouse UJI', role: 'WAREHOUSE',

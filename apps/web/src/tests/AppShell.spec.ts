@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import AppShell from '../layouts/AppShell.vue';
 import { DEFAULT_UJI_CONTEXT, sessionStore } from '../shared/session/session-context';
@@ -67,8 +67,9 @@ describe('AppShell Component Smoke Test', () => {
     expect(text).not.toContain('Pengawasan');
   });
 
-  function mountShell() {
+  function mountShell(attachToBody = false) {
     return mount(AppShell, {
+      ...(attachToBody ? { attachTo: document.body } : {}),
       global: {
         plugins: [router],
         stubs: { 'router-view': { template: '<div />' } },
@@ -87,12 +88,13 @@ describe('AppShell Component Smoke Test', () => {
     expect(text).not.toContain('Metrik Supplier');
   });
 
-  it('PRODUCTION hanya melihat Beranda dan Referensi Material WO', async () => {
+  it('PRODUCTION hanya melihat Beranda sebagai tautan; Referensi Material WO belum siap', async () => {
     sessionStore.setRole('PRODUCTION');
-    const links = mountShell()
-      .findAll('nav a')
-      .map((a) => a.text());
-    expect(links).toEqual(['Beranda', 'Referensi Material WO']);
+    const wrapper = mountShell();
+    const links = wrapper.findAll('nav a').map((a) => a.text());
+    expect(links).toEqual(['Beranda']);
+    expect(wrapper.text()).toContain('Referensi Material WO');
+    expect(wrapper.findAll('nav [aria-disabled="true"]')).toHaveLength(1);
   });
 
   it('tidak pernah menampilkan menu UC-16', async () => {
@@ -134,5 +136,26 @@ describe('AppShell Component Smoke Test', () => {
   it('tidak menampilkan pemilih gudang bila sesi hanya punya satu gudang', async () => {
     sessionStore.setAccount(DEFAULT_UJI_CONTEXT);
     expect(mountShell().find('[data-testid="warehouse-switcher"]').exists()).toBe(false);
+  });
+
+  it('drawer mobile memindahkan fokus, menutup dengan Escape, dan mengembalikan fokus', async () => {
+    sessionStore.setRole('WAREHOUSE');
+    const wrapper = mountShell(true);
+    const trigger = wrapper.get('[aria-label="Buka navigasi"]');
+    await trigger.trigger('click');
+    await flushPromises();
+
+    const drawer = wrapper.get('#primary-navigation');
+    expect(drawer.attributes('role')).toBe('dialog');
+    expect(drawer.attributes('aria-modal')).toBe('true');
+    expect(document.activeElement).toBe(wrapper.get('[aria-label="Tutup navigasi"]').element);
+
+    await drawer.trigger('keydown', { key: 'Escape' });
+    await flushPromises();
+
+    expect(drawer.attributes('role')).toBeUndefined();
+    expect(wrapper.get('[aria-label="Buka navigasi"]').attributes('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger.element);
+    wrapper.unmount();
   });
 });

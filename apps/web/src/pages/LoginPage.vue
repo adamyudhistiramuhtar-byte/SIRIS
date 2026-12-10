@@ -1,18 +1,23 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { Lock, User, Eye, EyeOff, AlertCircle } from 'lucide-vue-next';
 import { apiClient, ApiClientError } from '../shared/api/client';
 import { sessionStore } from '../shared/session/session-context';
 import { safeInternalRedirect } from '../shared/navigation/safe-redirect';
 import type { AuthSessionResponse } from '@siris/contracts';
 
+const route = useRoute();
 const router = useRouter();
 
 const username = ref('');
 const password = ref('');
 const showPassword = ref(false);
-const errorMessage = ref('');
+const errorMessage = ref(
+  route.query.reason === 'session-expired'
+    ? 'Sesi Anda berakhir. Silakan masuk kembali untuk melanjutkan.'
+    : '',
+);
 const isLoading = ref(false);
 
 async function handleSubmit() {
@@ -75,18 +80,24 @@ async function handleSubmit() {
     </div>
 
     <div class="mt-6 sm:mx-auto sm:w-full sm:max-w-md px-4 sm:px-0">
-      <div class="bg-white py-8 px-6 shadow-sm rounded-lg border border-siris-border sm:px-8">
+      <div class="bg-siris-card py-8 px-6 shadow-sm rounded-lg border border-siris-border sm:px-8">
         <!-- Error Notice -->
         <div
           v-if="errorMessage"
-          class="mb-4 p-3 rounded bg-red-50 border border-red-200 flex items-start gap-2 text-xs text-siris-danger"
+          id="login-error"
+          class="mb-4 p-3 rounded bg-siris-danger-bg border border-siris-danger flex items-start gap-2 text-xs text-siris-danger"
+          role="alert"
         >
-          <AlertCircle class="w-4 h-4 shrink-0 mt-0.5" />
+          <AlertCircle
+            class="w-4 h-4 shrink-0 mt-0.5"
+            aria-hidden="true"
+          />
           <span>{{ errorMessage }}</span>
         </div>
 
         <form
           class="space-y-4"
+          :aria-busy="isLoading"
           @submit.prevent="handleSubmit"
         >
           <div>
@@ -100,7 +111,10 @@ async function handleSubmit() {
               <div
                 class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-siris-muted"
               >
-                <User class="h-4 w-4" />
+                <User
+                  class="h-4 w-4"
+                  aria-hidden="true"
+                />
               </div>
               <input
                 id="username"
@@ -108,6 +122,8 @@ async function handleSubmit() {
                 type="text"
                 required
                 autocomplete="username"
+                :aria-invalid="errorMessage ? 'true' : undefined"
+                :aria-describedby="errorMessage ? 'login-error' : undefined"
                 class="block w-full pl-9 pr-3 py-2 text-sm border border-siris-border rounded focus:outline-none focus:ring-2 focus:ring-siris-primary focus:border-siris-primary"
                 placeholder="Masukkan username"
               >
@@ -125,7 +141,10 @@ async function handleSubmit() {
               <div
                 class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-siris-muted"
               >
-                <Lock class="h-4 w-4" />
+                <Lock
+                  class="h-4 w-4"
+                  aria-hidden="true"
+                />
               </div>
               <input
                 id="password"
@@ -133,21 +152,27 @@ async function handleSubmit() {
                 :type="showPassword ? 'text' : 'password'"
                 required
                 autocomplete="current-password"
+                :aria-invalid="errorMessage ? 'true' : undefined"
+                :aria-describedby="errorMessage ? 'login-error' : undefined"
                 class="block w-full pl-9 pr-10 py-2 text-sm border border-siris-border rounded focus:outline-none focus:ring-2 focus:ring-siris-primary focus:border-siris-primary"
                 placeholder="Masukkan kata sandi"
               >
               <button
                 type="button"
-                class="absolute inset-y-0 right-0 pr-3 flex items-center text-siris-muted hover:text-siris-ink"
+                class="absolute inset-y-0 right-0 pr-3 flex items-center text-siris-muted hover:text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary rounded"
+                :aria-label="showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'"
+                :aria-pressed="showPassword"
                 @click="showPassword = !showPassword"
               >
                 <EyeOff
                   v-if="showPassword"
                   class="h-4 w-4"
+                  aria-hidden="true"
                 />
                 <Eye
                   v-else
                   class="h-4 w-4"
+                  aria-hidden="true"
                 />
               </button>
             </div>
@@ -157,7 +182,7 @@ async function handleSubmit() {
             <button
               type="submit"
               :disabled="isLoading"
-              class="w-full flex justify-center py-2 px-4 border border-transparent rounded text-sm font-semibold text-white bg-siris-primary hover:bg-siris-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-siris-primary disabled:opacity-50 transition-colors"
+              class="w-full flex justify-center py-2 px-4 border border-transparent rounded text-sm font-semibold text-[var(--button-primary-fg)] bg-siris-primary hover:bg-siris-primary-hover focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-siris-primary disabled:opacity-50 transition-colors"
             >
               <span v-if="isLoading">Memproses...</span>
               <span v-else>Masuk ke Aplikasi</span>
@@ -165,8 +190,8 @@ async function handleSubmit() {
           </div>
         </form>
 
-        <div class="mt-6 pt-4 border-t border-slate-100 text-center">
-          <p class="text-[11px] text-siris-muted">
+        <div class="mt-6 pt-4 border-t border-siris-border text-center">
+          <p class="text-xs text-siris-muted">
             Akses UJI menggunakan sesi server. Hubungi pengelola UJI untuk memperoleh akun.
           </p>
         </div>

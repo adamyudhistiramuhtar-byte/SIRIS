@@ -13,7 +13,7 @@ const targetRole = computed(() => (route.meta.role as string) || 'Purchasing / W
 <template>
   <div class="space-y-6">
     <!-- Feature Context Notice -->
-    <div class="p-6 rounded-lg bg-white border border-siris-border space-y-4">
+    <div class="p-6 rounded-lg bg-siris-card border border-siris-border space-y-4">
       <div class="flex items-start justify-between">
         <div>
           <div class="flex items-center gap-2">
@@ -24,12 +24,12 @@ const targetRole = computed(() => (route.meta.role as string) || 'Purchasing / W
             </span>
             <span
               v-if="isViewOnly"
-              class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 text-siris-ink"
+              class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-siris-canvas text-siris-ink"
             >
               Hanya lihat (UJI)
             </span>
             <span
-              class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 text-amber-800"
+              class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-siris-warning-bg text-siris-warning"
             >
               UJI — integrasi belum tersedia
             </span>
@@ -45,7 +45,7 @@ const targetRole = computed(() => (route.meta.role as string) || 'Purchasing / W
         </div>
 
         <div
-          class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded bg-slate-50 border border-siris-border text-xs text-siris-muted"
+          class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded bg-siris-canvas border border-siris-border text-xs text-siris-muted"
         >
           <CircleSlash2 class="w-4 h-4 text-siris-muted" />
           <span>Role yang diizinkan: {{ targetRole }}</span>
@@ -53,7 +53,7 @@ const targetRole = computed(() => (route.meta.role as string) || 'Purchasing / W
       </div>
 
       <div
-        class="rounded-md border border-siris-border bg-slate-50 p-4 text-sm text-siris-ink"
+        class="rounded-md border border-siris-border bg-siris-canvas p-4 text-sm text-siris-ink"
         role="status"
       >
         <div class="flex items-start gap-2">

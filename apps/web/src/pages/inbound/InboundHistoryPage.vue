@@ -54,9 +54,9 @@ const entry = computed(() => history.value.entries.find((item) => item.sourceRef
       <p class="siris-inbound-history__uc">
         UC-07
       </p>
-      <h1 class="siris-inbound-history__title">
+      <h2 class="siris-inbound-history__title">
         Riwayat Inbound
-      </h1>
+      </h2>
       <p class="siris-inbound-history__lead">
         Penelusuran kronologis janji supplier (INITIAL dan CHANGE) untuk inbound terpilih. Tanggal
         kebutuhan tidak pernah tertimpa oleh janji.
@@ -250,7 +250,7 @@ const entry = computed(() => history.value.entries.find((item) => item.sourceRef
 .siris-inbound-history__table td {
   padding: 0.5rem 0.75rem;
   text-align: start;
-  border-block-end: 1px solid var(--color-border-strong, #cbd5e1);
+  border-block-end: 1px solid var(--color-border-strong);
 }
 @media (max-width: 40rem) {
   .siris-inbound-history__table {

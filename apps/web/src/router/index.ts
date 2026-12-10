@@ -10,7 +10,7 @@ import InventoryMetricsPage from '../pages/inventory/InventoryMetricsPage.vue';
 import ReconciliationPreviewPage from '../pages/inventory/ReconciliationPreviewPage.vue';
 import AuditEventsPage from '../pages/AuditEventsPage.vue';
 import ForbiddenPage from '../pages/ForbiddenPage.vue';
-import ImportValidationPage from '../pages/ImportValidationPage.vue';
+import NotFoundPage from '../pages/NotFoundPage.vue';
 import { sessionStore } from '../shared/session/session-context';
 import { FORBIDDEN_ROUTE_NAME, installAccessGuard } from './access-guard';
 
@@ -238,22 +238,16 @@ const routes: RouteRecordRaw[] = [
         },
       },
       {
-        path: 'imports/validation',
-        name: 'import-validation',
-        component: ImportValidationPage,
+        path: ':pathMatch(.*)*',
+        name: 'not-found',
+        component: NotFoundPage,
         meta: {
-          title: 'Validasi Impor',
-          description: 'Jalankan validasi internal batch impor UJI dan baca preview tersimpan',
-          ucId: 'UC-16',
-          sprint: 'Sprint 3',
-          role: 'Purchasing, Warehouse',
+          title: 'Halaman Tidak Ditemukan',
+          description: 'Alamat yang diminta tidak tersedia',
+          role: 'Semua Role',
         },
       },
     ],
-  },
-  {
-    path: '/:pathMatch(.*)*',
-    redirect: '/',
   },
 ];
 

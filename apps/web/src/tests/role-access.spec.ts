@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   PAGE_ACCESS,
   USER_ROLES,
+  canPerformAction,
   canViewPage,
   isViewOnlyPage,
   type PageUcId,
@@ -10,8 +11,8 @@ import { getNavigationFor } from '../shared/access/navigation';
 
 // Nilai ekspektasi ditulis ulang dari SRS-36 §6.2 / §10.2, bukan diturunkan dari kode.
 const EXPECTED: Record<string, string[]> = {
-  PURCHASING: ['UC-01', 'UC-02', 'UC-04', 'UC-05', 'UC-06', 'UC-07', 'UC-08', 'UC-16'],
-  WAREHOUSE: ['UC-03', 'UC-04', 'UC-05', 'UC-07', 'UC-09', 'UC-10', 'UC-11', 'UC-12', 'UC-13', 'UC-14', 'UC-15', 'UC-16'],
+  PURCHASING: ['UC-01', 'UC-02', 'UC-04', 'UC-05', 'UC-06', 'UC-07', 'UC-08'],
+  WAREHOUSE: ['UC-03', 'UC-04', 'UC-05', 'UC-07', 'UC-09', 'UC-10', 'UC-11', 'UC-12', 'UC-13', 'UC-14', 'UC-15'],
   PRODUCTION: ['UC-06'],
   MANAGEMENT: ['UC-08', 'UC-13', 'UC-14'],
 };
@@ -30,13 +31,6 @@ describe('Matriks halaman UJI per role (SRS-36 §6.2)', () => {
     }
   });
 
-  it('UC-16 membuka layar validasi internal untuk role impor yang diizinkan', () => {
-    expect(canViewPage('PURCHASING', 'UC-16', 'UJI')).toBe(true);
-    expect(canViewPage('WAREHOUSE', 'UC-16', 'UJI')).toBe(true);
-    expect(canViewPage('PRODUCTION', 'UC-16', 'UJI')).toBe(false);
-    expect(canViewPage('MANAGEMENT', 'UC-16', 'UJI')).toBe(false);
-  });
-
   it('mode ACTUAL tidak memberi akses apa pun', () => {
     for (const role of USER_ROLES) {
       for (const uc of PAGE_ACCESS[role]) expect(canViewPage(role, uc, 'ACTUAL')).toBe(false);
@@ -52,6 +46,24 @@ describe('Matriks halaman UJI per role (SRS-36 §6.2)', () => {
     expect(isViewOnlyPage('UC-11')).toBe(true);
     expect(isViewOnlyPage('UC-12')).toBe(true);
     expect(isViewOnlyPage('UC-09')).toBe(false);
+  });
+
+  it('aksi halaman yang belum disetujui selalu ditolak', () => {
+    for (const role of USER_ROLES) {
+      expect(canPerformAction(role, 'UC-09', 'commit', 'UJI')).toBe(false);
+      expect(canPerformAction(role, 'UC-12', 'run_reconciliation', 'UJI')).toBe(false);
+      expect(canPerformAction(role, 'UC-11', 'upload_evidence', 'UJI')).toBe(false);
+      expect(canPerformAction(role, 'UC-11', 'download_evidence', 'UJI')).toBe(false);
+    }
+  });
+
+  it('aksi impor hanya untuk role dan halaman yang diizinkan', () => {
+    expect(canPerformAction('WAREHOUSE', 'UC-09', 'import', 'UJI')).toBe(true);
+    expect(canPerformAction('WAREHOUSE', 'UC-09', 'validate', 'UJI')).toBe(true);
+    expect(canPerformAction('WAREHOUSE', 'UC-09', 'cancel', 'UJI')).toBe(true);
+    expect(canPerformAction('MANAGEMENT', 'UC-09', 'import', 'UJI')).toBe(false);
+    expect(canPerformAction('WAREHOUSE', 'UC-15', 'import', 'UJI')).toBe(false);
+    expect(canPerformAction('WAREHOUSE', 'UC-09', 'view', 'ACTUAL')).toBe(false);
   });
 });
 
@@ -77,18 +89,13 @@ describe('Navigasi per role', () => {
     expect(items.map((i) => i.path)).toEqual(['/']);
   });
 
-  it('memuat menu UC-16 untuk role yang diizinkan', () => {
-    const purchasing = getNavigationFor('PURCHASING', 'UJI');
-    expect(
-      purchasing.flatMap((g) => g.items).some((i) => i.path === '/imports/validation'),
-    ).toBe(true);
-    const warehouse = getNavigationFor('WAREHOUSE', 'UJI');
-    expect(
-      warehouse.flatMap((g) => g.items).some((i) => i.path === '/imports/validation'),
-    ).toBe(true);
-    const production = getNavigationFor('PRODUCTION', 'UJI');
-    expect(
-      production.flatMap((g) => g.items).some((i) => i.path === '/imports/validation'),
-    ).toBe(false);
+  it('tidak memuat rute atau menu validasi impor mandiri (UC-16 adalah fungsi internal)', () => {
+    for (const role of USER_ROLES) {
+      expect(
+        getNavigationFor(role, 'UJI')
+          .flatMap((g) => g.items)
+          .some((i) => i.path === '/imports/validation'),
+      ).toBe(false);
+    }
   });
 });

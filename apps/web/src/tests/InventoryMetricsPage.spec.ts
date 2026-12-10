@@ -38,6 +38,8 @@ describe('InventoryMetricsPage', () => {
     expect(wrapper.text()).toContain('-5.000000');
     expect(wrapper.text()).toContain('NOT_COUNTED');
     expect(wrapper.text()).toContain('D-06');
+    expect(wrapper.text()).toContain('Filter periode belum tersedia');
+    expect(wrapper.text()).toContain('I-EXACT');
   });
 
   it('menampilkan penolakan engine tanpa menampilkan angka', async () => {

@@ -50,6 +50,8 @@ describe('SupplierMetricsPage', () => {
     expect(wrapper.text()).toContain('OTD-R');
     expect(wrapper.text()).toContain('UJI-SUP-A');
     expect(wrapper.text()).toContain('OD-06');
+    expect(wrapper.text()).toContain('Filter periode belum tersedia');
+    expect(wrapper.find('[data-testid="metrics-filter-status"]').exists()).toBe(true);
   });
 
   it('menampilkan pesan saat sesi tidak memiliki gudang aktif', async () => {

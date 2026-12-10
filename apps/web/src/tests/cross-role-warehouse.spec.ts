@@ -84,13 +84,6 @@ describe('Matriks halaman role x use case sama dengan SRS-36 §6.2', () => {
     }
   });
 
-  it('UC-16 menjadi halaman validasi untuk PURCHASING dan WAREHOUSE', () => {
-    expect(canViewPage('PURCHASING', 'UC-16', 'UJI')).toBe(true);
-    expect(canViewPage('WAREHOUSE', 'UC-16', 'UJI')).toBe(true);
-    expect(canViewPage('PRODUCTION', 'UC-16', 'UJI')).toBe(false);
-    expect(canViewPage('MANAGEMENT', 'UC-16', 'UJI')).toBe(false);
-  });
-
   it('mode ACTUAL menolak semua kombinasi role x use case', () => {
     for (const role of ROLE_COLUMNS) {
       for (const uc of MATRIX.keys()) {
@@ -106,9 +99,10 @@ describe('Route nyata aplikasi diblokir sesuai matriks (semua role x semua route
     .filter((r) => typeof r.meta?.ucId === 'string')
     .map((r) => ({ path: r.path, uc: r.meta.ucId as string, viewOnly: r.meta.viewOnly === true }));
 
-  it('setiap use case halaman punya tepat satu route, termasuk halaman validasi UC-16', () => {
-    expect(routes.map((r) => r.uc).sort()).toEqual([...PAGE_UCS, 'UC-16'].sort());
-    expect(routes.filter((r) => r.uc === 'UC-16')).toHaveLength(1);
+  it('setiap use case halaman punya tepat satu route dan tidak ada route UC-16 mandiri', () => {
+    expect(routes.map((r) => r.uc).sort()).toEqual([...PAGE_UCS].sort());
+    expect(routes.some((r) => r.uc === 'UC-16')).toBe(false);
+    expect(router.getRoutes().some((r) => r.path === '/imports/validation')).toBe(false);
   });
 
   it('penanda viewOnly pada route sama dengan dokumen', () => {
@@ -131,6 +125,13 @@ describe('Route nyata aplikasi diblokir sesuai matriks (semua role x semua route
         expect(router.currentRoute.value.fullPath).toBe('/akses-ditolak');
       }
     }
+  });
+
+  it('alamat yang tidak dikenal memakai halaman 404, bukan mengalihkan ke Beranda', async () => {
+    sessionStore.setRole('WAREHOUSE');
+    await router.push('/alamat-tidak-ada');
+    expect(router.currentRoute.value.name).toBe('not-found');
+    expect(router.currentRoute.value.path).toBe('/alamat-tidak-ada');
   });
 
   it('beralih role pada route terbuka mengalihkan ke akses ditolak bila role baru tidak berhak', async () => {

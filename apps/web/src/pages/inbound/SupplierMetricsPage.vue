@@ -108,20 +108,20 @@ onMounted(() => { void load(); });
 </script>
 
 <template>
-  <main
+  <div
     class="mx-auto w-full max-w-6xl space-y-6"
     :aria-busy="loading"
   >
-    <section class="space-y-5 rounded-lg border border-siris-border bg-white p-5 sm:p-6">
+    <section class="space-y-5 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
       <header class="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div class="flex items-center gap-2">
             <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">UC-08</span>
-            <span class="rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-900">UJI — kandidat metrik</span>
+            <span class="rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">UJI — kandidat metrik</span>
           </div>
-          <h1 class="mt-3 text-xl font-semibold text-siris-ink">
+          <h2 class="mt-3 text-xl font-semibold text-siris-ink">
             Metrik Supplier
-          </h1>
+          </h2>
           <p class="mt-1 max-w-3xl text-sm text-siris-muted">
             Enam indikator keandalan inbound dihitung server-side dari fixture UJI berversi. Nilai
             masih CANDIDATE karena keputusan eligibility (OD-06/CF-06) belum ditutup dan bukan data ACTUAL.
@@ -146,23 +146,32 @@ onMounted(() => { void load(); });
       </header>
 
       <div
+        class="rounded border border-siris-border bg-siris-canvas p-3 text-xs text-siris-muted"
+        data-testid="metrics-filter-status"
+      >
+        <span class="font-semibold text-siris-ink">Filter:</span>
+        gudang aktif dari konteks sesi. Filter periode belum tersedia pada API metrik
+        (SOURCE REQUIRED) sehingga tidak ditampilkan sebagai kontrol yang dapat dipakai.
+      </div>
+
+      <div
         v-if="error"
         role="alert"
-        class="flex items-start gap-2 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-900"
+        class="flex items-start gap-2 rounded border border-siris-danger bg-siris-danger-bg p-3 text-sm text-siris-danger"
       >
         <AlertCircle class="mt-0.5 h-4 w-4 shrink-0" />{{ error }}
       </div>
       <div
         v-else-if="loading && !data"
         role="status"
-        class="flex items-center gap-2 rounded bg-slate-50 p-4 text-sm text-siris-muted"
+        class="flex items-center gap-2 rounded bg-siris-canvas p-4 text-sm text-siris-muted"
       >
         <LoaderCircle class="h-4 w-4 animate-spin" /> Menghitung metrik supplier UJI di server…
       </div>
 
       <template v-else-if="data">
         <dl class="grid gap-3 text-sm sm:grid-cols-3">
-          <div class="rounded bg-slate-50 p-3">
+          <div class="rounded bg-siris-canvas p-3">
             <dt class="text-xs text-siris-muted">
               Fixture
             </dt>
@@ -170,7 +179,7 @@ onMounted(() => { void load(); });
               {{ data.fixture_version }} · {{ data.source_status }}
             </dd>
           </div>
-          <div class="rounded bg-slate-50 p-3">
+          <div class="rounded bg-siris-canvas p-3">
             <dt class="text-xs text-siris-muted">
               Oracle
             </dt>
@@ -178,7 +187,7 @@ onMounted(() => { void load(); });
               {{ data.oracle_version }}
             </dd>
           </div>
-          <div class="rounded bg-slate-50 p-3">
+          <div class="rounded bg-siris-canvas p-3">
             <dt class="text-xs text-siris-muted">
               Dihitung pada
             </dt>
@@ -224,6 +233,26 @@ onMounted(() => { void load(); });
               </li>
             </ul>
           </article>
+          <article class="rounded-lg border border-siris-border p-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold text-siris-ink">
+                S-FILL
+              </h2>
+              <BarChart3
+                class="h-4 w-4 text-siris-muted"
+                aria-hidden="true"
+              />
+            </div>
+            <p class="mt-2 text-2xl font-bold text-siris-ink">
+              {{ data.s_fill.length }}
+            </p>
+            <p class="mt-1 text-xs text-siris-muted">
+              grup supplier / material / UOM
+            </p>
+            <p class="mt-2 text-xs text-siris-muted">
+              Nilai S-FILL per grup ditampilkan pada tabel di bawah.
+            </p>
+          </article>
         </div>
 
         <section class="space-y-3">
@@ -233,7 +262,7 @@ onMounted(() => { void load(); });
           <div
             v-if="data.s_fill.length === 0"
             role="status"
-            class="rounded border border-dashed border-siris-border bg-slate-50 p-4 text-sm text-siris-muted"
+            class="rounded border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
           >
             Tidak ada grup S-FILL yang dapat dihitung dari fixture ini.
           </div>
@@ -245,24 +274,42 @@ onMounted(() => { void load(); });
               <caption class="sr-only">
                 Nilai S-FILL per grup
               </caption>
-              <thead class="bg-slate-50 text-xs uppercase text-siris-muted">
+              <thead class="bg-siris-canvas text-xs uppercase text-siris-muted">
                 <tr>
-                  <th class="px-3 py-2">
+                  <th
+                    scope="col"
+                    class="px-3 py-2"
+                  >
                     Supplier
                   </th>
-                  <th class="px-3 py-2">
+                  <th
+                    scope="col"
+                    class="px-3 py-2"
+                  >
                     Material
                   </th>
-                  <th class="px-3 py-2">
+                  <th
+                    scope="col"
+                    class="px-3 py-2"
+                  >
                     UOM
                   </th>
-                  <th class="px-3 py-2">
+                  <th
+                    scope="col"
+                    class="px-3 py-2"
+                  >
                     Nilai
                   </th>
-                  <th class="px-3 py-2">
+                  <th
+                    scope="col"
+                    class="px-3 py-2"
+                  >
                     Terisi / Diharapkan
                   </th>
-                  <th class="px-3 py-2">
+                  <th
+                    scope="col"
+                    class="px-3 py-2"
+                  >
                     Dikecualikan
                   </th>
                 </tr>
@@ -301,7 +348,7 @@ onMounted(() => { void load(); });
           <h2 class="text-sm font-semibold text-siris-ink">
             Keputusan yang masih terbuka
           </h2>
-          <ul class="list-inside list-disc space-y-1 rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+          <ul class="list-inside list-disc space-y-1 rounded border border-siris-warning bg-siris-warning-bg p-3 text-xs text-siris-warning">
             <li
               v-for="decision in data.open_decisions"
               :key="decision"
@@ -312,5 +359,5 @@ onMounted(() => { void load(); });
         </section>
       </template>
     </section>
-  </main>
+  </div>
 </template>
