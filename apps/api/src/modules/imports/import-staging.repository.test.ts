@@ -8,6 +8,7 @@ function createFakeClient() {
     query: async (sql: string, _params?: unknown[]) => {
       queries.push(sql);
       if (sql.includes('FOR SHARE OF u, uw, w')) return { rowCount: 1, rows: [{}] };
+      if (sql.includes('ON CONFLICT (actor_id, action_type, idempotency_key)')) return { rowCount: 1, rows: [] };
       if (sql.includes('FROM idempotency_records')) return { rowCount: 0, rows: [] };
       return { rowCount: 1, rows: [] };
     },
@@ -40,7 +41,7 @@ describe('Import staging idempotency (API-01)', () => {
   });
 
   it('menyimpan batch dan reservation idempotency pada transaksi yang sama', async () => {
-    const { client } = createFakeClient();
+    const { client, queries } = createFakeClient();
     const repository = new PostgresImportStagingRepository(createPool(client));
     const result = await repository.createBatch({
       actor: { actor_id: 'u-1', role: 'PURCHASING', warehouse_ids: ['w-1'] },
@@ -61,6 +62,8 @@ describe('Import staging idempotency (API-01)', () => {
 
     expect(result.status).toBe('STAGED');
     expect(result.batch_id).toBeTruthy();
+    expect(result.replayed).toBeUndefined();
+    expect(queries.some((sql) => sql.includes('FROM idempotency_records'))).toBe(false);
     expect(client).toBeDefined();
   });
 
@@ -70,6 +73,7 @@ describe('Import staging idempotency (API-01)', () => {
       query: async (sql: string) => {
         queries.push(sql);
         if (sql.includes('FOR SHARE OF u, uw, w')) return { rowCount: 1, rows: [{}] };
+        if (sql.includes('ON CONFLICT (actor_id, action_type, idempotency_key)')) return { rowCount: 0, rows: [] };
         if (sql.includes('FROM idempotency_records')) return { rowCount: 1, rows: [{ status: 'IN_PROGRESS', response_payload: null }] };
         return { rowCount: 1, rows: [] };
       },

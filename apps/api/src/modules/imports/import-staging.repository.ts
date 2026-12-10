@@ -128,7 +128,7 @@ export class PostgresImportStagingRepository {
     try {
       await client.query('BEGIN');
       if (input.idempotencyKey) {
-        await client.query(
+        const inserted = await client.query(
           `INSERT INTO idempotency_records
              (idempotency_key, actor_id, action_type, status, response_payload, expires_at)
            VALUES ($1, $2, 'import.stage', 'IN_PROGRESS', NULL,
@@ -136,32 +136,34 @@ export class PostgresImportStagingRepository {
            ON CONFLICT (actor_id, action_type, idempotency_key) DO NOTHING`,
           [input.idempotencyKey, input.actor.actor_id, input.idempotencyTtlSeconds ?? 86400],
         );
-        const reservation = await client.query(
-          `SELECT id, status, response_payload
-           FROM idempotency_records
-           WHERE actor_id = $1 AND action_type = 'import.stage' AND idempotency_key = $2
-           FOR UPDATE`,
-          [input.actor.actor_id, input.idempotencyKey],
-        );
-        if (reservation.rowCount) {
-          const existing = reservation.rows[0] as {
-            status: string;
-            response_payload: { batch_id?: string; fingerprint?: string } | null;
-          };
-          const storedBatchId = existing.response_payload?.batch_id ?? null;
-          const storedFingerprint = existing.response_payload?.fingerprint ?? null;
-          if (existing.status !== 'COMPLETED' || !storedBatchId) {
-            await client.query('ROLLBACK').catch(() => undefined);
-            throw new StageError('OUTCOME_UNKNOWN', input.correlationId, batchId);
+        if (inserted.rowCount === 0) {
+          const reservation = await client.query(
+            `SELECT id, status, response_payload
+             FROM idempotency_records
+             WHERE actor_id = $1 AND action_type = 'import.stage' AND idempotency_key = $2
+             FOR UPDATE`,
+            [input.actor.actor_id, input.idempotencyKey],
+          );
+          if (reservation.rowCount) {
+            const existing = reservation.rows[0] as {
+              status: string;
+              response_payload: { batch_id?: string; fingerprint?: string } | null;
+            };
+            const storedBatchId = existing.response_payload?.batch_id ?? null;
+            const storedFingerprint = existing.response_payload?.fingerprint ?? null;
+            if (existing.status !== 'COMPLETED' || !storedBatchId) {
+              await client.query('ROLLBACK').catch(() => undefined);
+              throw new StageError('OUTCOME_UNKNOWN', input.correlationId, batchId);
+            }
+            if (storedFingerprint !== (input.fingerprint ?? null)) {
+              await client.query('ROLLBACK').catch(() => undefined);
+              throw new ConflictError('Operasi ditolak; periksa izin atau kesamaan request.', 'IDEMPOTENCY_CONFLICT');
+            }
+            const replay = await PostgresImportStagingRepository.findBatchById(client, storedBatchId, input.actor);
+            await client.query('COMMIT');
+            if (!replay) throw new NotFoundError('Batch UJI tidak ditemukan.');
+            return { ...replay, replayed: true };
           }
-          if (storedFingerprint !== (input.fingerprint ?? null)) {
-            await client.query('ROLLBACK').catch(() => undefined);
-            throw new ConflictError('Operasi ditolak; periksa izin atau kesamaan request.', 'IDEMPOTENCY_CONFLICT');
-          }
-          const replay = await PostgresImportStagingRepository.findBatchById(client, storedBatchId, input.actor);
-          await client.query('COMMIT');
-          if (!replay) throw new NotFoundError('Batch UJI tidak ditemukan.');
-          return { ...replay, replayed: true };
         }
       }
       await PostgresImportStagingRepository.assertTransactionalAuthorization(
