@@ -24,6 +24,7 @@
     "test:integration": "vitest run tests/integration/",
     "db:migrate": "node scripts/migrate.mjs",
     "db:seed:uji-users": "node scripts/seed-uji-accounts.mjs",
+    "db:provision-roles": "node scripts/provision-db-roles.mjs",
     "check:repo": "python3 scripts/check_repository.py --tracked",
     "tokens:generate": "node scripts/generate-design-tokens.mjs",
     "tokens:check": "node scripts/generate-design-tokens.mjs --check"
