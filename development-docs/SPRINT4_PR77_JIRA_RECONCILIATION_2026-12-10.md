@@ -59,6 +59,12 @@ Epic `SRS-4`–`SRS-15` terverifikasi. Anak langsung per epic berhasil dipetakan
 - SRS-52 dimiliki dwira; perubahan idempotency pada PR #77 perlu direview oleh pemilik area sebelum approval.
 - UC-04/05/06/11/13 tetap `SOURCE_BLOCKED`; tidak ada issue yang dibuat atau ditutup untuk menutupi blocker.
 
+## Komentar Jira
+
+- SRS-16: komentar progres `10391` — PR #77, head `a715568`, CI hijau pada `19635ca`, reviewer independen, testing deferred.
+- SRS-52: komentar review `10392` — perbaikan idempotency/cutoff/audit/preview guard, reviewer database/schema, domain commit tetap freeze.
+- Tidak ada transisi status, perubahan assignee, atau klaim Done.
+
 ## Tindakan yang Tidak Dilakukan
 
 - Tidak mengubah acceptance criteria.
