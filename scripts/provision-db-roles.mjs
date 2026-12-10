@@ -39,10 +39,10 @@ async function execFormat(template, ...params) {
   }
   const built = params.length
     ? await client.query(
-        `SELECT format($1, ${params.map((_, index) => `$${index + 2}`).join(', ')}) AS stmt`,
+        `SELECT format($1::text, ${params.map((_, index) => `$${index + 2}::text`).join(', ')}) AS stmt`,
         [template, ...params],
       )
-    : await client.query('SELECT format($1) AS stmt', [template]);
+    : await client.query('SELECT format($1::text) AS stmt', [template]);
   await client.query(built.rows[0].stmt);
   console.log(`APPLIED: ${template}`);
 }
@@ -80,7 +80,7 @@ try {
   await attempt('grant connect runtime', () => execFormat('GRANT CONNECT ON DATABASE %I TO %I', databaseName, runtimeRole));
   await attempt('grant schema usage runtime', () => execFormat('GRANT USAGE ON SCHEMA public TO %I', runtimeRole));
   await attempt('grant schema create migrator', () => execFormat('GRANT CREATE ON SCHEMA public TO %I', migratorRole));
-  await attempt('revoke public create', () => execFormat('REVOKE CREATE ON SCHEMA public FROM PUBLIC', ));
+  await attempt('revoke public create', () => execFormat('REVOKE CREATE ON SCHEMA public FROM PUBLIC'));
   await attempt('revoke runtime create', () => execFormat('REVOKE CREATE ON SCHEMA public FROM %I', runtimeRole));
   await attempt('grant dml runtime', () => execFormat('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %I', runtimeRole));
   await attempt('grant sequence runtime', () => execFormat('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %I', runtimeRole));

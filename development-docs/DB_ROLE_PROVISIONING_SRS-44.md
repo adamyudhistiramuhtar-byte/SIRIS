@@ -1,7 +1,7 @@
 # Provisi Role Database Runtime dan Migrasi (SRS-44)
 
 Tanggal: 11 Desember 2026
-Status: **alat tersedia, DRY-RUN tervalidasi; APPLY belum dijalankan** (butuh otorisasi owner environment)
+Status: **APPLIED dan terverifikasi pada database UJI lokal `siris_uji` (12 Des 2026)**
 Alat: `scripts/provision-db-roles.mjs` (`npm run db:provision-roles`)
 
 ## 1. Tujuan
@@ -82,6 +82,41 @@ Catatan: pada uji terkontrol sebelumnya (role sementara + transaksi di-ROLLBACK)
 SRS-44 terbukti lulus di bawah role non-superuser, dan `migrations.test.ts` lulus 13/13 saat
 `DATABASE_URL` memakai role runtime non-superuser sementara. Lihat
 `REMEDIASI_FRONTEND_2026-12-11.md` §5.
+
+## 5.1 Bukti APPLY (12 Desember 2026)
+
+Perbaikan bug ditemukan saat APPLY pertama: `format($1, $2)` tanpa cast membuat PostgreSQL gagal
+menentukan tipe parameter (`could not determine data type of parameter $2`). Diperbaiki menjadi
+`format($1::text, $2::text, ...)`; DRY-RUN tidak mengeksekusi SQL sehingga bug ini baru terlihat
+saat APPLY. Setelah perbaikan, APPLY berhasil:
+
+```
+APPLIED: CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD <redacted>   (x2)
+APPLIED: GRANT CONNECT ... / GRANT USAGE ... / GRANT CREATE (migrator)
+APPLIED: REVOKE CREATE ON SCHEMA public FROM PUBLIC
+APPLIED: REVOKE CREATE ON SCHEMA public FROM %I
+APPLIED: GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES ...
+APPLIED: GRANT USAGE, SELECT ON ALL SEQUENCES ...
+VERIFY roles:
+  {"rolname":"siris_app","rolsuper":false,"rolcreatedb":false,"rolcreaterole":false,"rolcanlogin":true}
+  {"rolname":"siris_migrator","rolsuper":false,"rolcreatedb":false,"rolcreaterole":false,"rolcanlogin":true}
+VERIFY siris_app CREATE on public: false
+SELESAI: role runtime dan migrasi siap.
+```
+
+Verifikasi independen terhadap database:
+
+- `has_schema_privilege('siris_app','public','CREATE') = false`, `USAGE = true`,
+  `has_database_privilege('siris_app', current_database(), 'CONNECT') = true`.
+- `DATABASE_URL` lokal diubah ke `siris_app` (password tidak dicatat); `DATABASE_MIGRATION_URL`
+  tetap memakai owner karena objek `public` masih dimiliki `adamyudhistira`.
+- `tests/integration/database/migrations.test.ts` → **13/13 lulus**.
+- Suite penuh → **487 lulus, 0 gagal, 1 skip** (skip adalah opt-in E2E terpisah).
+- `SIRIS_RUN_PG_IMPORT_TESTS=true` → **1/1 lulus** (staging + persisted preview UC-01).
+
+Batas: role `siris_migrator` belum menjadi pemilik objek `public`; migrasi DDL dijalankan dengan
+koneksi owner. Transfer ownership ke `siris_migrator` belum dilakukan karena berdampak pada seluruh
+objek dan memerlukan review schema owner. Tidak ada reset database atau seed ulang.
 
 ## 6. Rollback
 
