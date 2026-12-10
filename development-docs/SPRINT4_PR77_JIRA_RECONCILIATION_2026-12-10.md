@@ -63,6 +63,7 @@ Epic `SRS-4`–`SRS-15` terverifikasi. Anak langsung per epic berhasil dipetakan
 
 - SRS-16: komentar progres `10391` — PR #77, head `a715568`, CI hijau pada `19635ca`, reviewer independen, testing deferred.
 - SRS-52: komentar review `10392` — perbaikan idempotency/cutoff/audit/preview guard, reviewer database/schema, domain commit tetap freeze.
+- SRS-52: tindak lanjut `10393` — pertanyaan `10390` dipetakan ke paket keputusan PM; belum ada keputusan baru; head `84c7d91`; CI `7ff0e12` hijau; review GitHub #77 masih 0.
 - Tidak ada transisi status, perubahan assignee, atau klaim Done.
 
 ## Pembaruan Live — 2026-12-10 13:16 WIB
