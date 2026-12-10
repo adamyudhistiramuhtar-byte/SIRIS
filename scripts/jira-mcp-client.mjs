@@ -114,4 +114,3 @@ if (process.argv[1].endsWith('jira-mcp-client.mjs') && process.argv[2]) {
       process.exit(1);
     });
 }
-

@@ -201,4 +201,3 @@ Pembacaan ulang 89 issue identik dengan snapshot awal selama sesi. Histori perub
 | [SRS-90](https://adamyudhistiramuhtar.atlassian.net/browse/SRS-90) | Menyusun oracle metrik supplier per grain | To Do | UNASSIGNED | — | 3 | SRS-24 | — | PARTIALLY READY: perlu bukti kontrak |
 | [SRS-91](https://adamyudhistiramuhtar.atlassian.net/browse/SRS-91) | Menguji I-REPEAT pada dua cutoff dan run terbaru | To Do | UNASSIGNED | — | 3 | SRS-32 | — | PARTIALLY READY: perlu bukti kontrak |
 | [SRS-92](https://adamyudhistiramuhtar.atlassian.net/browse/SRS-92) | Melakukan restore database dan file privat pada lingkungan uji | To Do | UNASSIGNED | — | 3 | SRS-77 | — | PARTIALLY READY: perlu bukti kontrak |
-
