@@ -224,7 +224,7 @@ export class CommitService<Tx> extends ImportMutationService<Tx, CommitDependenc
         const existing = await this.deps.idempotency.find(tx, scope);
         assertAuthorized(await this.deps.authorizer.authorize(tx, actor, batch, 'import.commit'));
         // ACTUAL ditahan (SOURCE REQUIRED, CF-04/OD-08). Ditolak eksplisit sebelum replay dan
-        // sebelum membaca preview, tanpa bergantung pada authorizer. Kode masih placeholder.
+        // sebelum membaca preview, tanpa bergantung pada authorizer (MODE_NOT_ENABLED 422).
         if (batch.mode !== 'UJI') throw new ImportCommitError('MODE_NOT_ENABLED');
 
         const requestHash = commitRequestHash({

@@ -279,7 +279,7 @@ describe('SRS-52 commit: state, preview, expiry, referensi, warning', () => {
   });
 });
 
-describe('SRS-52 commit: penolakan ACTUAL eksplisit (kode placeholder MODE_NOT_ENABLED)', () => {
+describe('SRS-52 commit: penolakan ACTUAL eksplisit (MODE_NOT_ENABLED 422)', () => {
   beforeEach(() => {
     db = new FakeImportDatabase();
     db.addBatch(ujiBatch({ mode: 'ACTUAL' }));

@@ -152,6 +152,10 @@ describe('SRS-52 error domain', () => {
     expect(error.message).toBe('IDEMPOTENCY_CONFLICT');
     expect('cause' in error).toBe(false);
     expect(IMPORT_COMMIT_HTTP_STATUS.PREVIEW_EXPIRED).toBe(410);
+    expect(IMPORT_COMMIT_HTTP_STATUS.STATE_CONFLICT).toBe(409);
+    expect(IMPORT_COMMIT_HTTP_STATUS.WARNING_ACKNOWLEDGEMENT_OPEN).toBe(422);
+    expect(IMPORT_COMMIT_HTTP_STATUS.MODE_NOT_ENABLED).toBe(422);
+    expect(IMPORT_COMMIT_HTTP_STATUS.CUTOFF_UNVERIFIED).toBe(422);
     expect(isImportCommitError(Object.assign(new Error('x'), { code: 'IDEMPOTENCY_CONFLICT' }))).toBe(false);
   });
 });
