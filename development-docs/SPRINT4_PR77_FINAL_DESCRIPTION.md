@@ -4,7 +4,7 @@ Tanggal: 11 Desember 2026
 PR: #77
 Base: `develop` (`cf83dc4`)
 Head kode terverifikasi: `fe1eee4`
-Head PR Phase 7: `2c10a37`
+Head kode/CI: `2c10a37` (tip PR memuat dokumen Phase 7)
 Status review: `CHANGES_REQUESTED` (belum ada approval)
 Commit dokumen Phase 7 ditambahkan setelah koreksi CI; gunakan head PR terbaru
 untuk melihat dokumen ini.
@@ -24,8 +24,8 @@ direkonsiliasi.
 
 ## Commit dan Scope
 
-- Rentang: `cf83dc4..2c10a37` (60 commit, 197 file; ukuran diff tidak dihitung
-  ulang di Phase 7).
+- Rentang kode: `cf83dc4..2c10a37` (60 commit, 197 file; ukuran diff tidak
+  dihitung ulang di Phase 7).
 - Kode runtime terverifikasi: `fe1eee4`.
 - Perubahan utama:
   - Autentikasi sesi UJI, CSRF, origin, role, dan isolasi gudang.
