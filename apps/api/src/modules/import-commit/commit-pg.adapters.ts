@@ -32,6 +32,7 @@ import {
   type AuthorizationDecision,
   type CommitAuthorizer,
   type CommitResult,
+  type CutoffLock,
   type DomainCommitWriter,
   type IdempotencyScope,
   type IdempotencyStore,
@@ -143,13 +144,14 @@ function toLockedBatch(row: Record<string, unknown>): LockedBatch {
     mode,
     state: row.state,
     created_by: row.created_by === null ? null : String(row.created_by),
+    cutoff_id: row.cutoff_id === null || row.cutoff_id === undefined ? null : String(row.cutoff_id),
   };
 }
 
 export class PgBatchStore implements BatchStore<PgTx> {
   async lockForUpdate(tx: PgTx, batchId: string): Promise<LockedBatch | null> {
     const result = await tx.query(
-      `SELECT id, kind, warehouse_id, mode, status AS state, created_by
+      `SELECT id, kind, warehouse_id, mode, status AS state, created_by, cutoff_id
          FROM import_batches WHERE id = $1 FOR UPDATE`,
       [batchId],
     );
@@ -194,12 +196,38 @@ export class PgCommitAuthorizer implements CommitAuthorizer<PgTx> {
       warehouse_ids: actor.warehouse_ids,
     };
     try {
-      // cutoff_id sengaja tidak dikirim: cutoff divalidasi saat staging/validasi, bukan saat commit.
+      // cutoff_id tidak dikirim di sini: cutoff dikunci terpisah oleh PgCutoffLock pada commit
+      // agar semua kegagalan cutoff menjadi CUTOFF_UNVERIFIED (meniru #77), bukan 403.
       await lockStageScope(tx, stageActor, { kind: batch.kind, warehouse_id: batch.warehouse_id, mode: batch.mode } as StageMetadata);
       return 'ALLOWED';
     } catch (error) {
       if (error instanceof StageError && error.code === 'ACCESS_DENIED') return 'SCOPE_DENIED';
+      // Pertahanan berlapis: jangan biarkan StageError cutoff bocor sebagai TRANSACTION_FAILED.
+      if (error instanceof StageError && error.code === 'CUTOFF_UNVERIFIED') throw new ImportCommitError('CUTOFF_UNVERIFIED');
       throw error;
+    }
+  }
+}
+
+/**
+ * Meniru `assertLockedCutoff` PR #77 (cutoff-lock.ts): kunci cutoff FOR SHARE, lalu cutoff
+ * tidak ditemukan, beda gudang, beda mode/bukan UJI, atau status bukan SIMULATED →
+ * CUTOFF_UNVERIFIED. Berbeda dari #77: batch tanpa cutoff_id dilewati (keputusan PM 11 Des),
+ * sedangkan #77 menolak STOCK/COUNT tanpa cutoff.
+ */
+export class PgCutoffLock implements CutoffLock<PgTx> {
+  async assertLocked(tx: PgTx, batch: LockedBatch): Promise<void> {
+    if (batch.cutoff_id === null) return;
+    const result = await tx.query(
+      `SELECT warehouse_id, mode, status FROM cutoff_contexts WHERE id = $1 FOR SHARE`,
+      [batch.cutoff_id],
+    );
+    const row = result.rowCount === 1 ? result.rows[0] : null;
+    if (
+      row === null || String(row.warehouse_id) !== batch.warehouse_id ||
+      row.mode !== 'UJI' || row.mode !== batch.mode || row.status !== 'SIMULATED'
+    ) {
+      throw new ImportCommitError('CUTOFF_UNVERIFIED');
     }
   }
 }
@@ -343,6 +371,7 @@ export function createPgCommitDependencies(wiring: PgCommitWiring): CommitDepend
     ...createPgMutationDependencies(wiring),
     previews: wiring.previews,
     references: wiring.references,
+    cutoffs: new PgCutoffLock(),
     writers: wiring.writers,
     idempotency: new PgIdempotencyStore(),
   };

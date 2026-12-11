@@ -113,7 +113,7 @@ describe('SRS-52 adapter preview #54: dipakai CommitService', () => {
     const previews = createSrs51PreviewReader<FakeTx>({ load: async () => current });
     return new CommitService<FakeTx>({
       unitOfWork: db.unitOfWork, batches: db.batches, authorizer: db.authorizer, previews,
-      references: db.references, writers: [db.writer('COUNT')], idempotency: db.idempotency, audit: db.audit,
+      references: db.references, cutoffs: db.cutoffs, writers: [db.writer('COUNT')], idempotency: db.idempotency, audit: db.audit,
       clock, logger: new RecordingLogger(),
     }, { idempotencyRetentionMs: RETENTION_MS });
   }

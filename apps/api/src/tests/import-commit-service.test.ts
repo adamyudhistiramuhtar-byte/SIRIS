@@ -27,7 +27,7 @@ let logger: RecordingLogger;
 function commitService(): CommitService<FakeTx> {
   return new CommitService<FakeTx>({
     unitOfWork: db.unitOfWork, batches: db.batches, authorizer: db.authorizer, previews: db.previews,
-    references: db.references, writers: [db.writer('COUNT')], idempotency: db.idempotency, audit: db.audit,
+    references: db.references, cutoffs: db.cutoffs, writers: [db.writer('COUNT')], idempotency: db.idempotency, audit: db.audit,
     clock, logger,
   }, { idempotencyRetentionMs: RETENTION_MS });
 }
@@ -96,7 +96,7 @@ describe('SRS-52 commit: jalur sukses dan replay', () => {
     expect(record.expires_at.getTime() - clock.current.getTime()).toBe(RETENTION_MS);
     expect(db.auditAfterRollback).toHaveLength(0);
     expect(db.calls).toEqual(['batch.lock', 'idempotency.find', 'authorize', 'preview.read', 'reference.current',
-      'domain.write', 'audit.append', 'batch.mark', 'idempotency.insert']);
+      'cutoff.lock', 'domain.write', 'audit.append', 'batch.mark', 'idempotency.insert']);
   });
 
   it('key sama + body sama mengembalikan respons lama tanpa menulis domain atau audit kedua', async () => {
@@ -207,6 +207,33 @@ describe('SRS-52 commit: state, preview, expiry, referensi, warning', () => {
     expectNoPartialCommit();
   });
 
+  it('cutoff tidak terverifikasi → CUTOFF_UNVERIFIED 422, audit FAILURE reason_code CUTOFF_UNVERIFIED, bukan TRANSACTION_FAILED', async () => {
+    const cutoff = '60000000-0000-4000-8000-000000000001';
+    db.addBatch(ujiBatch({ cutoff_id: cutoff }));
+    db.cutoffVerified = false;
+    await expect(commitService().commit(command())).rejects.toMatchObject({ code: 'CUTOFF_UNVERIFIED', httpStatus: 422 });
+    expect(db.cutoffChecked).toEqual([cutoff]);
+    expect(db.writerCalls).toBe(0);
+    expectNoPartialCommit();
+    expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe, event.batch_id]))
+      .toEqual([['FAILURE', { reason_code: 'CUTOFF_UNVERIFIED' }, UJI_BATCH_ID]]);
+    expect(logger.entries).toHaveLength(0);
+  });
+
+  it('batch tanpa cutoff_id tetap boleh commit (keputusan PM 11 Des)', async () => {
+    db.cutoffVerified = false;
+    expect(await errorCode(commitService().commit(command()))).toBe('NONE');
+    expect(db.cutoffChecked).toEqual([null]);
+  });
+
+  it('replay tidak terhalang perubahan cutoff setelah commit sukses', async () => {
+    db.addBatch(ujiBatch({ cutoff_id: '60000000-0000-4000-8000-000000000001' }));
+    const service = commitService();
+    const first = await service.commit(command());
+    db.cutoffVerified = false;
+    expect(await service.commit(command())).toEqual(first);
+  });
+
   it('kind tanpa DomainCommitWriter → SOURCE_REQUIRED', async () => {
     db.addBatch(ujiBatch({ kind: 'STOCK' }));
     expect(await errorCode(commitService().commit(command()))).toBe('SOURCE_REQUIRED');
@@ -283,6 +310,7 @@ describe('SRS-52 audit mapping: reason_code hanya dari allowlist #22 dan tepat s
     WARNING_ACKNOWLEDGEMENT_OPEN: undefined,
     SOURCE_REQUIRED: 'SOURCE_REQUIRED',
     MODE_NOT_ENABLED: undefined,
+    CUTOFF_UNVERIFIED: 'CUTOFF_UNVERIFIED',
     TRANSACTION_FAILED: 'TRANSACTION_FAILED',
     TRANSACTION_OUTCOME_UNKNOWN: undefined,
   };
@@ -317,7 +345,7 @@ describe('SRS-52 audit mapping: reason_code hanya dari allowlist #22 dan tepat s
   it('koneksi tidak dapat dibuka → respons TRANSACTION_FAILED, audit DATABASE_UNAVAILABLE, log aman', async () => {
     const service = new CommitService<FakeTx>({
       unitOfWork: { transaction: async () => { throw new UnitOfWorkUnavailableError(); } },
-      batches: db.batches, authorizer: db.authorizer, previews: db.previews, references: db.references,
+      batches: db.batches, authorizer: db.authorizer, previews: db.previews, references: db.references, cutoffs: db.cutoffs,
       writers: [db.writer('COUNT')], idempotency: db.idempotency, audit: db.audit, clock, logger,
     }, { idempotencyRetentionMs: RETENTION_MS });
     expect(await errorCode(service.commit(command()))).toBe('TRANSACTION_FAILED');
@@ -377,7 +405,7 @@ describe('SRS-52 commit: fault injection setiap langkah', () => {
   it('committed_count dari writer yang tidak valid diperlakukan sebagai kegagalan transaksi', async () => {
     const service = new CommitService<FakeTx>({
       unitOfWork: db.unitOfWork, batches: db.batches, authorizer: db.authorizer, previews: db.previews,
-      references: db.references, idempotency: db.idempotency, audit: db.audit, clock, logger,
+      references: db.references, cutoffs: db.cutoffs, idempotency: db.idempotency, audit: db.audit, clock, logger,
       writers: [{ kind: 'COUNT', write: async () => ({ committed_count: -1 }) }],
     }, { idempotencyRetentionMs: RETENTION_MS });
     expect(await errorCode(service.commit(command()))).toBe('TRANSACTION_FAILED');

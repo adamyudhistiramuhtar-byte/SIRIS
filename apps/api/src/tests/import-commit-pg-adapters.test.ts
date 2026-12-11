@@ -9,6 +9,7 @@ import {
   PgBatchStore,
   PgCommitAuditWriter,
   PgCommitAuthorizer,
+  PgCutoffLock,
   PgIdempotencyStore,
   PgUnitOfWork,
   TransactionRolledBackError,
@@ -30,6 +31,7 @@ const BATCH = '20000000-0000-4000-8000-000000000001';
 const OTHER_BATCH = '20000000-0000-4000-8000-000000000002';
 const ACTOR = '30000000-0000-4000-8000-000000000001';
 const WAREHOUSE = '10000000-0000-4000-8000-000000000001';
+const CUTOFF = '60000000-0000-4000-8000-000000000001';
 
 type QueryFn = (text: string, values?: unknown[]) => Promise<{ rowCount: number; rows: Record<string, unknown>[]; command?: string }>;
 
@@ -50,7 +52,7 @@ function fakeClient(query: QueryFn) {
 const ok = async () => ({ rowCount: 0, rows: [] });
 
 function batch(overrides: Partial<LockedBatch> = {}): LockedBatch {
-  return { id: BATCH, kind: 'COUNT', warehouse_id: WAREHOUSE, mode: 'UJI', state: 'VALIDATED', created_by: ACTOR, ...overrides };
+  return { id: BATCH, kind: 'COUNT', warehouse_id: WAREHOUSE, mode: 'UJI', state: 'VALIDATED', created_by: ACTOR, cutoff_id: null, ...overrides };
 }
 
 describe('PgUnitOfWork', () => {
@@ -119,10 +121,19 @@ describe('PgBatchStore', () => {
   it('mengunci batch FOR UPDATE dan memetakan status ke state', async () => {
     const { client } = fakeClient(async () => ({
       rowCount: 1,
-      rows: [{ id: BATCH, kind: 'COUNT', warehouse_id: WAREHOUSE, mode: 'UJI', state: 'VALIDATED', created_by: ACTOR }],
+      rows: [{ id: BATCH, kind: 'COUNT', warehouse_id: WAREHOUSE, mode: 'UJI', state: 'VALIDATED', created_by: ACTOR, cutoff_id: null }],
     }));
     await expect(new PgBatchStore().lockForUpdate(client, BATCH)).resolves.toEqual(batch());
     expect(String((client.query as ReturnType<typeof vi.fn>).mock.calls[0][0])).toContain('FOR UPDATE');
+    expect(String((client.query as ReturnType<typeof vi.fn>).mock.calls[0][0])).toContain('cutoff_id');
+  });
+
+  it('membawa cutoff_id batch bila ada', async () => {
+    const { client } = fakeClient(async () => ({
+      rowCount: 1,
+      rows: [{ id: BATCH, kind: 'COUNT', warehouse_id: WAREHOUSE, mode: 'UJI', state: 'VALIDATED', created_by: ACTOR, cutoff_id: CUTOFF }],
+    }));
+    await expect(new PgBatchStore().lockForUpdate(client, BATCH)).resolves.toEqual(batch({ cutoff_id: CUTOFF }));
   });
 
   it('mengembalikan null bila batch tidak ada', async () => {
@@ -185,6 +196,44 @@ describe('PgCommitAuthorizer', () => {
   it('error driver tidak diubah menjadi penolakan diam-diam', async () => {
     const { client } = fakeClient(async () => { throw Object.assign(new Error('x'), { code: '40P01' }); });
     await expect(new PgCommitAuthorizer().authorize(client, actor, batch(), 'import.commit')).rejects.toMatchObject({ code: '40P01' });
+  });
+});
+
+describe('PgCutoffLock (meniru assertLockedCutoff #77)', () => {
+  const cutoffRow = (overrides: Record<string, unknown> = {}) => async () => ({
+    rowCount: 1, rows: [{ warehouse_id: WAREHOUSE, mode: 'UJI', status: 'SIMULATED', ...overrides }],
+  });
+
+  it('batch tanpa cutoff_id dilewati tanpa query (keputusan PM 11 Des)', async () => {
+    const { client } = fakeClient(ok);
+    await expect(new PgCutoffLock().assertLocked(client, batch())).resolves.toBeUndefined();
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
+  it('cutoff UJI SIMULATED di gudang yang sama dikunci FOR SHARE dan diterima', async () => {
+    const { client } = fakeClient(cutoffRow());
+    await expect(new PgCutoffLock().assertLocked(client, batch({ cutoff_id: CUTOFF }))).resolves.toBeUndefined();
+    const [text, values] = (client.query as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(String(text)).toContain('cutoff_contexts');
+    expect(String(text)).toContain('FOR SHARE');
+    expect(values).toEqual([CUTOFF]);
+  });
+
+  it.each([
+    ['tidak ditemukan', ok],
+    ['beda gudang', cutoffRow({ warehouse_id: '10000000-0000-4000-8000-000000000009' })],
+    ['mode ACTUAL', cutoffRow({ mode: 'ACTUAL' })],
+    ['status VERIFIED', cutoffRow({ status: 'VERIFIED' })],
+    ['status null', cutoffRow({ status: null })],
+  ])('cutoff %s → CUTOFF_UNVERIFIED 422', async (_label, query) => {
+    const { client } = fakeClient(query);
+    await expect(new PgCutoffLock().assertLocked(client, batch({ cutoff_id: CUTOFF })))
+      .rejects.toMatchObject({ code: 'CUTOFF_UNVERIFIED', httpStatus: 422 });
+  });
+
+  it('error driver diteruskan apa adanya, tidak disamarkan', async () => {
+    const { client } = fakeClient(async () => { throw Object.assign(new Error('x'), { code: '40P01' }); });
+    await expect(new PgCutoffLock().assertLocked(client, batch({ cutoff_id: CUTOFF }))).rejects.toMatchObject({ code: '40P01' });
   });
 });
 
@@ -276,7 +325,7 @@ describe('PgCommitAuditWriter', () => {
     expect(toAuditInput({ ...event, context_safe: { reason_code: 'USER_CANCELLED' } }).context_safe).toEqual({ reason_code: 'USER_CANCELLED' });
   });
 
-  it.each(['TRANSACTION_FAILED', 'ACCESS_DENIED', 'USER_CANCELLED', 'SOURCE_REQUIRED', 'DATABASE_UNAVAILABLE'] as const)(
+  it.each(['TRANSACTION_FAILED', 'ACCESS_DENIED', 'USER_CANCELLED', 'SOURCE_REQUIRED', 'DATABASE_UNAVAILABLE', 'CUTOFF_UNVERIFIED'] as const)(
     'reason_code %s yang dipakai SRS-52 ada di allowlist #22',
     (reasonCode) => {
       const input = toAuditInput({ ...event, outcome: 'FAILURE', context_safe: { reason_code: reasonCode } });

@@ -14,6 +14,11 @@
  * HTTP meniru penolakan ACTUAL pada PR #54 (preview SRS-51) dan alasan sesi web, tetapi
  * kode final penolakan ACTUAL masih menunggu keputusan Adam (komentar Jira SRS-52 nomor 10221).
  *
+ * CUTOFF_UNVERIFIED (422) meniru PR #77: `cutoff-lock.ts` melempar AppError 422
+ * CUTOFF_UNVERIFIED untuk cutoff yang tidak ditemukan, beda gudang/mode, atau bukan
+ * SIMULATED, dan `domain-commit.ts` mencatat audit FAILURE dengan reason_code yang sama.
+ * Kode ini belum ada di katalog DOC-08; diambil dari contoh #77, bukan keputusan baru.
+ *
  * Error ini sengaja tidak pernah membawa `cause` atau pesan driver. Message hanya
  * berisi kode konstan sehingga aman bila tidak sengaja dicetak.
  */
@@ -28,6 +33,7 @@ export type ImportCommitErrorCode =
   | 'WARNING_ACKNOWLEDGEMENT_OPEN'
   | 'SOURCE_REQUIRED'
   | 'MODE_NOT_ENABLED'
+  | 'CUTOFF_UNVERIFIED'
   | 'TRANSACTION_FAILED'
   | 'TRANSACTION_OUTCOME_UNKNOWN';
 
@@ -43,6 +49,7 @@ export const IMPORT_COMMIT_HTTP_STATUS: Readonly<Record<ImportCommitErrorCode, n
   WARNING_ACKNOWLEDGEMENT_OPEN: 422,
   SOURCE_REQUIRED: 422,
   MODE_NOT_ENABLED: 422,
+  CUTOFF_UNVERIFIED: 422,
   TRANSACTION_FAILED: 500,
   TRANSACTION_OUTCOME_UNKNOWN: 500,
 });

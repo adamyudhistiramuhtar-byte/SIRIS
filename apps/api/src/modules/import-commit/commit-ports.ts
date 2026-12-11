@@ -25,6 +25,12 @@ export interface LockedBatch {
   mode: ImportMode;
   state: string;
   created_by: string | null;
+  /**
+   * Cutoff yang terikat ke batch (import_batches.cutoff_id). Kolom ini ada pada rantai
+   * stacked lokal (006) dan rantai kanonik #77 (005), belum ada di develop (001–003).
+   * Null tetap boleh (keputusan PM 11 Des).
+   */
+  cutoff_id: string | null;
 }
 
 export interface BatchStore<Tx> {
@@ -44,6 +50,16 @@ export type AuthorizationDecision = 'ALLOWED' | 'NOT_OWNER' | 'SCOPE_DENIED';
 /** Mengulang pemeriksaan sesi/role/assignment di dalam transaksi (SRS-47/48). */
 export interface CommitAuthorizer<Tx> {
   authorize(tx: Tx, actor: CommitActor, batch: LockedBatch, operation: ImportOperation): Promise<AuthorizationDecision>;
+}
+
+/**
+ * Mengunci ulang cutoff batch di dalam transaksi commit (DOC-08 §Commit "cek ulang referensi
+ * terkunci", DOC-07 §Integritas lintas tabel). Meniru `assertLockedCutoff` PR #77: cutoff
+ * dikunci FOR SHARE lalu gudang, mode, dan status SIMULATED diperiksa. Gagal →
+ * ImportCommitError CUTOFF_UNVERIFIED. Batch tanpa cutoff_id dilewati.
+ */
+export interface CutoffLock<Tx> {
+  assertLocked(tx: Tx, batch: LockedBatch): Promise<void>;
 }
 
 /** Snapshot preview dari SRS-51. Bentuk final mengikuti kontrak SRS-51 yang belum tersedia. */
@@ -122,7 +138,13 @@ export interface IdempotencyStore<Tx> {
  * WARNING_ACKNOWLEDGEMENT_OPEN, MODE_NOT_ENABLED) dicatat tanpa reason_code, bukan dengan
  * kode yang salah secara semantik.
  */
-export type CommitAuditReason = 'TRANSACTION_FAILED' | 'ACCESS_DENIED' | 'USER_CANCELLED' | 'SOURCE_REQUIRED' | 'DATABASE_UNAVAILABLE';
+export type CommitAuditReason =
+  | 'TRANSACTION_FAILED'
+  | 'ACCESS_DENIED'
+  | 'USER_CANCELLED'
+  | 'SOURCE_REQUIRED'
+  | 'DATABASE_UNAVAILABLE'
+  | 'CUTOFF_UNVERIFIED';
 
 export interface CommitAuditEvent {
   action: ImportOperation;

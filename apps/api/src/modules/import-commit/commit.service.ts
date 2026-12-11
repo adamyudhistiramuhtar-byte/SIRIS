@@ -5,7 +5,7 @@
  * Urutan commit mengikuti kontrak kandidat #20 (KONTRAK_LINTAS_MODUL_SRS-58.md, API-04)
  * dengan satu penegasan: replay dikembalikan setelah otorisasi diulang.
  *   lock batch → baca idempotency → otorisasi ulang → tolak ACTUAL → keputusan replay/konflik →
- *   state → fingerprint → expiry → referensi → warning → domain → audit SUCCESS →
+ *   state → fingerprint → expiry → referensi → cutoff → warning → domain → audit SUCCESS →
  *   COMMITTED → record idempotency → COMMIT.
  *
  * Batas yang sengaja fail-closed sampai ada keputusan Adam (komentar Jira SRS-52 nomor 10198):
@@ -33,6 +33,7 @@ import {
   type CommitAuditWriter,
   type CommitAuthorizer,
   type CommitResult,
+  type CutoffLock,
   type DomainCommitWriter,
   type IdempotencyStore,
   type ImportKind,
@@ -56,6 +57,7 @@ export interface MutationDependencies<Tx> {
 export interface CommitDependencies<Tx> extends MutationDependencies<Tx> {
   previews: PreviewReader<Tx>;
   references: ReferenceRevisionReader<Tx>;
+  cutoffs: CutoffLock<Tx>;
   writers: readonly DomainCommitWriter<Tx>[];
   idempotency: IdempotencyStore<Tx>;
 }
@@ -119,6 +121,8 @@ export function auditReasonFor(error: unknown, code: ImportCommitErrorCode): Com
       return 'ACCESS_DENIED';
     case 'SOURCE_REQUIRED':
       return 'SOURCE_REQUIRED';
+    case 'CUTOFF_UNVERIFIED':
+      return 'CUTOFF_UNVERIFIED';
     case 'TRANSACTION_FAILED':
       return 'TRANSACTION_FAILED';
     default:
@@ -238,6 +242,8 @@ export class CommitService<Tx> extends ImportMutationService<Tx, CommitDependenc
         if ((await this.deps.references.current(tx, batch)) !== preview.reference_revision) {
           throw new ImportCommitError('PREVIEW_CHANGED');
         }
+        // Setelah keputusan replay: replay tidak terhalang perubahan cutoff, seperti expiry.
+        await this.deps.cutoffs.assertLocked(tx, batch);
         if (preview.warning_issue_ids.length > 0 || body.acknowledged_warnings.length > 0) {
           throw new ImportCommitError('WARNING_ACKNOWLEDGEMENT_OPEN');
         }
