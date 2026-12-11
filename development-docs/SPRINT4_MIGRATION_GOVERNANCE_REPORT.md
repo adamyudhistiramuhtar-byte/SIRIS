@@ -4,6 +4,9 @@ Tanggal: 12 Desember 2026
 Baseline: `ae7dadd`
 Database UJI lokal: PostgreSQL 18.6, database `siris_uji`.
 
+> Status Phase 5 terbaru: lihat `SPRINT4_MIGRATION_GOVERNANCE_FINAL.md` dan
+> `SPRINT4_MIGRATION_COLLISION_AUDIT.md` (hasil renumber `proposed/013`).
+
 ## 1. Keputusan
 
 PMD-02 A: migrasi `001`–`010` dari PR #77 adalah **baseline kanonik**. Satu lineage, satu ledger,

@@ -4,6 +4,9 @@ Tanggal: 12 Desember 2026
 Baseline kode: `ae7dadd`
 Verdict: **NOT RELEASE READY** (evidence-backed).
 
+> Status Phase 5 terbaru: lihat `SPRINT4_RELEASE_CANDIDATE_REPORT.md`
+> (RC belum diterbitkan; `SPRINT4_PARTIAL_BLOCKED`).
+
 ## 1. Gate readiness
 
 | Gate | Status | Bukti |
