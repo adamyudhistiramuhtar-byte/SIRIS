@@ -289,7 +289,8 @@ describe('PgIdempotencyStore', () => {
     expect(client.query).not.toHaveBeenCalled();
   });
 
-  it.each(['idempotency_records_idempotency_key_key', 'uq_srs52_idempotency_scope'])(
+  it.each(['idempotency_records_idempotency_key_key', 'uq_srs52_idempotency_scope',
+    'uq_idempotency_actor_action_key', 'idx_idempotency_actor_action_key_partial'])(
     '23505 pada %s dipetakan ke IdempotencyKeyTakenError',
     async (constraint) => {
       const { client } = fakeClient(async () => { throw Object.assign(new Error('duplicate key detail'), { code: '23505', constraint }); });
@@ -297,6 +298,12 @@ describe('PgIdempotencyStore', () => {
       await expect(new PgIdempotencyStore().insertSucceeded(client, record)).rejects.toBeInstanceOf(IdempotencyKeyTakenError);
     },
   );
+
+  it('SQLSTATE selain 23505 pada constraint idempotency #77 tidak dipetakan', async () => {
+    const { client } = fakeClient(async () => { throw Object.assign(new Error('x'), { code: '23503', constraint: 'uq_idempotency_actor_action_key' }); });
+    const record = { ...scope, request_hash: 'a'.repeat(64), batch_id: BATCH, response, expires_at: new Date() };
+    await expect(new PgIdempotencyStore().insertSucceeded(client, record)).rejects.not.toBeInstanceOf(IdempotencyKeyTakenError);
+  });
 
   it('23505 pada constraint lain tidak disamarkan sebagai konflik idempotency', async () => {
     const { client } = fakeClient(async () => { throw Object.assign(new Error('x'), { code: '23505', constraint: 'lain' }); });

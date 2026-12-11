@@ -65,8 +65,20 @@ export class TransactionRolledBackError extends Error {
 
 const KINDS: readonly ImportKind[] = ['EXPECTED', 'COMMITMENT', 'RECEIVING', 'STOCK', 'COUNT'];
 const STAGE_ROLES: readonly StageActor['role'][] = ['PURCHASING', 'WAREHOUSE', 'PRODUCTION', 'MANAGEMENT'];
-/** Nama constraint unique yang boleh dipetakan ke IdempotencyKeyTakenError. */
-const IDEMPOTENCY_UNIQUE_CONSTRAINTS = new Set(['idempotency_records_idempotency_key_key', 'uq_srs52_idempotency_scope']);
+/**
+ * Nama constraint/index unique yang boleh dipetakan ke IdempotencyKeyTakenError:
+ * - idempotency_records_idempotency_key_key: UNIQUE global 001 (rantai lokal);
+ * - uq_srs52_idempotency_scope: partial unique index proposed/012 PR #71;
+ * - uq_idempotency_actor_action_key: rantai kanonik #77 migrasi 010 (menghapus UNIQUE 001);
+ * - idx_idempotency_actor_action_key_partial: rantai #77 proposed/013.
+ * Nama lama dipertahankan agar adapter tetap benar pada kedua rantai.
+ */
+export const IDEMPOTENCY_UNIQUE_CONSTRAINTS: ReadonlySet<string> = new Set([
+  'idempotency_records_idempotency_key_key',
+  'uq_srs52_idempotency_scope',
+  'uq_idempotency_actor_action_key',
+  'idx_idempotency_actor_action_key_partial',
+]);
 
 function sqlState(error: unknown): string | undefined {
   const code = (error as { code?: unknown } | null)?.code;
