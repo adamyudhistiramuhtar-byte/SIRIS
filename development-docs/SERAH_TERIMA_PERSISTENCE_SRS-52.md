@@ -23,7 +23,7 @@
 8. [Placeholder, SOURCE_REQUIRED, dan asumsi fail-closed](#8-placeholder-source_required-dan-asumsi-fail-closed)
 9. [Prasyarat database](#9-prasyarat-database)
    - [9.1 Nomor migrasi 009–012 masih reservasi](#91-nomor-migrasi-009012-masih-reservasi)
-10. [Status verifikasi](#10-status-verifikasi): [10.1 Bukti PostgreSQL UJI](#101-bukti-postgresql-uji-8-des-2026), [10.2 Guard tes integrasi database](#102-guard-tes-integrasi-database-revisi-08)
+10. [Status verifikasi](#10-status-verifikasi): [10.1 Bukti PostgreSQL UJI](#101-bukti-postgresql-uji-8-des-2026), [10.2 Guard tes integrasi database](#102-guard-tes-integrasi-database-revisi-08), [10.3 Isolated migration test](#103-isolated-migration-test-11-des-2026)
 11. [Riwayat revisi](#11-riwayat-revisi)
 
 ## 1. Batas tanggung jawab
@@ -323,6 +323,7 @@ Path `modules/` dan `tests/` di tabel ini relatif terhadap `apps/api/src/`. Doku
 | Tes PostgreSQL dan migrasi pada revisi 0.6 | **NOT RUN.** `tests/integration/**` (7 file, termasuk `import-commit.test.ts` dan `migrations.test.ts`) dikecualikan. Perilaku `PgCutoffLock`, kolom `cutoff_id`, dan nama constraint #77 hanya diuji dengan fake client. Catatan: pada run baseline sebelum perubahan, `migrations.test.ts` sempat ikut terpanggil karena memuat `.env` sendiri (`import 'dotenv/config'`) dan mencoba koneksi ke 127.0.0.1:55432; koneksi ditolak sehingga tidak ada migrasi yang berjalan. Run berikutnya mengecualikan `tests/integration/**` |
 | Revisi 0.8 (`feature/SRS-52-fase-b-align-non-sql`), lokal 11 Des 2026 | `npx vitest run --project api --exclude 'tests/integration/**'`: 15 file, **387 PASS / 0 FAIL / 4 TODO** (termasuk 27 tes guard). `npm run typecheck`: PASS. `npm run lint`: PASS |
 | Tes PostgreSQL dan migrasi pada revisi 0.8 | **NOT RUN** terhadap database apa pun. `tests/integration/**` hanya dijalankan untuk membuktikan guard dengan Docker mati (§10.2) |
+| Isolated migration test pada `db3df0c` (revisi 0.9), lokal 11 Des 2026 | `tests/integration/**` di container PostgreSQL 16.6 disposable: 7 file, **109 PASS / 0 FAIL / 0 SKIPPED** (rincian §10.3). Ini *isolated migration test*, **bukan** persetujuan migration lineage, dan **tidak** mengubah status HOLD SQL |
 | Integrasi route, sesi, dan preview nyata | Belum ada |
 
 ### 10.1 Bukti PostgreSQL UJI (8 Des 2026)
@@ -372,6 +373,43 @@ Semua pesan berawalan `BLOCKED: target database tes ditolak:`. Output run diperi
 3. Perubahan menyentuh `tests/helpers/uji-database.ts` dan enam file `tests/integration/**`, bukan hanya modul SRS-52.
 4. `health.integration.test.ts` tidak diubah dan memuat `.env` lewat `config/env.ts` saat mengimpor aplikasi. Asumsi bahwa pemuatan itu terisolasi per file tes (tidak memengaruhi gate di file lain) belum diverifikasi.
 
+### 10.3 Isolated migration test (11 Des 2026)
+
+**Status: isolated migration test. Hasil ini BUKAN persetujuan migration lineage dan TIDAK mengubah status HOLD SQL.** Migrasi yang diuji adalah rantai lokal (001–008 dan `proposed/012`), bukan rantai kanonik #77. Tidak ada migrasi yang diterapkan ke database bersama mana pun.
+
+| Atribut | Nilai |
+| --- | --- |
+| Lingkungan | Container baru per run (`siris-pg-isolated-<acak>`, label `siris-isolated=SRS-52`), image lokal `postgres:16.6`, `--rm`, data di `--tmpfs`, tanpa `-v`, publish hanya ke `127.0.0.1` pada port acak tinggi (bukan 5432/55432) |
+| PostgreSQL | `PostgreSQL 16.6 (Debian 16.6-1.pgdg120+1)`, `server_version_num` 160006 |
+| Database dan role | `siris_disposable_<acak>`, pemilik `siris_migrator`; runtime `siris_app`; keduanya `rolsuper`, `rolcreatedb`, `rolcreaterole`, `rolbypassrls` = false. Superuser hanya dipakai bootstrap: CREATE ROLE/DATABASE, GRANT/REVOKE meniru harness lama, dan `CREATE EXTENSION "uuid-ossp"` sebelum migrasi (seperti CI #77) |
+| Kredensial | Acak per run, dibuat di proses runner; tidak dicetak, tidak ditulis ke file, dan diteruskan ke vitest hanya lewat environment proses bersama `SIRIS_ALLOW_DESTRUCTIVE_DB_TESTS=true`. Target dicatat dan diperiksa `resolveDbTestGate` sebelum vitest berjalan. Output run tidak memuat kredensial maupun URL koneksi |
+| Perintah | `npx vitest run --project api tests/integration` (Node v24.18.0) |
+| Pembersihan | Hanya container run itu yang dihapus. `docker ps -a` (11 container) dan `docker volume ls` (17 volume) identik sebelum dan sesudah; tidak ada volume anonim baru. `siris-pg-uji` tetap Exited tanpa perubahan `StartedAt`/`FinishedAt` |
+
+**Run 1 pada `774e4f7`** (container `siris-pg-isolated-83d4cca7`): 100 PASS / 3 FAIL. Ketiga kegagalan adalah ekspektasi tes integrasi yang belum diselaraskan dengan perubahan perilaku revisi 0.6, bukan kegagalan lingkungan: dua tes `IDEMPOTENCY_CONFLICT` masih mengharapkan audit tanpa `reason_code`, dan satu tes masih mengharapkan non-pemilik `FORBIDDEN`. Ekspektasi diperbarui di `7de4921`; kode produksi tidak diubah.
+
+**Run 2 pada `db3df0c`** (container `siris-pg-isolated-5b7b9108`):
+
+| File | PASS | FAIL | SKIPPED |
+| --- | --- | --- | --- |
+| `tests/integration/api/health.integration.test.ts` | 1 | 0 | 0 |
+| `tests/integration/audit/audit.test.ts` | 18 | 0 | 0 |
+| `tests/integration/database/connection.test.ts` | 1 | 0 | 0 |
+| `tests/integration/database/cutoff-nullable.test.ts` | 8 | 0 | 0 |
+| `tests/integration/database/migrations.test.ts` | 13 | 0 | 0 |
+| `tests/integration/imports/import-commit.test.ts` | 39 | 0 | 0 |
+| `tests/integration/imports/staging.test.ts` | 29 | 0 | 0 |
+| **Total** | **109** | **0** | **0** |
+
+Cakupan yang relevan untuk revisi 0.6–0.8:
+
+- **`cutoff_id` dan `PgCutoffLock`** (`db3df0c`): cutoff SIMULATED UJI di gudang yang sama lolos. Selama transaksi commit, koneksi lain masih bisa `FOR SHARE NOWAIT`, tetapi `FOR NO KEY UPDATE NOWAIT` tertahan (55P03). Kunci itu hilang setelah transaksi selesai. `FOR NO KEY UPDATE` dipakai karena tidak bentrok dengan kunci `FOR KEY SHARE` dari FK, sehingga yang terdeteksi adalah kunci `FOR SHARE` milik `PgCutoffLock`. Cutoff beda gudang, mode ACTUAL, UJI bukan SIMULATED, dan cutoff tidak ada ditolak `CUTOFF_UNVERIFIED` 422 dengan audit FAILURE tanpa `reason_code`, tanpa domain write dan tanpa record idempotency. Dua kasus terakhir tidak mungkin terjadi pada rantai lokal karena CHECK 008 `ck_srs38_uji_simulated` dan FK 006 `import_batches_cutoff_id_fkey`; tes melepas constraint itu hanya di schema uji untuk meniru data legacy/drift (pola yang sama dengan `staging.test.ts`). Tidak ditemukan cacat pada `PgCutoffLock` (nama kolom dan nilai status cocok dengan schema lokal).
+- **Pemetaan 23505:** teruji untuk `idempotency_records_idempotency_key_key` (001) dan `uq_srs52_idempotency_scope` (012), termasuk dua koneksi paralel. Nama constraint #77 (`uq_idempotency_actor_action_key`, `idx_idempotency_actor_action_key_partial`) **tidak teruji** karena tidak ada di rantai lokal.
+- **Otorisasi:** non-pemilik mendapat `NOT_FOUND` yang identik dengan batch tidak ada (kode, status, pesan, body), dengan audit DENIED tanpa batch/gudang/mode. Pemilik dengan role PURCHASING mendapat `FORBIDDEN` 403.
+- **Migrasi:** `migrations.test.ts` 13/13, termasuk cek bahwa role runtime bukan superuser dan tidak dapat CREATE di `public`; seluruh tes migrasi PROPOSED 012 (reapply, drift, kegagalan atomik) di `import-commit.test.ts` lulus.
+
+Batasan: `.env` tidak dibaca oleh runner, tetapi `connection.test.ts` dan `health.integration.test.ts` memuatnya lewat `config/env.ts` di proses vitest. dotenv tidak menimpa variabel yang sudah ada, dan `connection.test.ts` memeriksa bahwa `DATABASE_URL` efektif sama dengan URL yang divalidasi guard. Writer domain tetap test double. Route HTTP nyata belum diuji.
+
 Dokumen ini tidak menyatakan SRS-52 Done atau lulus QA.
 
 ## 11. Riwayat revisi
@@ -386,3 +424,4 @@ Dokumen ini tidak menyatakan SRS-52 Done atau lulus QA.
 | 0.6 | 2026-12-11 | Pekerjaan non-SQL sesuai keputusan PM 11 Des, di branch `feature/SRS-52-fase-b-align-non-sql`: non-pemilik `NOT_FOUND` 404 pada commit dan cancel; cancel menolak ACTUAL 422 dan pembatalan ulang CANCELLED 200 tanpa audit kedua, berbeda dari DOC-08 (§4.2, §5.4, §6); kunci cutoff dan `CUTOFF_UNVERIFIED` 422 (§6, §8 butir 13); `preview_state` INVALID ditolak `STATE_CONFLICT` (§8 butir 15); enam kode bisnis SRS-52 di allowlist `reason_code` (§6.1); pemetaan 23505 constraint #77 (§9); label PLACEHOLDER dihapus untuk tiga kode (§6); lokasi file:baris (§2.1); status verifikasi (§10). Tidak ada perubahan SQL atau migrasi | Belum ada; seluruh isi PROPOSED |
 | 0.7 | 2026-12-11 | Dokumen dan komentar kode saja: non-pemilik 404 pada **commit** dan kode HTTP `CUTOFF_UNVERIFIED` 422 ditandai "menunggu konfirmasi Adam" (§6, §8 butir 6 dan 13; komentar `commit-pg.adapters.ts`, `commit-ports.ts`, `commit-rules.ts`). Non-pemilik 404 pada cancel tetap keputusan PM 11 Des. Rujukan `assertAuthorized` di §2.1 digeser ke `:68`. Logika, tes, dan SQL tidak berubah | Belum ada; seluruh isi PROPOSED |
 | 0.8 | 2026-12-11 | Keputusan PM Adam 11 Des 22.48. (a) `CUTOFF_UNVERIFIED` tetap error API 422 tetapi tidak lagi menjadi `reason_code` audit; audit FAILURE ditulis tanpa `reason_code`; dikeluarkan dari `auditReasonFor` dan `CommitAuditReason`; error API dan `reason_code` audit dipisahkan (§6.1, §8 butir 16). (b) Status dikonfirmasi Adam 11 Des: `CUTOFF_UNVERIFIED` 422 (validation response), non-pemilik 404 pada cancel, dan role/gudang 403 (§4.2, §6, §8 butir 6 dan 13; komentar `commit-rules.ts`, `commit-pg.adapters.ts`, `commit-errors.ts`). Non-pemilik 404 pada commit tetap menunggu konfirmasi Adam. (c) Tes unit: batch tidak ada dan batch pengguna lain menghasilkan respons identik (kode, status, body) pada commit dan cancel, audit DENIED keduanya tanpa batch/gudang/mode, dan respons 403 tidak memuat data batch (`import-commit-service.test.ts`, fake). (d) Rujukan `bbc66f2` sebagai basis diganti menjadi referensi historis; keputusan aktif mengikuti PMD-02 (atribut Basis kode, §9, §9.1; juga `KONTRAK_SCHEMA_012_IDEMPOTENCY_SRS-52.md` revisi 0.5). (e) Guard tes integrasi database, bukti run dengan Docker mati, dan empat batasannya (§10.2); status verifikasi revisi 0.8 (§10). Lokasi baris §2.1 diperbarui. Tidak ada perubahan SQL | Belum ada; seluruh isi PROPOSED |
+| 0.9 | 2026-12-11 | Isolated migration test di container PostgreSQL 16.6 disposable (§10, §10.3): run 1 menemukan 3 ekspektasi tes integrasi yang usang (diperbarui di `7de4921`); tes integrasi `PgCutoffLock` ditambahkan (`db3df0c`); run 2: 109 PASS / 0 FAIL / 0 SKIPPED. Bukan persetujuan migration lineage dan tidak mengubah status HOLD SQL. Kode produksi dan SQL tidak berubah | Belum ada; seluruh isi PROPOSED |
