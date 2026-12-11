@@ -1,7 +1,10 @@
 -- PROPOSED / TIDAK DITERAPKAN — forward-only reconciliation untuk API-01.
+-- Dulu bernama proposed/011_reconcile_idempotency_scope.sql dan diganti ke 013
+-- (PMD-02 Phase 5) karena versi 011 sudah dipakai migrasi root yang diterapkan.
+-- 012 tetap reservasi PR #71 untuk import commit idempotency.
 -- File ini sengaja berada di folder proposed/: scripts/migrate.mjs hanya
 -- membaca berkas top-level ^\d{3}_.+\.sql, sehingga tidak dijalankan otomatis.
--- Tidak mengubah 001-010, tidak menghapus data, tidak mereset database.
+-- Tidak mengubah 001-010/011, tidak menghapus data, tidak mereset database.
 --
 -- Tujuan: menyelaraskan konsekuensi 010 (scope actor+action+key) dengan
 -- asumsi proposed/012 PR #71 (partial index) tanpa mengembalikan UNIQUE global
@@ -10,7 +13,7 @@
 DO $reconcile$
 BEGIN
     IF to_regclass('idempotency_records') IS NULL THEN
-        RAISE EXCEPTION '011: tabel idempotency_records tidak ditemukan.';
+        RAISE EXCEPTION '013: tabel idempotency_records tidak ditemukan.';
     END IF;
 
     IF NOT EXISTS (
@@ -20,7 +23,7 @@ BEGIN
           AND conname = 'uq_idempotency_actor_action_key'
           AND contype = 'u'
     ) THEN
-        RAISE EXCEPTION '011: constraint uq_idempotency_actor_action_key (dari 010) belum ada.';
+        RAISE EXCEPTION '013: constraint uq_idempotency_actor_action_key (dari 010) belum ada.';
     END IF;
 
     IF EXISTS (
@@ -30,7 +33,7 @@ BEGIN
           AND contype = 'u'
           AND conname = 'idempotency_records_idempotency_key_key'
     ) THEN
-        RAISE EXCEPTION '011: UNIQUE global 001 masih ada; kontrak API-01 mensyaratkan scope actor+action.';
+        RAISE EXCEPTION '013: UNIQUE global 001 masih ada; kontrak API-01 mensyaratkan scope actor+action.';
     END IF;
 END
 $reconcile$;

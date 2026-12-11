@@ -23,7 +23,7 @@ konflik/skema tidak konsisten. **Tidak ada migrasi `011`/`012` yang diterapkan.*
 | 008 | `008_uji_audit_events.sql` — `audit_events` | `008_cutoff_uji_guards.sql` |
 | 009 | `009_audit_batch_reference.sql` | — |
 | 010 | `010_uji_idempotency_stage.sql` | — |
-| proposed | `011_reconcile_idempotency_scope.sql` | `012_import_commit_idempotency.sql` |
+| proposed | `013_reconcile_idempotency_scope.sql` (dulu `011`) | `012_import_commit_idempotency.sql` |
 | recovery | — | `recovery/005_restore_cutoff_time_required.sql` |
 
 ## 3. Konflik teknis konkret

@@ -8,7 +8,7 @@
 
 1. Environment PostgreSQL UJI tersedia (`DATABASE_URL`, database terpisah dari data operasional).
 2. Variabel `SIRIS_UJI_AUTH_ENABLED=true`, `SIRIS_SESSION_COOKIE_SECURE` sesuai environment, `SIRIS_UJI_IMPORT_MAX_BYTES>0`, `SIRIS_UJI_PREVIEW_TTL_SECONDS>0`.
-3. Migrasi `001`–`010` diterapkan pada database uji dengan ledger/checksum terverifikasi; `proposed/011` dan `proposed/012` menunggu keputusan PM.
+3. Migrasi `001`–`010` diterapkan pada database uji dengan ledger/checksum terverifikasi; `proposed/013` (dulu `011`) dan `proposed/012` menunggu keputusan PM.
 4. Fixture UJI `EXPECTED`, `COMMITMENT`, `RECEIVING`, `STOCK`, `COUNT` tersedia dan berlabel UJI.
 5. Akun UJI per role (PURCHASING, WAREHOUSE, PRODUCTION, MANAGEMENT) dengan assignment warehouse ganda untuk skenario cross-warehouse.
 6. Branch PR Sprint 4 sudah direview dan tidak ada perubahan schema yang belum diputuskan.

@@ -16,7 +16,7 @@ Menyediakan urutan eksekusi, dependency, bukti, dan batas yang dapat direproduks
 1. PM menyetujui dimulainya Sprint 5 testing.
 2. PR #77 sudah melewati review independen atau temuan blocking sudah diputuskan.
 3. Environment PostgreSQL UJI terpisah tersedia dan URL-nya tercatat.
-4. Migrasi yang disetujui sudah diterapkan dengan ledger/checksum tervalidasi; `proposed/011` dan `proposed/012` hanya jika disetujui.
+4. Migrasi yang disetujui sudah diterapkan dengan ledger/checksum tervalidasi; `proposed/013` (dulu `011`) dan `proposed/012` hanya jika disetujui.
 5. Akun UJI per role dan assignment gudang ganda tersedia.
 6. Fixture UJI lima jenis tersedia dan berlabel UJI.
 7. Variabel lingkungan minimum tersedia:

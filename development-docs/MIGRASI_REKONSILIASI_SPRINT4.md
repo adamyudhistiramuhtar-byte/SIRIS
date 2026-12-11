@@ -168,7 +168,7 @@ verifikasi PostgreSQL).
   melanjutkan. Ini menutup celah ledger berbasis nama-file untuk siklus
   berikutnya; environment yang sudah punya baris tanpa hash tidak dapat
   diverifikasi historisnya (evidence gap). Runtime tidak dijalankan.
-- `database/migrations/proposed/011_reconcile_idempotency_scope.sql`
+- `database/migrations/proposed/013_reconcile_idempotency_scope.sql` (dulu `proposed/011`)
   disiapkan: memastikan `uq_idempotency_actor_action_key` dari `010` ada,
   menolak kembalinya UNIQUE global `001`, dan menambah partial index
   `(actor_id, action_type, idempotency_key) WHERE actor_id IS NOT NULL`.

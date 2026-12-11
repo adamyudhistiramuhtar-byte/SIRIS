@@ -60,7 +60,7 @@ Lihat `development-docs/NEXT_TASKS.md` dan `development-docs/PM_DECISION_REGISTE
 
 - Commit baru: `7f8555d` — orkestrasi commit domain fail-closed + 11 tes;
   perubahan `scripts/migrate.mjs` (ledger SHA-256) dan proposal
-  `database/migrations/proposed/011_reconcile_idempotency_scope.sql`.
+  `database/migrations/proposed/013_reconcile_idempotency_scope.sql` (dulu `proposed/011`).
 - Kelima writer tetap `SOURCE_REQUIRED`; tidak ada tabel target di migrasi
   `001`–`010`, tidak ada route commit yang diaktifkan, ACTUAL tetap ditolak.
 - Tes: typecheck API/Web PASS, ESLint PASS, vitest terfokus 27 file / 264 tes

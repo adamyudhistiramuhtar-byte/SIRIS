@@ -247,7 +247,7 @@ Retensi hanya `expires_at` TTL; tidak ada deletion policy (OD-08). Proposal #71
 - `scripts/migrate.mjs` kini menyimpan `content_hash` (SHA-256) di ledger,
   melakukan backfill untuk baris lama, dan **fail-closed** pada content drift.
   Runtime migrate tetap **NOT RUN** (tidak ada DB).
-- `database/migrations/proposed/011_reconcile_idempotency_scope.sql` disiapkan
+- `database/migrations/proposed/013_reconcile_idempotency_scope.sql` disiapkan (dulu `proposed/011`)
   sebagai forward-only proposal (folder `proposed/`, tidak dibaca runner).
   Tidak diterapkan ke environment mana pun.
 

@@ -26,8 +26,8 @@ Paket ini merangkum keputusan yang masih terbuka setelah rekonsiliasi live GitHu
 
 ## PMD-02 — Baseline migrasi, tabrakan 004–008, dan ledger
 
-- **Perilaku saat ini:** branch #77 memakai `001`–`010` dengan ledger `siris_schema_migrations`; PR #71 memakai baseline `bbc66f2` dengan nomor 004–008 yang berbeda; `proposed/011` dan `proposed/012` belum diterapkan.
-- **Sumber:** `database/migrations/001`–`010`, `scripts/migrate.mjs`, `database/migrations/proposed/011`, `database/migrations/proposed/012`.
+- **Perilaku saat ini:** branch #77 memakai `001`–`010` dengan ledger `siris_schema_migrations`; PR #71 memakai baseline `bbc66f2` dengan nomor 004–008 yang berbeda; `proposed/013` (dulu `proposed/011`) dan `proposed/012` belum diterapkan.
+- **Sumber:** `database/migrations/001`–`010`, `scripts/migrate.mjs`, `database/migrations/proposed/013` (dulu `011`), `database/migrations/proposed/012`.
 - **Referensi:** PM-001; komentar SRS-52 `10390` butir 1; review #70.
 - **Risiko:** drift checksum, migrasi terlewat, `UNIQUE` idempotency hilang, dan kegagalan deploy jika dua jalur dijalankan pada DB yang sama.
 - **Opsi:**

@@ -45,7 +45,7 @@ PR #71 (`feature/SRS-52-commit-idempotency-fase-b` = `3269cf7`) memiliki rantai 
 | 006 | `006_uji_source_metadata` | `006_import_staging_sources` |
 | 007 | `007_uji_validation_version_width` | `007_audit_append_only_hardening` |
 | 008 | `008_uji_audit_events` | `008_cutoff_uji_guards` |
-| proposed | `proposed/011_reconcile_idempotency_scope` | `proposed/012_import_commit_idempotency` |
+| proposed | `proposed/013_reconcile_idempotency_scope` (dulu `011`) | `proposed/012_import_commit_idempotency` |
 | recovery | — | `recovery/005_restore_cutoff_time_required` |
 
 Konflik nyata:
