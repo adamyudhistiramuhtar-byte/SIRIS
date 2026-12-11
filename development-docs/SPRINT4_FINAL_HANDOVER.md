@@ -1,86 +1,109 @@
-# Sprint 4 Final Handover — Phase 3
+# Serah Terima Final Sprint 4
 
-Tanggal: 12 Desember 2026
+Tanggal: 11 Desember 2026
+Branch: `feature/adam-sprint4-vertical-integration`
+Baseline Phase 6: `f761d07`
+Kode terverifikasi: `fe1eee4`
+PR: #77
 Status: **`SPRINT4_PARTIAL_BLOCKED`**
 
-## 1. Ringkasan eksekutif
+## 1. Ringkasan
 
-Pekerjaan teknis Sprint 4 yang tidak bergantung pada keputusan bisnis/sumber telah selesai dan
-diverifikasi: integrasi vertikal UJI, RBAC dua lapis, alur UC-01, metrik, audit, runtime
-least-privilege, dan **browser E2E 11/11 PASS**. Sprint belum dapat dinyatakan staging-accepted
-karena review independen, keputusan PM, sumber data, lineage migrasi, dan otorisasi staging masih
-terbuka.
+Sprint 4 terimplementasi dan terverifikasi secara lokal/CI untuk PMD-01,
+PMD-03, PMD-04, PMD-05, dan PMD-06. Migrasi `001`–`011` terverifikasi.
+Namun Sprint 4 **belum selesai**: review independen 0, PR #71 belum
+direkonsiliasi, dan staging belum dideploy/diterima.
 
-## 2. Baseline dan bukti
+## 2. Status Ringkas
 
-| Item | Nilai |
+| Dimensi | Status |
 | --- | --- |
-| Branch | `feature/adam-sprint4-vertical-integration` (`== develop` + PR) |
-| Kode baseline | `2426da8` |
-| Tooling E2E | `6bffeb4` |
-| Dokumentasi Phase 3 | commit tip |
-| Suite | 487 lulus, 0 gagal, 1 skip |
-| SRS-44 | 13/13 |
-| PG opt-in | 1/1 |
-| Browser E2E | 11/11 PASS (lokal) |
-| Runtime DB | `siris_app`, non-superuser, `CREATE` ditolak |
-| Build | web digest `1f10eb2d…`; api digest `d1af914a…` |
-| PR #77 | clean, CI hijau, **0 review** |
+| Implementasi | `IMPLEMENTED_VERIFIED` untuk PMD-01/03/04/05/06 |
+| Review | `REVIEW_PENDING` |
+| PR #71 | `SCHEMA_RECONCILIATION_PENDING` |
+| Staging | `STAGING_PREPARED` |
+| Acceptance | Tidak dijalankan |
+| RC | Tidak diterbitkan |
+| Sprint 4 | `SPRINT4_PARTIAL_BLOCKED` |
 
-## 3. Yang selesai
+## 3. Bukti Utama
 
-- Integrasi frontend–backend 17 layar pada jalur UJI (lihat `FRONTEND_BACKEND_INTEGRATION_REPORT.md`).
-- Otorisasi menu + URL + backend, teruji unit dan E2E.
-- UC-01 staging/validasi/preview/cancel; idempotency diperbaiki (`e6efb80`).
-- SRS-44 role runtime diterapkan dan dibuktikan (`DATABASE_RUNTIME_SECURITY_REPORT.md`).
-- Artefak rilis diukur dan di-digest; E2E dapat dijalankan ulang (`npm run test:e2e`).
-- Register PR/branch, laporan Phase 2/3, dan blocker register lengkap.
+- Tes: 492 lulus, 1 skip; DB 18/18; PG opt-in 1/1.
+- E2E lokal: 11/11; 0 pageerror, 0 failed request, 0 HTTP 5xx.
+- Build: web `180e216704117ee6`; API `3b02e29ddab80133`.
+- Migrasi: 11/11; ledger 11 baris; checksum 0 drift; audit append-only.
+- Runtime: `siris_app`, non-superuser, CREATE ditolak `42501`.
+- CI: `application-ci` dan `repository-checks` sukses pada `f761d07`.
+- Review: 0.
 
-## 4. Blocker wajib (ringkas)
+## 4. Keputusan yang Belum Ada
 
-| ID | Blocker | Butuh |
-| --- | --- | --- |
-| GOV-001 | 0 review PR #77 | Reviewer independen |
-| DB-001 | Lineage migrasi vs PR #71 | Keputusan PMD-02/06 |
-| API-001/002 | API-09/13/14/15 PROPOSED | Kontrak + skema |
-| UC-001 | Sumber UC-04/05/06/11/13 | OD/CF/sumber final |
-| DOM-001 | Domain commit/#22 | Keputusan PMD-11 |
-| STG-001 | Staging belum deploy | Host/secret/otorisasi |
+1. Approval reviewer independen pada SHA kode terbaru.
+2. Keputusan schema owner untuk PR #71 (`004`–`008`, `proposed/012`).
+3. Otorisasi PM untuk staging dan data UJI.
+4. Keputusan auth UJI pada staging production-like.
+5. Otorisasi batas impor/TTL staging.
 
-Detail: `SPRINT4_FINAL_BLOCKER_REGISTER.md`.
+## 5. Langkah Berikutnya
 
-## 5. Pembagian tugas lanjutan
+1. Minta `Yunaaaaa13`, `dwiraniameru-source`, dan `vassellenha` mengirim review
+   GitHub memakai paket di `development-docs/review-packets/`.
+2. Tindak lanjuti temuan review di branch ini; tambah tes regresi; push; CI.
+3. Schema owner memilih Opsi A/B/C pada
+   `SPRINT4_PR71_SCHEMA_RECONCILIATION.md`; jangan menerapkan `012`.
+4. Setelah review dan skema disetujui, provision staging dan deploy.
+5. Jalankan acceptance staging; jangan memakai E2E lokal sebagai bukti staging.
+6. Terbitkan RC hanya setelah gate `SPRINT4_RELEASE_CANDIDATE_REPORT.md`
+   terpenuhi.
 
-| Owner | Tugas |
+## 6. Perintah Penting
+
+```bash
+npm ci
+npm run typecheck
+npm run lint
+npm test
+SIRIS_RUN_PG_IMPORT_TESTS=true npx vitest run tests/integration/import-preview.postgres.test.ts
+npx vitest run tests/integration/database
+npm run build
+npm run test:e2e        # butuh dev server + akun UJI
+npm run db:migrate      # role owner, bukan runtime
+bash deploy/staging-templates/preflight.sh
+```
+
+## 7. Berkas Kunci
+
+| Kebutuhan | Lokasi |
 | --- | --- |
-| Adam | Koordinasi keputusan, lineage migrasi, finalisasi PR #77 |
-| Luthfi | Kontrak/implementasi API-09 setelah disetujui |
-| Dwi | API-13/14/15, skema rekonsiliasi, ownership migrator |
-| Reviewer (Yunaaaaa13, vassellenha, dwiraniameru-source) | Review per domain |
-| PM/Stakeholder | PMD-02/06/11, PM-008/009, sumber UC |
-| Infrastruktur | Host/secret/otorisasi staging |
+| Bukti Phase 6 | `SPRINT4_PHASE6_EXECUTION_REPORT.md` |
+| Deskripsi PR | `SPRINT4_PR77_FINAL_DESCRIPTION.md` |
+| Review final | `SPRINT4_INDEPENDENT_REVIEW_FINAL.md` |
+| PR #71 | `SPRINT4_PR71_SCHEMA_RECONCILIATION.md` |
+| Bukti rilis | `SPRINT4_RELEASE_EVIDENCE_FINAL.md` |
+| Staging deploy | `SPRINT4_STAGING_DEPLOYMENT_REPORT.md` |
+| Staging acceptance | `SPRINT4_STAGING_ACCEPTANCE_REPORT.md` |
+| Paket review | `development-docs/review-packets/` |
+| Template staging | `deploy/staging-templates/` |
+| Migrasi | `database/migrations/` |
+| Traceability PMD | `SPRINT4_PM_DECISION_TRACEABILITY_FINAL.md` |
 
-## 6. Urutan eksekusi yang disarankan
+## 8. Peringatan
 
-1. Review & approval PR #77 pada SHA final; jalankan CI ulang.
-2. Putuskan lineage migrasi (PMD-02/06); siapkan satu migrasi forward-only.
-3. Finalkan kontrak API-09/13/14/15 dan sumber UC-04/05/06/11/13.
-4. Putuskan DOMAIN-COMMIT/#22; aktifkan writer dengan test.
-5. Sediakan staging; jalankan runbook + `npm run test:e2e` terhadap staging; isi acceptance matrix.
+- Jangan merge PR #77 tanpa approval dan check yang disyaratkan.
+- Jangan menerapkan migrasi PR #71 sebelum schema owner menyetujui.
+- Jangan menyebut staging deployed/accepted tanpa bukti staging nyata.
+- Jangan memakai data atau kredensial production.
+- Jangan memulai implementasi Sprint 5 dalam serah terima ini.
 
-## 7. Peta dokumen
+## 9. Riwayat Baseline
 
-- Eksekusi: `SPRINT4_PHASE3_EXECUTION_REPORT.md`
-- Blocker: `SPRINT4_FINAL_BLOCKER_REGISTER.md`
-- PR: `PR_GOVERNANCE_FINAL_REPORT.md`, `PR_FINAL_REGISTER.md`
-- API/domain: `API_DEPENDENCY_COMPLETION_REPORT.md`, `DOMAIN_COMMIT_DECISION_REPORT.md`
-- DB: `MIGRATION_LINEAGE_REPORT.md`, `DATABASE_RUNTIME_SECURITY_REPORT.md`
-- Integrasi/E2E: `FRONTEND_BACKEND_INTEGRATION_REPORT.md`, `BROWSER_E2E_REPORT.md`
-- Staging: `STAGING_DEPLOYMENT_REPORT.md`, `STAGING_ACCEPTANCE_REPORT.md`
-- Register/branch: `BRANCH_FINAL_REGISTER.md`
+Serah terima Phase 3 sebelumnya mencatat baseline `2426da8`, 487 tes lulus,
+E2E 11/11, build web `1f10eb2d…`/API `d1af914a…`, dan 0 review. Angka tersebut
+bersifat historis; bukti Phase 6 di atas menggantikannya. Batasan historis
+(PMD-11/12, UC-11/13, ACTUAL, staging) tetap berlaku.
 
-## 8. Kesimpulan
+## 10. Pernyataan
 
-Sprint 4 siap diserahkan sebagai **pekerjaan teknis terverifikasi** dengan status
-`SPRINT4_PARTIAL_BLOCKED`. Tidak ada klaim staging PASS, tidak ada approval palsu, dan tidak ada
-aktivasi ACTUAL/domain commit.
+Serah terima ini menyatakan status apa adanya: pekerjaan teknis Sprint 4
+terverifikasi, tetapi gate review, rekonsiliasi skema, dan staging belum
+terpenuhi. Tidak ada approval, deployment, atau acceptance yang difabrikasi.

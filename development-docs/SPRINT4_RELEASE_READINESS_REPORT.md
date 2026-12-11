@@ -58,3 +58,28 @@ Verdict: **NOT RELEASE READY** (evidence-backed).
 Sprint 4 **belum siap rilis/staging**. Implementasi PMD yang disetujui untuk Sprint 4
 terverifikasi secara lokal, tetapi gate review independen, rekonsiliasi migrasi, dan staging
 belum terpenuhi. Tidak ada klaim staging PASS, approval, atau merge.
+
+## 6. Addendum Phase 6 (11 Desember 2026)
+
+Baseline diverifikasi ulang pada `f761d07`; kode terverifikasi `fe1eee4`.
+
+| Pemeriksaan | Hasil Phase 6 | Sifat |
+| --- | --- | --- |
+| `npm test` | 492 lulus, 1 skip | Lokal |
+| Typecheck/lint | Lulus | Lokal |
+| Suite database | 18/18 | Lokal |
+| PG opt-in | 1/1 | Lokal |
+| E2E browser | 11/11, 0 pageerror/failedReq/5xx | Lokal, UJI |
+| Fresh migration | Tidak diulang (tidak ada perubahan migrasi) | Phase 5 |
+| UJI ledger | 11 baris, 0 drift, 0 hilang | Lokal |
+| Runtime | `siris_app`, CREATE `42501` | Lokal |
+| Audit | Hanya bertambah (42 baris saat capture; 24 historis) | Lokal |
+| Web/API digest | `180e216704117ee6` / `3b02e29ddab80133` | Lokal |
+| CI | Sukses pada `f761d07` | Remote |
+| Review | 0 | Remote |
+| Staging | Belum dideploy | — |
+
+Status tetap **`SPRINT4_PARTIAL_BLOCKED`**. Verdict **NOT RELEASE READY** berlaku.
+Lihat `SPRINT4_PHASE6_EXECUTION_REPORT.md`, `SPRINT4_RELEASE_EVIDENCE_FINAL.md`,
+`SPRINT4_STAGING_DEPLOYMENT_REPORT.md`, dan
+`SPRINT4_STAGING_ACCEPTANCE_REPORT.md`.

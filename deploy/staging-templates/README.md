@@ -59,6 +59,39 @@ maupun "staging accepted". Localhost bukan staging.
   staging yang sedang dipakai tanpa persetujuan.
 - Simpan bukti hash artifact dan commit SHA pada catatan rilis staging.
 
+## Logging dan monitoring
+
+- API menulis ke stdout/stderr; systemd meneruskan ke journald. Batasi retensi
+  dengan `SystemMaxUse` dan jangan mencatat URL database, cookie, atau token.
+- Kumpulkan `/health` setiap 30–60 detik; alarm bila gagal 3 kali berturut.
+- Pantau `5xx`, `401/403` berlebihan, latensi `/api/v1/imports`, dan disk
+  PostgreSQL. Jangan mengirim isi request/response sensitif ke monitoring.
+- Simpan log akses Nginx terpisah dengan retensi terbatas; aktifkan rotasi.
+
+## Backup dan restore
+
+- Backup harian dengan `pg_dump --format=custom` dari role owner/backup,
+  disimpan terenkripsi di luar host, dan diuji restore berkala.
+- Backup sebelum migrasi dan sebelum perubahan konfigurasi besar.
+- Restore diuji ke database baru: `pg_restore --clean --if-exists`, lalu
+  verifikasi ledger, jumlah tabel, dan constraint sebelum mengalihkan koneksi.
+- Jangan menyimpan dump di repository atau folder yang disajikan web server.
+
+## Jaringan dan akses
+
+- PostgreSQL hanya menerima koneksi dari host API dan host operator terbatas;
+  jangan membuka port database ke internet.
+- API hanya mendengarkan localhost dan diproxy Nginx; tidak diekspos langsung.
+- Gunakan firewall, SSH key (bukan password), dan least privilege untuk
+  operator. Pisahkan kredensial staging dari production.
+
+## Preflight
+
+Jalankan `bash deploy/staging-templates/preflight.sh` dengan environment staging
+yang sudah diisi. Skrip hanya memeriksa keberadaan perintah/variabel dan tidak
+mencetak nilai rahasia. Preflight lulus **tidak** berarti staging siap; host,
+DNS, TLS, otorisasi PM, dan acceptance tetap wajib.
+
 ## Checklist acceptance yang belum boleh dicentang
 
 - [ ] Host, domain, TLS, dan secret sudah tersedia serta diuji.
