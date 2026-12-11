@@ -1,8 +1,8 @@
 # Sprint 4 — PM Decision Implementation Report
 
 Tanggal: 12 Desember 2026
-Baseline sebelum Phase 4: `0e3ed9d`; implementasi: `ae7dadd`.
-CI: `application-ci` dan `repository-checks` **success** pada `ae7dadd`.
+Baseline sebelum Phase 4: `0e3ed9d`; implementasi: `ae7dadd`; tip dokumentasi: `e129f70`.
+CI: `application-ci` dan `repository-checks` **success** pada `ae7dadd` dan `e129f70`.
 
 ## 1. Ringkasan
 
