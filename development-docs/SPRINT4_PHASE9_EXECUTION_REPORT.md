@@ -21,7 +21,8 @@ Fase 9 dijalankan sebagai remediasi review lintas domain, rekonsiliasi DB-001, d
 | Follow-up Vassell | Komentar `7619781515` 12:02:13Z; status request changes belum berubah |
 | Komentar inline PR #77 | 0 |
 | CI pada `688af96` | `repository-checks` success, `application-ci` success |
-| CI pada SHA cabang baru | Belum ada check run pada saat pemeriksaan (`NOT RUN` di GitHub) |
+| CI pada SHA backend `a5b8b9e…` (PR #77) | `repository-checks` SUCCESS, `application-ci` SUCCESS |
+| CI pada PR #78/#79 | Tidak terpicu; workflow hanya berjalan untuk PR ke `develop`/`main`, sedangkan kedua PR bersasar cabang fitur |
 | Inventori migrasi | #77: root `001`–`011` + `proposed/013`; #71: root `001`–`008` + `proposed/012` + `recovery/005`; develop: root `001`–`003` |
 
 Lima commit Phase 8 diperiksa full diff, parent history, file ownership, dan scope sebelum didorong. Tidak ada remote work baru pada cabang tersebut, sehingga tidak ada konflik push. Tidak ada force-push, reset, atau rewrite history.

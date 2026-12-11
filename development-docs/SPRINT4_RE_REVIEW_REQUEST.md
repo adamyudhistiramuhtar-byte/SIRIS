@@ -50,9 +50,12 @@ Review dianggap selesai hanya jika submission GitHub berstatus `APPROVED` pada S
 | Push docs ke `origin/docs/phase9-db001-remediation` | BERHASIL |
 | PR #78 dibuka untuk frontend | BERHASIL |
 | PR #79 dibuka untuk DB-001 | BERHASIL |
-| Request review Luthfi pada #77 | Lihat status GitHub terbaru |
-| Request review Vassell pada #78 | Lihat status GitHub terbaru |
-| Request review Dwi pada #79 | Lihat status GitHub terbaru |
+| Request review Luthfi pada #77 | BERHASIL (`201`), `requested_reviewers` #77 = `Yunaaaaa13` |
+| Request review Vassell pada #78 | BERHASIL (`201`), `requested_reviewers` #78 = `vassellenha` |
+| Request review Dwi pada #79 | BERHASIL (`201`), `requested_reviewers` #79 = `dwiraniameru-source` |
+| Komentar re-review di #77 | BERHASIL (`201`), `issuecomment-7622518137` |
+| CI #77 pada `a5b8b9e…` | `repository-checks` SUCCESS, `application-ci` SUCCESS |
+| CI #78/#79 | Tidak terpicu karena workflow hanya menjalankan PR ke `develop`/`main`; kedua PR bersasar cabang fitur. Usulan: tambahkan `feature/adam-sprint4-vertical-integration` ke daftar `pull_request.branches`, atau targetkan PR ke `develop` setelah koordinasi |
 | Submission `APPROVED` | BELUM ADA; ketiga review asal masih `CHANGES_REQUESTED` |
 
 ## 5. Status akhir
