@@ -91,6 +91,10 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
         .field('metadata', JSON.stringify(wrongWarehouseMetadata))
         .attach('file', bytes, 'expected.proposed-0.1.json');
       expect(wrongWarehouse.status).toBe(403);
+      const stagingDenialAudit = await getDbPool().query(
+        "SELECT reason_code, batch_id FROM audit_events WHERE action='import.stage' AND outcome='DENIED' ORDER BY created_at DESC LIMIT 1",
+      );
+      expect(stagingDenialAudit.rows[0]).toMatchObject({ reason_code: 'ACCESS_DENIED', batch_id: null });
 
       const staged = await request(app).post('/api/v1/imports')
         .set(csrfHeaders(purchasing))
@@ -228,6 +232,13 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
       const wrongOwner = await request(app).get(`/api/v1/imports/${batchId}/preview`)
         .set('Cookie', management.cookie);
       expect(wrongOwner.status).toBe(404);
+      const wrongOwnerValidation = await request(app).post(`/api/v1/imports/${batchId}/validation`)
+        .set(csrfHeaders(management)).send({});
+      expect(wrongOwnerValidation.status).toBe(404);
+      const validationDenialAudit = await getDbPool().query(
+        "SELECT reason_code, batch_id FROM audit_events WHERE action='import.validate' AND outcome='DENIED' ORDER BY created_at DESC LIMIT 1",
+      );
+      expect(validationDenialAudit.rows[0]).toMatchObject({ reason_code: 'ACCESS_DENIED', batch_id: null });
 
       const invalidSession = await request(app).get(`/api/v1/imports/${batchId}/preview`)
         .set('Cookie', 'siris_session=invalid-token');

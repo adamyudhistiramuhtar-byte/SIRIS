@@ -241,6 +241,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
           action: 'import.stage',
           outcome: 'DENIED',
           correlationId: req.correlationId,
+          reasonCode: 'ACCESS_DENIED',
           contextSafe: { kind: uploadMetadata.kind },
         }).catch(() => undefined);
       }
@@ -256,9 +257,15 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       if (dependencies.previewTtlSeconds <= 0) throw new AppError(503, 'PREVIEW_EXPIRY_NOT_CONFIGURED', 'Masa berlaku preview UJI belum dikonfigurasi.');
       const parsedBatchId = batchIdSchema.safeParse(req.params.batchId);
       if (!parsedBatchId.success) throw new BadRequestError('ID batch tidak valid.', 'INVALID_BATCH_ID');
+      const actor = trustedActor(req);
+      validationContextRef.current = {
+        batchId: parsedBatchId.data,
+        kind: '',
+        warehouseId: actor.warehouse_ids[0] ?? '',
+        previousState: null,
+      };
       const repository = new PostgresImportStagingRepository(dependencies.getPool());
       const result = await repository.withClient(async (client) => {
-        const actor = trustedActor(req);
         const batch = await PostgresImportStagingRepository.findOwnedBatch(client, parsedBatchId.data, actor);
         if (!batch) throw new AppError(404, 'NOT_FOUND', 'Batch UJI tidak ditemukan.');
         const authorizedActor = actorFor(req, { kind: batch.kind, warehouse_id: batch.warehouse_id });
@@ -268,16 +275,18 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       res.json({ data: result, meta: { correlation_id: req.correlationId } });
     } catch (error) {
       const context: { batchId: string; kind: string; warehouseId: string; previousState: string | null } | null = validationContextRef.current;
-      if (context) {
+      if (context && context.warehouseId) {
+        const securityDenial = error instanceof ForbiddenError
+          || (error instanceof AppError && error.statusCode === 404);
         await recordImportAudit({
           actorId: req.authContext?.actor.accountId ?? '',
           warehouseId: context.warehouseId,
-          batchId: context.batchId,
+          batchId: securityDenial ? null : context.batchId,
           action: 'import.validate',
           correlationId: req.correlationId,
-          outcome: error instanceof ForbiddenError ? 'DENIED' : 'FAILURE',
-          reasonCode: reasonCodeForError(error),
-          contextSafe: error instanceof ForbiddenError
+          outcome: securityDenial ? 'DENIED' : 'FAILURE',
+          reasonCode: securityDenial ? 'ACCESS_DENIED' : reasonCodeForError(error),
+          contextSafe: securityDenial
             ? { kind: context.kind, denial_reason: 'ACCESS_DENIED' }
             : { kind: context.kind, failure_code: error instanceof StageError ? error.code : error instanceof AppError ? error.code : 'VALIDATION_FAILED' },
         });
