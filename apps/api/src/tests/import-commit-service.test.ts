@@ -590,3 +590,95 @@ describe('SRS-52 cancel', () => {
     expectSafeLogs();
   });
 });
+
+describe('SRS-52 otorisasi: batch tidak ada dan batch pengguna lain tidak dapat dibedakan', () => {
+  const OTHER_OWNER = '10000000-0000-4000-8000-0000000000ff';
+  const OTHER_WAREHOUSE = '20000000-0000-4000-8000-0000000000ff';
+  const OTHER_CUTOFF = '60000000-0000-4000-8000-0000000000ff';
+  const cancelOf = (batchId: string) => ({ actor: UJI_ACTOR, batch_id: batchId, correlation_id: UJI_CORRELATION, body: { reason: 'alasan' } });
+
+  /** Semua yang dapat dilihat layer HTTP dari error: kode, status, pesan, dan properti milik error. */
+  async function responseOf(promise: Promise<unknown>) {
+    try {
+      await promise;
+    } catch (error) {
+      expect(isImportCommitError(error)).toBe(true);
+      const domainError = error as ImportCommitError;
+      return {
+        name: domainError.name,
+        code: domainError.code,
+        status: domainError.httpStatus,
+        message: domainError.message,
+        body: JSON.parse(JSON.stringify(domainError)) as unknown,
+        own_keys: Object.getOwnPropertyNames(domainError).filter((key) => key !== 'stack').sort(),
+        has_cause: 'cause' in domainError,
+      };
+    }
+    throw new Error('promise seharusnya ditolak');
+  }
+
+  /** Batch milik pengguna lain dengan nilai yang mudah dikenali bila bocor ke respons. */
+  function addOtherUsersBatch() {
+    db.addBatch(ujiBatch({ id: UJI_BATCH_ID_2, created_by: OTHER_OWNER, warehouse_id: OTHER_WAREHOUSE, cutoff_id: OTHER_CUTOFF, kind: 'STOCK' }));
+  }
+
+  function deniedAudit() {
+    return db.auditAfterRollback.map((event) => [event.action, event.outcome, event.context_safe, event.batch_id, event.warehouse_id, event.mode]);
+  }
+
+  function expectNoBatchData(response: Awaited<ReturnType<typeof responseOf>>) {
+    const serialized = JSON.stringify(response);
+    for (const leaked of [UJI_BATCH_ID, UJI_BATCH_ID_2, OTHER_OWNER, OTHER_WAREHOUSE, OTHER_CUTOFF, UJI_ACTOR.warehouse_ids[0], 'STOCK', 'COUNT', 'VALIDATED', 'UJI']) {
+      expect(serialized).not.toContain(leaked);
+    }
+  }
+
+  it('commit: respons batch tidak ada dan batch pengguna lain identik (kode, status, body)', async () => {
+    const missing = await responseOf(commitService().commit(command({ batch_id: UJI_BATCH_ID_2 })));
+    const missingAudit = deniedAudit();
+    db = new FakeImportDatabase();
+    db.addBatch(ujiBatch());
+    db.preview = ujiPreview();
+    addOtherUsersBatch();
+    const otherUsers = await responseOf(commitService().commit(command({ batch_id: UJI_BATCH_ID_2 })));
+
+    expect(otherUsers).toEqual(missing);
+    expect(missing).toMatchObject({ code: 'NOT_FOUND', status: 404 });
+    expectNoBatchData(missing);
+    expect(deniedAudit()).toEqual(missingAudit);
+    expect(missingAudit).toEqual([['import.commit', 'DENIED', { reason_code: 'ACCESS_DENIED' }, null, null, null]]);
+    expect(db.calls).not.toContain('preview.read');
+    expect(db.committed.batches.get(UJI_BATCH_ID_2)?.state).toBe('VALIDATED');
+  });
+
+  it('cancel: respons batch tidak ada dan batch pengguna lain identik (kode, status, body)', async () => {
+    const missing = await responseOf(cancelService().cancel(cancelOf(UJI_BATCH_ID_2)));
+    const missingAudit = deniedAudit();
+    db = new FakeImportDatabase();
+    db.addBatch(ujiBatch());
+    addOtherUsersBatch();
+    const otherUsers = await responseOf(cancelService().cancel(cancelOf(UJI_BATCH_ID_2)));
+
+    expect(otherUsers).toEqual(missing);
+    expect(missing).toMatchObject({ code: 'NOT_FOUND', status: 404 });
+    expectNoBatchData(missing);
+    expect(deniedAudit()).toEqual(missingAudit);
+    expect(missingAudit).toEqual([['import.cancel', 'DENIED', { reason_code: 'ACCESS_DENIED' }, null, null, null]]);
+    expect(db.calls).not.toContain('batch.mark');
+    expect(db.committed.batches.get(UJI_BATCH_ID_2)?.state).toBe('VALIDATED');
+  });
+
+  it.each(['commit', 'cancel'] as const)('%s: FORBIDDEN 403 karena role/gudang tidak memuat data batch di respons', async (operation) => {
+    db.addBatch(ujiBatch({ id: UJI_BATCH_ID_2, warehouse_id: OTHER_WAREHOUSE, cutoff_id: OTHER_CUTOFF, kind: 'STOCK' }));
+    db.authorizeDecision = 'SCOPE_DENIED';
+    const response = await responseOf(operation === 'commit'
+      ? commitService().commit(command({ batch_id: UJI_BATCH_ID_2 }))
+      : cancelService().cancel(cancelOf(UJI_BATCH_ID_2)));
+
+    expect(response).toEqual({
+      name: 'ImportCommitError', code: 'FORBIDDEN', status: 403, message: 'FORBIDDEN',
+      body: { name: 'ImportCommitError', code: 'FORBIDDEN', httpStatus: 403 }, own_keys: ['code', 'httpStatus', 'message', 'name'], has_cause: false,
+    });
+    expectNoBatchData(response);
+  });
+});
