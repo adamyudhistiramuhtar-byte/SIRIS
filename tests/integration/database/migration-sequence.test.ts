@@ -62,7 +62,7 @@ describe('Urutan file migrasi database', () => {
       fileURLToPath(new URL('../../../.gitattributes', import.meta.url)),
       'utf8',
     );
-    expect(attributes).toMatch(/^database\/migrations\/\*\.sql\s+text\s+eol=lf$/m);
+    expect(attributes).toMatch(/^database\/migrations\/\*\*\/\*\.sql\s+text\s+eol=lf$/m);
     for (const name of migrationFiles()) {
       const bytes = readFileSync(join(migrationsDir, name));
       expect(bytes.includes(0x0d), `${name} mengandung CR`).toBe(false);

@@ -2,4 +2,4 @@
 apps/web/src/styles/generated/*.css text eol=lf
 apps/web/src/styles/generated/*.json text eol=lf
 # Migrasi database harus LF agar checksum ledger tidak berubah antar platform.
-database/migrations/*.sql text eol=lf
+database/migrations/**/*.sql text eol=lf
