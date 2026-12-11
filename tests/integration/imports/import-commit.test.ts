@@ -72,12 +72,12 @@ describe.skipIf(!dbGate.enabled)(dbSuiteTitle('SRS-52 Fase B / PostgreSQL16.6 UJ
     await expect(apply012()).rejects.toMatchObject({ code: 'P0001', message });
   }
 
-  async function insertBatch(status = 'VALIDATED', createdBy = owner.actor_id): Promise<string> {
+  async function insertBatch(status = 'VALIDATED', createdBy = owner.actor_id, cutoffId: string | null = null): Promise<string> {
     const id = randomUUID();
     await db.pool.query(
-      `INSERT INTO import_batches (id, warehouse_id, kind, mode, status, file_name, file_size_bytes, row_count, created_by)
-       VALUES ($1, $2, 'COUNT', 'UJI', $3, 'UJI-fixture.json', 10, 2, $4)`,
-      [id, warehouse, status, createdBy],
+      `INSERT INTO import_batches (id, warehouse_id, kind, mode, status, file_name, file_size_bytes, row_count, created_by, cutoff_id)
+       VALUES ($1, $2, 'COUNT', 'UJI', $3, 'UJI-fixture.json', 10, 2, $4, $5)`,
+      [id, warehouse, status, createdBy, cutoffId],
     );
     return id;
   }
@@ -445,6 +445,94 @@ describe.skipIf(!dbGate.enabled)(dbSuiteTitle('SRS-52 Fase B / PostgreSQL16.6 UJ
       expect(await count('srs52_test_domain_writes')).toBe(0);
       expect((await db.pool.query(`SELECT outcome, context_safe, batch_id FROM audit_events WHERE outcome = 'DENIED'`)).rows)
         .toEqual([{ outcome: 'DENIED', context_safe: { reason_code: 'ACCESS_DENIED' }, batch_id: batchId }]);
+    });
+  });
+
+  describe('PgCutoffLock di atas PostgreSQL (batch dengan cutoff_id)', () => {
+    beforeEach(async () => { await apply012(); });
+
+    async function insertCutoff(options: { warehouseId?: string; mode?: 'UJI' | 'ACTUAL'; status?: string } = {}): Promise<string> {
+      const id = randomUUID();
+      await db.pool.query(
+        `INSERT INTO cutoff_contexts (id, warehouse_id, cutoff_date, cutoff_time, mode, status) VALUES ($1, $2, '2026-11-22', '08:00', $3, $4)`,
+        [id, options.warehouseId ?? warehouse, options.mode ?? 'UJI', options.status ?? 'SIMULATED'],
+      );
+      return id;
+    }
+
+    /** Coba kunci baris cutoff dari koneksi lain tanpa menunggu; true bila kunci didapat. */
+    async function competitorCanLock(cutoffId: string, clause: 'FOR SHARE' | 'FOR NO KEY UPDATE'): Promise<boolean> {
+      const competitor = await db.pool.connect();
+      try {
+        await competitor.query('BEGIN');
+        await competitor.query(`SELECT id FROM cutoff_contexts WHERE id = $1 ${clause} NOWAIT`, [cutoffId]);
+        return true;
+      } catch (error) {
+        if ((error as { code?: string }).code === '55P03') return false;
+        throw error;
+      } finally {
+        await competitor.query('ROLLBACK');
+        competitor.release();
+      }
+    }
+
+    async function expectCutoffRejected(batchId: string): Promise<void> {
+      const { commit, writer } = services();
+      await expect(commit.commit(commitCommand(batchId))).rejects.toMatchObject({ code: 'CUTOFF_UNVERIFIED', httpStatus: 422 });
+      expect(writer.calls).toBe(0);
+      expect(await count('srs52_test_domain_writes')).toBe(0);
+      expect((await db.pool.query('SELECT status FROM import_batches WHERE id = $1', [batchId])).rows[0].status).toBe('VALIDATED');
+      expect(await count('idempotency_records WHERE batch_id = $1', [batchId])).toBe(0);
+      // CUTOFF_UNVERIFIED adalah error API 422, bukan reason_code audit jalur #71 (Adam 11 Des 22.48).
+      expect((await db.pool.query(`SELECT outcome, context_safe, batch_id FROM audit_events WHERE action = 'import.commit'`)).rows)
+        .toEqual([{ outcome: 'FAILURE', context_safe: {}, batch_id: batchId }]);
+    }
+
+    it('cutoff SIMULATED UJI di gudang yang sama: commit lolos dan cutoff dikunci FOR SHARE selama transaksi', async () => {
+      const cutoffId = await insertCutoff();
+      const batchId = await insertBatch('VALIDATED', owner.actor_id, cutoffId);
+      // Kontrol: sebelum commit tidak ada kunci pada baris cutoff.
+      expect(await competitorCanLock(cutoffId, 'FOR NO KEY UPDATE')).toBe(true);
+      const observed: { share: boolean; noKeyUpdate: boolean }[] = [];
+      const writer = testWriter();
+      const write = writer.write.bind(writer);
+      writer.write = async (...args: Parameters<typeof write>) => {
+        // Writer berjalan setelah kunci cutoff, di dalam transaksi commit yang sama.
+        observed.push({ share: await competitorCanLock(cutoffId, 'FOR SHARE'), noKeyUpdate: await competitorCanLock(cutoffId, 'FOR NO KEY UPDATE') });
+        return write(...args);
+      };
+      const { commit } = services(writer);
+      await expect(commit.commit(commitCommand(batchId))).resolves.toEqual({ batch_id: batchId, state: 'COMMITTED', committed_count: 2 });
+      // FOR SHARE: kunci bersama lain tetap boleh; FOR NO KEY UPDATE (tidak bentrok dengan FOR KEY SHARE dari FK) tertahan.
+      expect(observed).toEqual([{ share: true, noKeyUpdate: false }]);
+      expect(await competitorCanLock(cutoffId, 'FOR NO KEY UPDATE')).toBe(true);
+      expect((await db.pool.query(`SELECT outcome FROM audit_events WHERE action = 'import.commit'`)).rows).toEqual([{ outcome: 'SUCCESS' }]);
+    });
+
+    it('cutoff di gudang lain: CUTOFF_UNVERIFIED 422, audit FAILURE tanpa reason_code', async () => {
+      const cutoffId = await insertCutoff({ warehouseId: ujiFixture.warehouses[1].id });
+      await expectCutoffRejected(await insertBatch('VALIDATED', owner.actor_id, cutoffId));
+    });
+
+    it('cutoff mode ACTUAL: CUTOFF_UNVERIFIED 422, audit FAILURE tanpa reason_code', async () => {
+      const cutoffId = await insertCutoff({ mode: 'ACTUAL' });
+      await expectCutoffRejected(await insertBatch('VALIDATED', owner.actor_id, cutoffId));
+    });
+
+    it('cutoff UJI berstatus bukan SIMULATED: CUTOFF_UNVERIFIED 422, audit FAILURE tanpa reason_code', async () => {
+      const cutoffId = await insertCutoff();
+      // CHECK 008 (ck_srs38_uji_simulated) mencegah baris ini; dilepas hanya di schema uji untuk meniru data legacy/drift.
+      await asMigrator(async (client) => {
+        await client.query('ALTER TABLE cutoff_contexts DROP CONSTRAINT ck_srs38_uji_simulated');
+        await client.query("UPDATE cutoff_contexts SET status = 'OPEN' WHERE id = $1", [cutoffId]);
+      });
+      await expectCutoffRejected(await insertBatch('VALIDATED', owner.actor_id, cutoffId));
+    });
+
+    it('cutoff tidak ada: CUTOFF_UNVERIFIED 422, audit FAILURE tanpa reason_code', async () => {
+      // FK import_batches.cutoff_id (006) mencegah rujukan ke cutoff yang tidak ada; dilepas hanya di schema uji untuk meniru drift.
+      await asMigrator((client) => client.query('ALTER TABLE import_batches DROP CONSTRAINT import_batches_cutoff_id_fkey'));
+      await expectCutoffRejected(await insertBatch('VALIDATED', owner.actor_id, randomUUID()));
     });
   });
 });
