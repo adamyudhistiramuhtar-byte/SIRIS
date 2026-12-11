@@ -15,7 +15,7 @@ import { FixtureSourceAdapter } from './fixture-source-adapter.js';
 import { PostgresImportStagingRepository, computeImportStageFingerprint, sourceHash } from './import-staging.repository.js';
 import { PostgresImportPreviewService } from './import-preview.service.js';
 import { importKinds, StageError, stageMetadata, type ImportKind, type StageActor, type StageMetadata } from './staging-contract.js';
-import { isPreviewableDbStatus, toApiBatchState, toApiHistoryState } from './batch-status.js';
+import { isPreviewableDbStatus, toApiHistoryState } from './batch-status.js';
 
 interface UploadPayload { fields: Fields; files: Files; }
 interface ImportsRouterDependencies {
@@ -228,7 +228,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
         idempotencyTtlSeconds: 86400,
       });
       res.status(staged.replayed ? 200 : 201).json({
-        data: { ...staged, status: toApiBatchState(staged.status) },
+        data: { ...staged, status: toApiHistoryState(staged.status, staged.preview_state) },
         meta: { correlation_id: req.correlationId },
       });
     } catch (error) {

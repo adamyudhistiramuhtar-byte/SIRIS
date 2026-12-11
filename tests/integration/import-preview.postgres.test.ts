@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -293,6 +294,68 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
       expect(cancelledPreview.status).toBe(404);
     } finally {
       if (batchId) await getDbPool().query('DELETE FROM import_batches WHERE id=$1', [batchId]);
+    }
+  });
+
+  it('menegakkan idempotency replay, konflik payload, audit, dan TTL kedaluwarsa', async () => {
+    const purchasing = await login(
+      process.env.SIRIS_UJI_PURCHASING_USERNAME ?? '',
+      process.env.SIRIS_UJI_PURCHASING_PASSWORD ?? '',
+    );
+    const bytes = await readFile(fileURLToPath(fixtureUrl));
+    const fixture = JSON.parse(bytes.toString('utf8')) as { metadata: Record<string, unknown> };
+    const metadata = { ...fixture.metadata, warehouse_id: purchasing.warehouseIds[0] };
+    const idempotencyKey = randomUUID();
+    const batchIds: string[] = [];
+    const stage = (payload: Buffer) => request(app).post('/api/v1/imports')
+      .set(csrfHeaders(purchasing))
+      .set('Idempotency-Key', idempotencyKey)
+      .field('metadata', JSON.stringify(metadata))
+      .attach('file', payload, 'expected.proposed-0.1.json');
+    try {
+      const first = await stage(bytes);
+      expect(first.status, JSON.stringify(first.body)).toBe(201);
+      batchIds.push(first.body.data.batch_id as string);
+
+      const replay = await stage(bytes);
+      expect(replay.status).toBe(200);
+      expect(replay.body.data).toMatchObject({
+        batch_id: first.body.data.batch_id,
+        status: 'STAGED',
+        replayed: true,
+      });
+
+      await getDbPool().query(
+        "UPDATE import_batches SET status='VALIDATED', preview_state='INVALID' WHERE id=$1",
+        [first.body.data.batch_id],
+      );
+      const invalidReplay = await stage(bytes);
+      expect(invalidReplay.status).toBe(200);
+      expect(invalidReplay.body.data.status).toBe('INVALID');
+
+      const differentPayload = Buffer.concat([bytes, Buffer.from(' ')]);
+      const conflict = await stage(differentPayload);
+      expect(conflict.status).toBe(409);
+      expect(conflict.body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+      const conflictAudit = await getDbPool().query(
+        "SELECT reason_code FROM audit_events WHERE action='import.stage' AND outcome='FAILURE' AND batch_id=$1 ORDER BY created_at DESC LIMIT 1",
+        [first.body.data.batch_id],
+      );
+      expect(conflictAudit.rows[0]?.reason_code).toBe('IDEMPOTENCY_CONFLICT');
+
+      await getDbPool().query(
+        "UPDATE idempotency_records SET expires_at=CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE idempotency_key=$1",
+        [idempotencyKey],
+      );
+      const afterExpiry = await stage(bytes);
+      expect(afterExpiry.status).toBe(201);
+      expect(afterExpiry.body.data.batch_id).not.toBe(first.body.data.batch_id);
+      batchIds.push(afterExpiry.body.data.batch_id as string);
+    } finally {
+      if (batchIds.length) {
+        await getDbPool().query('DELETE FROM import_batches WHERE id = ANY($1::uuid[])', [batchIds]);
+      }
+      await getDbPool().query('DELETE FROM idempotency_records WHERE idempotency_key=$1', [idempotencyKey]);
     }
   });
 });

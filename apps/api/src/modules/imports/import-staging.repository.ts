@@ -4,6 +4,8 @@ import type { ImportKind, StageActor, StageMetadata, StageResult, NormalizedSour
 import { StageError } from './staging-contract.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-error.js';
 import { appendAuditEvent, recordAuditEvent } from '../../audit/audit.repository.js';
+import { stableJson } from '../import-validation/fingerprint.js';
+import type { DbBatchStatus } from './batch-status.js';
 
 export interface PersistedBatch extends Omit<StageResult, 'status'> {
   status: 'STAGED' | 'VALIDATED' | 'COMMITTED' | 'CANCELLED';
@@ -18,6 +20,11 @@ export interface PersistedBatch extends Omit<StageResult, 'status'> {
   reference_snapshot_hash: string | null;
   validation_version: string | null;
   created_at: string;
+}
+
+export interface ImportStageResult extends Omit<StageResult, 'status'> {
+  status: DbBatchStatus;
+  preview_state: 'VALID' | 'INVALID' | null;
 }
 
 export interface StoredValidationRow {
@@ -76,7 +83,7 @@ export function computeImportStageFingerprint(input: ImportStageFingerprintInput
     metadata: input.metadata,
     row_count: input.rowCount,
   };
-  return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+  return createHash('sha256').update(stableJson(payload)).digest('hex');
 }
 
 export class PostgresImportStagingRepository {
@@ -121,10 +128,11 @@ export class PostgresImportStagingRepository {
     idempotencyKey?: string | null;
     fingerprint?: string | null;
     idempotencyTtlSeconds?: number;
-  }): Promise<StageResult> {
+  }): Promise<ImportStageResult> {
     const client = await this.pool.connect();
     const batchId = randomUUID();
     let commitStarted = false;
+    let conflictBatchId: string | null = null;
     try {
       await client.query('BEGIN');
       if (input.idempotencyKey) {
@@ -133,7 +141,10 @@ export class PostgresImportStagingRepository {
              (idempotency_key, actor_id, action_type, status, response_payload, expires_at)
            VALUES ($1, $2, 'import.stage', 'IN_PROGRESS', NULL,
                    CURRENT_TIMESTAMP + ($3 * interval '1 second'))
-           ON CONFLICT (actor_id, action_type, idempotency_key) DO NOTHING`,
+           ON CONFLICT (actor_id, action_type, idempotency_key) DO UPDATE
+             SET status='IN_PROGRESS', response_payload=NULL,
+                 expires_at=CURRENT_TIMESTAMP + ($3 * interval '1 second')
+             WHERE idempotency_records.expires_at <= CURRENT_TIMESTAMP`,
           [input.idempotencyKey, input.actor.actor_id, input.idempotencyTtlSeconds ?? 86400],
         );
         if (inserted.rowCount === 0) {
@@ -149,8 +160,14 @@ export class PostgresImportStagingRepository {
               status: string;
               response_payload: { batch_id?: string; fingerprint?: string } | null;
             };
+            await PostgresImportStagingRepository.assertTransactionalAuthorization(
+              client,
+              input.actor.actor_id,
+              input.metadata.warehouse_id,
+            );
             const storedBatchId = existing.response_payload?.batch_id ?? null;
             const storedFingerprint = existing.response_payload?.fingerprint ?? null;
+            if (storedBatchId) conflictBatchId = storedBatchId;
             if (existing.status !== 'COMPLETED' || !storedBatchId) {
               await client.query('ROLLBACK').catch(() => undefined);
               throw new StageError('OUTCOME_UNKNOWN', input.correlationId, batchId);
@@ -160,8 +177,11 @@ export class PostgresImportStagingRepository {
               throw new ConflictError('Operasi ditolak; periksa izin atau kesamaan request.', 'IDEMPOTENCY_CONFLICT');
             }
             const replay = await PostgresImportStagingRepository.findBatchById(client, storedBatchId, input.actor);
+            if (!replay) {
+              await client.query('ROLLBACK').catch(() => undefined);
+              throw new NotFoundError('Batch UJI tidak ditemukan.');
+            }
             await client.query('COMMIT');
-            if (!replay) throw new NotFoundError('Batch UJI tidak ditemukan.');
             return { ...replay, replayed: true };
           }
         }
@@ -221,8 +241,26 @@ export class PostgresImportStagingRepository {
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
-      if (error instanceof ForbiddenError) throw error;
-      if (error instanceof ConflictError) throw error;
+      if (error instanceof ForbiddenError || error instanceof NotFoundError) throw error;
+      if (error instanceof ConflictError) {
+        if (error.code === 'IDEMPOTENCY_CONFLICT') {
+          await recordAuditEvent(this.pool, {
+            actorId: input.actor.actor_id,
+            warehouseId: input.metadata.warehouse_id,
+            mode: 'UJI',
+            batchId: conflictBatchId,
+            action: 'import.stage',
+            outcome: 'FAILURE',
+            correlationId: input.correlationId,
+            reasonCode: 'IDEMPOTENCY_CONFLICT',
+            contextSafe: {
+              kind: input.metadata.kind,
+              failure_code: error.code,
+            },
+          }).catch(() => undefined);
+        }
+        throw error;
+      }
       await recordAuditEvent(this.pool, {
         actorId: input.actor.actor_id,
         warehouseId: input.metadata.warehouse_id,
@@ -239,6 +277,7 @@ export class PostgresImportStagingRepository {
           source_adapter_version: input.sourceAdapterVersion,
         },
       }).catch(() => undefined);
+      if (error instanceof StageError) throw error;
       throw new StageError(commitStarted ? 'OUTCOME_UNKNOWN' : 'STAGING_FAILED', input.correlationId, batchId);
     } finally {
       client.release();
@@ -249,6 +288,7 @@ export class PostgresImportStagingRepository {
       warehouse_id: input.metadata.warehouse_id,
       mode: 'UJI',
       status: 'STAGED',
+      preview_state: null,
       contract_version: input.metadata.contract_version,
       source_adapter_version: input.sourceAdapterVersion,
       source_hash: input.sourceHash,
@@ -262,20 +302,21 @@ export class PostgresImportStagingRepository {
     try { return await work(client); } finally { client.release(); }
   }
 
-  static async findBatchById(client: PoolClient, batchId: string, actor: StageActor): Promise<StageResult | null> {
+  static async findBatchById(client: PoolClient, batchId: string, actor: StageActor): Promise<ImportStageResult | null> {
     const result = await client.query<{
       batch_id: string;
       kind: ImportKind;
       warehouse_id: string;
       mode: 'UJI';
-      status: string;
+      status: DbBatchStatus;
+      preview_state: 'VALID' | 'INVALID' | null;
       contract_version: string;
       source_adapter_version: string;
       source_hash: string;
       row_count: number;
       actor_id: string;
     }>(
-      `SELECT id::text AS batch_id, kind, warehouse_id::text AS warehouse_id, mode, status,
+      `SELECT id::text AS batch_id, kind, warehouse_id::text AS warehouse_id, mode, status, preview_state,
               contract_version, source_adapter_version, source_hash, row_count, created_by::text AS actor_id
        FROM import_batches
        WHERE id = $1 AND created_by = $2 AND warehouse_id = ANY($3::uuid[])`,
@@ -288,7 +329,8 @@ export class PostgresImportStagingRepository {
       kind: row.kind,
       warehouse_id: row.warehouse_id,
       mode: row.mode,
-      status: row.status as StageResult['status'],
+      status: row.status,
+      preview_state: row.preview_state ?? null,
       contract_version: row.contract_version,
       source_adapter_version: row.source_adapter_version,
       source_hash: row.source_hash,

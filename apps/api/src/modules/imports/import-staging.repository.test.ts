@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeImportStageFingerprint, PostgresImportStagingRepository, sourceHash } from './import-staging.repository.js';
 import { StageError } from './staging-contract.js';
+import { toApiHistoryState } from './batch-status.js';
 
 function createFakeClient() {
   const queries: string[] = [];
@@ -21,6 +22,29 @@ function createPool(client: unknown) {
   return { connect: async () => client } as never;
 }
 
+function baseInput() {
+  return {
+    actor: { actor_id: 'u-1', role: 'PURCHASING' as const, warehouse_ids: ['10000000-0000-4000-8000-000000000001'] },
+    metadata: {
+      kind: 'EXPECTED' as const,
+      warehouse_id: '10000000-0000-4000-8000-000000000001',
+      mode: 'UJI' as const,
+      contract_version: 'proposed-0.1',
+      source_name: 'UJI-expected.csv',
+      source_reference: 'UJI-SRC-EXP-001',
+    },
+    rows: [],
+    fileName: 'expected.json',
+    fileSize: 2,
+    sourceAdapterVersion: 'srs50-uji-fixture-0.1',
+    sourceMetadata: {},
+    sourceHash: sourceHash(Buffer.from('[]')),
+    correlationId: '00000000-0000-4000-8000-000000000001',
+    idempotencyKey: '11111111-1111-4111-8111-111111111111',
+    fingerprint: 'fingerprint-1',
+  };
+}
+
 describe('Import staging idempotency (API-01)', () => {
   it('menghitung fingerprint deterministik dari payload staging', () => {
     const input = {
@@ -38,6 +62,22 @@ describe('Import staging idempotency (API-01)', () => {
     };
     expect(computeImportStageFingerprint(input)).toBe(computeImportStageFingerprint(input));
     expect(computeImportStageFingerprint({ ...input, rowCount: 1 })).not.toBe(computeImportStageFingerprint(input));
+    const reordered = {
+      ...input,
+      metadata: {
+        source_reference: input.metadata.source_reference,
+        source_name: input.metadata.source_name,
+        mode: input.metadata.mode,
+        contract_version: input.metadata.contract_version,
+        warehouse_id: input.metadata.warehouse_id,
+        kind: input.metadata.kind,
+      },
+    };
+    expect(computeImportStageFingerprint(reordered)).toBe(computeImportStageFingerprint(input));
+    expect(computeImportStageFingerprint({
+      ...input,
+      metadata: { ...input.metadata, source_reference: 'UJI-SRC-EXP-002' },
+    })).not.toBe(computeImportStageFingerprint(input));
   });
 
   it('menyimpan batch dan reservation idempotency pada transaksi yang sama', async () => {
@@ -113,7 +153,8 @@ describe('Import staging idempotency (API-01)', () => {
           rowCount: 1,
           rows: [{
             batch_id: 'staged-uji-1', kind: 'EXPECTED',
-            warehouse_id: '10000000-0000-4000-8000-000000000001', mode: 'UJI', status: 'STAGED',
+            warehouse_id: '10000000-0000-4000-8000-000000000001', mode: 'UJI', status: 'VALIDATED',
+            preview_state: 'INVALID',
             contract_version: 'proposed-0.1', source_adapter_version: 'srs50-uji-fixture-0.1',
             source_hash: sourceHash(Buffer.from('[]')), row_count: 0,
           }],
@@ -141,6 +182,7 @@ describe('Import staging idempotency (API-01)', () => {
     });
     expect(result.batch_id).toBe('staged-uji-1');
     expect(result.replayed).toBe(true);
+    expect(toApiHistoryState(result.status, result.preview_state)).toBe('INVALID');
   });
 
   it('menolak key yang sama dengan fingerprint berbeda', async () => {
@@ -175,5 +217,110 @@ describe('Import staging idempotency (API-01)', () => {
         fingerprint: 'fingerprint-1',
       }),
     ).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT', statusCode: 409 });
+  });
+
+  it('mengambil alih reservation yang sudah kedaluwarsa secara atomik', async () => {
+    const { client, queries } = createFakeClient();
+    const repository = new PostgresImportStagingRepository(createPool(client));
+    const result = await repository.createBatch(baseInput());
+    expect(result.status).toBe('STAGED');
+    expect(result.preview_state).toBeNull();
+    expect(queries.find((sql) => sql.includes('idempotency_records.expires_at <= CURRENT_TIMESTAMP')))
+      .toBeTruthy();
+    expect(queries.some((sql) => sql.includes('FROM idempotency_records'))).toBe(false);
+  });
+
+  it('memeriksa otorisasi sebelum memutar ulang hasil idempotency', async () => {
+    const queries: string[] = [];
+    const client = {
+      query: async (sql: string) => {
+        queries.push(sql);
+        if (sql.includes('ON CONFLICT (actor_id, action_type, idempotency_key)')) return { rowCount: 0, rows: [] };
+        if (sql.includes('FROM idempotency_records')) return {
+          rowCount: 1,
+          rows: [{ status: 'COMPLETED', response_payload: { batch_id: 'staged-uji-1', fingerprint: 'fingerprint-1' } }],
+        };
+        if (sql.includes('FOR SHARE OF u, uw, w')) return { rowCount: 0, rows: [] };
+        return { rowCount: 1, rows: [] };
+      },
+      release: () => undefined,
+    };
+    const repository = new PostgresImportStagingRepository(createPool(client));
+    await expect(repository.createBatch(baseInput())).rejects.toMatchObject({ statusCode: 403 });
+    expect(queries.some((sql) => sql.includes('FROM import_batches'))).toBe(false);
+  });
+
+  it('menolak replay yang berada di luar scope gudang actor', async () => {
+    const client = {
+      query: async (sql: string) => {
+        if (sql.includes('ON CONFLICT (actor_id, action_type, idempotency_key)')) return { rowCount: 0, rows: [] };
+        if (sql.includes('FROM idempotency_records')) return {
+          rowCount: 1,
+          rows: [{ status: 'COMPLETED', response_payload: { batch_id: 'staged-uji-1', fingerprint: 'fingerprint-1' } }],
+        };
+        if (sql.includes('FOR SHARE OF u, uw, w')) return { rowCount: 1, rows: [{}] };
+        if (sql.includes('FROM import_batches')) return { rowCount: 0, rows: [] };
+        return { rowCount: 1, rows: [] };
+      },
+      release: () => undefined,
+    };
+    const repository = new PostgresImportStagingRepository(createPool(client));
+    await expect(repository.createBatch(baseInput())).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it('mengembalikan status riwayat replay dan tidak membocorkan idempotency key ke audit konflik', async () => {
+    const queries: string[] = [];
+    const auditValues: unknown[][] = [];
+    const client = {
+      query: async (sql: string, params?: unknown[]) => {
+        queries.push(sql);
+        if (sql.includes('ON CONFLICT (actor_id, action_type, idempotency_key)')) return { rowCount: 0, rows: [] };
+        if (sql.includes('FROM idempotency_records')) return {
+          rowCount: 1,
+          rows: [{ status: 'COMPLETED', response_payload: { batch_id: 'staged-uji-1', fingerprint: 'fingerprint-lain' } }],
+        };
+        if (sql.includes('FOR SHARE OF u, uw, w')) return { rowCount: 1, rows: [{}] };
+        if (sql.includes('INSERT INTO audit_events')) auditValues.push(params ?? []);
+        return { rowCount: 1, rows: [] };
+      },
+      release: () => undefined,
+    };
+    const repository = new PostgresImportStagingRepository(createPool(client));
+    await expect(repository.createBatch(baseInput())).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
+    expect(auditValues[0]?.[7]).toBe('IDEMPOTENCY_CONFLICT');
+    expect(String(auditValues[0]?.[8])).not.toContain(baseInput().idempotencyKey ?? '');
+    expect(queries.indexOf('ROLLBACK')).toBeLessThan(queries.findIndex((sql) => sql.includes('INSERT INTO audit_events')));
+  });
+
+  it('mengizinkan hanya satu reservation saat dua request identik bersaing', async () => {
+    function transactionalClient(wins: boolean) {
+      const client = {
+        query: async (sql: string) => {
+          if (sql.includes('ON CONFLICT (actor_id, action_type, idempotency_key)')) {
+            return wins ? { rowCount: 1, rows: [] } : { rowCount: 0, rows: [] };
+          }
+          if (sql.includes('FROM idempotency_records')) {
+            return { rowCount: 1, rows: [{ status: 'IN_PROGRESS', response_payload: null }] };
+          }
+          if (sql.includes('FOR SHARE OF u, uw, w')) return { rowCount: 1, rows: [{}] };
+          return { rowCount: 1, rows: [] };
+        },
+        release: () => undefined,
+      };
+      return client;
+    }
+    const clients = [transactionalClient(true), transactionalClient(false)];
+    const pool = { connect: async () => clients.shift() } as never;
+    const repository = new PostgresImportStagingRepository(pool);
+    const settled = await Promise.allSettled([
+      repository.createBatch(baseInput()),
+      repository.createBatch(baseInput()),
+    ]);
+    expect(settled.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    const rejected = settled.find((result) => result.status === 'rejected');
+    expect(rejected?.status === 'rejected' ? rejected.reason : null).toMatchObject({
+      name: 'StageError',
+      code: 'OUTCOME_UNKNOWN',
+    });
   });
 });
