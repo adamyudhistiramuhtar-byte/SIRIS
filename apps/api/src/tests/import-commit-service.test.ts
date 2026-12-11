@@ -1,7 +1,8 @@
 import { inspect } from 'node:util';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { isImportCommitError } from '../modules/import-commit/commit-errors.js';
-import { CancelService, CommitService, auditReasonFor, type CommitCommand } from '../modules/import-commit/commit.service.js';
+import { CancelService, CommitService, auditReasonFor, reasonContext, type CommitCommand } from '../modules/import-commit/commit.service.js';
+import { createAuditRecord } from '../modules/audit/audit-event.js';
 import { ImportCommitError, type ImportCommitErrorCode } from '../modules/import-commit/commit-errors.js';
 import { UnitOfWorkUnavailableError } from '../modules/import-commit/commit-ports.js';
 import {
@@ -156,8 +157,8 @@ describe('SRS-52 commit: konflik idempotency', () => {
     const code = await errorCode(service.commit(command({ body: { preview_fingerprint: 'UJI-fingerprint-2', acknowledged_warnings: [] } })));
     expect(code).toBe('IDEMPOTENCY_CONFLICT');
     expect(db.writerCalls).toBe(1);
-    // Tidak ada padanan tepat di allowlist #22: reason_code dihilangkan, bukan TRANSACTION_FAILED.
-    expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe])).toEqual([['FAILURE', {}]]);
+    // Kode bisnis SRS-52 masuk allowlist (PM 11 Des): reason_code persis, bukan TRANSACTION_FAILED.
+    expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe])).toEqual([['FAILURE', { reason_code: 'IDEMPOTENCY_CONFLICT' }]]);
   });
 
   it('key sama untuk batch lain → IDEMPOTENCY_CONFLICT (hash mengikat batch)', async () => {
@@ -296,7 +297,7 @@ describe('SRS-52 commit: penolakan ACTUAL eksplisit (kode placeholder MODE_NOT_E
     expect(db.committed.idempotency.size).toBe(0);
     expect(db.committed.batches.get(UJI_BATCH_ID)?.state).toBe('VALIDATED');
     expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe, event.mode])).toEqual([
-      ['FAILURE', {}, 'ACTUAL'],
+      ['FAILURE', { reason_code: 'MODE_NOT_ENABLED' }, 'ACTUAL'],
     ]);
     expectSafeLogs();
   });
@@ -321,13 +322,13 @@ describe('SRS-52 audit mapping: reason_code hanya dari allowlist #22 dan tepat s
     BAD_REQUEST: undefined,
     NOT_FOUND: 'ACCESS_DENIED',
     FORBIDDEN: 'ACCESS_DENIED',
-    IDEMPOTENCY_CONFLICT: undefined,
-    PREVIEW_CHANGED: undefined,
-    PREVIEW_EXPIRED: undefined,
-    STATE_CONFLICT: undefined,
-    WARNING_ACKNOWLEDGEMENT_OPEN: undefined,
+    IDEMPOTENCY_CONFLICT: 'IDEMPOTENCY_CONFLICT',
+    PREVIEW_CHANGED: 'PREVIEW_CHANGED',
+    PREVIEW_EXPIRED: 'PREVIEW_EXPIRED',
+    STATE_CONFLICT: 'STATE_CONFLICT',
+    WARNING_ACKNOWLEDGEMENT_OPEN: 'WARNING_ACKNOWLEDGEMENT_OPEN',
     SOURCE_REQUIRED: 'SOURCE_REQUIRED',
-    MODE_NOT_ENABLED: undefined,
+    MODE_NOT_ENABLED: 'MODE_NOT_ENABLED',
     CUTOFF_UNVERIFIED: 'CUTOFF_UNVERIFIED',
     TRANSACTION_FAILED: 'TRANSACTION_FAILED',
     TRANSACTION_OUTCOME_UNKNOWN: undefined,
@@ -337,10 +338,20 @@ describe('SRS-52 audit mapping: reason_code hanya dari allowlist #22 dan tepat s
     expect(auditReasonFor(new ImportCommitError(code as ImportCommitErrorCode), code as ImportCommitErrorCode)).toBe(reason);
   });
 
-  it('hanya penolakan bisnis tanpa padanan yang kehilangan reason_code; tidak ada yang dipetakan ke TRANSACTION_FAILED', () => {
+  it('enam kode bisnis SRS-52 dipetakan ke string persis dan lolos allowlist audit', () => {
     const businessRejections: ImportCommitErrorCode[] = ['IDEMPOTENCY_CONFLICT', 'PREVIEW_CHANGED', 'PREVIEW_EXPIRED',
       'STATE_CONFLICT', 'WARNING_ACKNOWLEDGEMENT_OPEN', 'MODE_NOT_ENABLED'];
-    for (const code of businessRejections) expect(auditReasonFor(new ImportCommitError(code), code)).not.toBe('TRANSACTION_FAILED');
+    for (const code of businessRejections) {
+      const reason = auditReasonFor(new ImportCommitError(code), code);
+      expect(reason).toBe(code);
+      expect(() => createAuditRecord({ action: 'import.commit', outcome: 'FAILURE', correlation_id: UJI_CORRELATION,
+        context_safe: reasonContext(reason) })).not.toThrow();
+    }
+  });
+
+  it('TRANSACTION_OUTCOME_UNKNOWN tidak ada di allowlist audit (dicatat, tidak diubah)', () => {
+    expect(() => createAuditRecord({ action: 'import.commit', outcome: 'FAILURE', correlation_id: UJI_CORRELATION,
+      context_safe: { reason_code: 'TRANSACTION_OUTCOME_UNKNOWN' as never } })).toThrow();
   });
 
   it.each([
@@ -348,10 +359,10 @@ describe('SRS-52 audit mapping: reason_code hanya dari allowlist #22 dan tepat s
     ['PREVIEW_EXPIRED', () => { clock.current = new Date(db.preview!.expires_at.getTime()); }],
     ['PREVIEW_CHANGED', () => { db.preview = ujiPreview({ fingerprint: 'UJI-fingerprint-lain' }); }],
     ['WARNING_ACKNOWLEDGEMENT_OPEN', () => { db.preview = ujiPreview({ warning_issue_ids: ['w-1'] }); }],
-  ])('%s end-to-end: audit FAILURE tanpa reason_code', async (expected, arrange) => {
+  ])('%s end-to-end: audit FAILURE dengan reason_code yang sama', async (expected, arrange) => {
     arrange();
     expect(await errorCode(commitService().commit(command()))).toBe(expected);
-    expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe])).toEqual([['FAILURE', {}]]);
+    expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe])).toEqual([['FAILURE', { reason_code: expected }]]);
   });
 
   it('SOURCE_REQUIRED end-to-end: audit FAILURE dengan reason_code SOURCE_REQUIRED', async () => {
@@ -372,11 +383,12 @@ describe('SRS-52 audit mapping: reason_code hanya dari allowlist #22 dan tepat s
     expectSafeLogs();
   });
 
-  it('cancel STATE_CONFLICT: audit FAILURE tanpa reason_code', async () => {
+  it('cancel STATE_CONFLICT: audit FAILURE dengan reason_code STATE_CONFLICT', async () => {
     db.addBatch(ujiBatch({ state: 'COMMITTED' }));
     expect(await errorCode(cancelService().cancel({ actor: UJI_ACTOR, batch_id: UJI_BATCH_ID, correlation_id: UJI_CORRELATION, body: { reason: 'UJI' } })))
       .toBe('STATE_CONFLICT');
-    expect(db.auditAfterRollback.map((event) => [event.action, event.outcome, event.context_safe])).toEqual([['import.cancel', 'FAILURE', {}]]);
+    expect(db.auditAfterRollback.map((event) => [event.action, event.outcome, event.context_safe]))
+      .toEqual([['import.cancel', 'FAILURE', { reason_code: 'STATE_CONFLICT' }]]);
   });
 });
 
@@ -552,7 +564,8 @@ describe('SRS-52 cancel', () => {
     expect(db.calls).not.toContain('batch.mark');
     expect(committedBatchState()).toBe(state);
     expect(db.committed.auditInTx).toHaveLength(0);
-    expect(db.auditAfterRollback.map((event) => [event.action, event.outcome, event.mode])).toEqual([['import.cancel', 'FAILURE', 'ACTUAL']]);
+    expect(db.auditAfterRollback.map((event) => [event.action, event.outcome, event.mode, event.context_safe]))
+      .toEqual([['import.cancel', 'FAILURE', 'ACTUAL', { reason_code: 'MODE_NOT_ENABLED' }]]);
   });
 
   it('urutan cancel: otorisasi ditolak mendahului penolakan ACTUAL', async () => {

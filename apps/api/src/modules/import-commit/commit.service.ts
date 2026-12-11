@@ -109,9 +109,10 @@ function parseCancelBody(body: unknown): void {
 }
 
 /**
- * reason_code audit FAILURE/DENIED. Hanya padanan yang tepat secara semantik pada allowlist
- * #22 yang dipakai; selain itu `undefined` (field dihilangkan), bukan TRANSACTION_FAILED.
- * Kode error tetap terlihat di respons HTTP; audit tidak mengarang alasan.
+ * reason_code audit FAILURE/DENIED: satu-satunya pemetaan error → reason_code. Penempatannya
+ * di event audit ada di `reasonContext`.
+ * Enam kode bisnis SRS-52 dipetakan ke string yang sama (keputusan PM 11 Des). BAD_REQUEST
+ * dan TRANSACTION_OUTCOME_UNKNOWN tidak punya padanan di allowlist: `undefined`.
  */
 export function auditReasonFor(error: unknown, code: ImportCommitErrorCode): CommitAuditReason | undefined {
   if (error instanceof UnitOfWorkUnavailableError) return 'DATABASE_UNAVAILABLE';
@@ -125,12 +126,25 @@ export function auditReasonFor(error: unknown, code: ImportCommitErrorCode): Com
       return 'CUTOFF_UNVERIFIED';
     case 'TRANSACTION_FAILED':
       return 'TRANSACTION_FAILED';
+    case 'IDEMPOTENCY_CONFLICT':
+    case 'PREVIEW_CHANGED':
+    case 'PREVIEW_EXPIRED':
+    case 'STATE_CONFLICT':
+    case 'WARNING_ACKNOWLEDGEMENT_OPEN':
+    case 'MODE_NOT_ENABLED':
+      return code;
     default:
-      // IDEMPOTENCY_CONFLICT, PREVIEW_CHANGED, PREVIEW_EXPIRED, STATE_CONFLICT,
-      // WARNING_ACKNOWLEDGEMENT_OPEN, MODE_NOT_ENABLED, BAD_REQUEST,
-      // TRANSACTION_OUTCOME_UNKNOWN: tidak ada padanan tepat di allowlist #22.
+      // BAD_REQUEST, TRANSACTION_OUTCOME_UNKNOWN: tidak ada padanan di allowlist #22.
       return undefined;
   }
+}
+
+/**
+ * Satu-satunya tempat reason_code ditaruh di event audit. Lokasi kanonik (context_safe atau
+ * kolom reason_code seperti #77 011) belum diputuskan; bila berubah, cukup ubah fungsi ini.
+ */
+export function reasonContext(reason: CommitAuditReason | undefined): Pick<CommitAuditEvent['context_safe'], 'reason_code'> {
+  return reason === undefined ? {} : { reason_code: reason };
 }
 
 function assertCommand(actor: CommitActor, batchId: string, correlationId: string): void {
@@ -168,7 +182,7 @@ abstract class ImportMutationService<Tx, D extends MutationDependencies<Tx>> {
       batch_id: code === 'NOT_FOUND' ? null : batch?.id ?? null,
       warehouse_id: code === 'NOT_FOUND' ? null : batch?.warehouse_id ?? null,
       mode: code === 'NOT_FOUND' ? null : batch?.mode ?? null,
-      context_safe: reason === undefined ? {} : { reason_code: reason },
+      context_safe: reasonContext(reason),
     };
     try {
       await this.deps.audit.recordAfterRollback(event);
@@ -321,7 +335,7 @@ export class CancelService<Tx> extends ImportMutationService<Tx, MutationDepende
           batch_id: batch.id,
           warehouse_id: batch.warehouse_id,
           mode: batch.mode,
-          context_safe: { kind: batch.kind, reason_code: 'USER_CANCELLED' },
+          context_safe: { kind: batch.kind, ...reasonContext('USER_CANCELLED') },
         });
         return { batch_id: batch.id, state: 'CANCELLED' as const };
       });

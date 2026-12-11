@@ -138,11 +138,11 @@ export interface IdempotencyStore<Tx> {
 }
 
 /**
- * reason_code dibatasi ke nilai yang SUDAH ADA pada allowlist audit-event #22; tidak ada kode
- * baru (10198 butir 1). Penolakan bisnis yang tidak punya padanan tepat di allowlist
+ * reason_code dibatasi ke allowlist audit-event #22. Enam kode bisnis SRS-52
  * (IDEMPOTENCY_CONFLICT, PREVIEW_CHANGED, PREVIEW_EXPIRED, STATE_CONFLICT,
- * WARNING_ACKNOWLEDGEMENT_OPEN, MODE_NOT_ENABLED) dicatat tanpa reason_code, bukan dengan
- * kode yang salah secara semantik.
+ * WARNING_ACKNOWLEDGEMENT_OPEN, MODE_NOT_ENABLED) masuk allowlist dengan string persis
+ * (keputusan PM 11 Des). TRANSACTION_OUTCOME_UNKNOWN tidak ada di allowlist dan tidak diaudit.
+ * reason_code tetap di context_safe; lokasi kanonik belum diputuskan.
  */
 export type CommitAuditReason =
   | 'TRANSACTION_FAILED'
@@ -150,7 +150,13 @@ export type CommitAuditReason =
   | 'USER_CANCELLED'
   | 'SOURCE_REQUIRED'
   | 'DATABASE_UNAVAILABLE'
-  | 'CUTOFF_UNVERIFIED';
+  | 'CUTOFF_UNVERIFIED'
+  | 'IDEMPOTENCY_CONFLICT'
+  | 'PREVIEW_CHANGED'
+  | 'PREVIEW_EXPIRED'
+  | 'STATE_CONFLICT'
+  | 'WARNING_ACKNOWLEDGEMENT_OPEN'
+  | 'MODE_NOT_ENABLED';
 
 export interface CommitAuditEvent {
   action: ImportOperation;
