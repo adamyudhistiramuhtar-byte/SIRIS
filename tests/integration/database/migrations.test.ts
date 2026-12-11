@@ -1,17 +1,21 @@
-import 'dotenv/config';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
+import { dbSuiteTitle, resolveDbTestGate } from '../../../apps/api/src/tests/support/db-test-guard.js';
 
 /**
  * SRS-44: migrasi, reapply, upgrade dari schema lama, dan pemisahan ACTUAL/UJI.
  * Setiap skenario berjalan pada schema sementara di dalam transaksi yang di-ROLLBACK,
  * sehingga terisolasi dari schema public dan tidak meninggalkan perubahan.
- * Tanpa DATABASE_MIGRATION_URL/DATABASE_URL test di-skip (skipped, bukan PASS).
+ *
+ * Guard bersama (PM 11 Des butir 4): tanpa SIRIS_ALLOW_DESTRUCTIVE_DB_TESTS=true kedua suite
+ * di-skip (skipped, bukan PASS) sebelum Client dibuat. Target hanya dari DATABASE_MIGRATION_URL
+ * dan DATABASE_URL di environment proses; `.env` tidak dimuat oleh file ini.
  */
-const migrationUrl = process.env.DATABASE_MIGRATION_URL ?? '';
-const runtimeUrl = process.env.DATABASE_URL ?? '';
+const dbGate = resolveDbTestGate();
+const migrationUrl = dbGate.enabled ? dbGate.migrationUrl : '';
+const runtimeUrl = dbGate.enabled ? dbGate.runtimeUrl : '';
 const databaseDir = fileURLToPath(new URL('../../../database/', import.meta.url));
 
 const NEW_KINDS = ['EXPECTED', 'COMMITMENT', 'RECEIVING', 'STOCK', 'COUNT'];
@@ -86,8 +90,8 @@ async function columns(client: pg.Client, table: string): Promise<string[]> {
   return rows.map((row) => row.attname);
 }
 
-describe.skipIf(!migrationUrl)('SRS-44 migrasi database', () => {
-  const client = new pg.Client({ connectionString: migrationUrl });
+describe.skipIf(!dbGate.enabled)(dbSuiteTitle('SRS-44 migrasi database', dbGate), () => {
+  let client: pg.Client;
   let schemaCounter = 0;
 
   /** Menjalankan skenario pada schema baru di dalam transaksi yang selalu di-ROLLBACK. */
@@ -155,6 +159,7 @@ describe.skipIf(!migrationUrl)('SRS-44 migrasi database', () => {
   }
 
   beforeAll(async () => {
+    client = new pg.Client({ connectionString: migrationUrl });
     await client.connect();
   });
 
@@ -439,10 +444,11 @@ describe.skipIf(!migrationUrl)('SRS-44 migrasi database', () => {
   });
 });
 
-describe.skipIf(!runtimeUrl)('SRS-44 role runtime database bukan superuser', () => {
-  const client = new pg.Client({ connectionString: runtimeUrl });
+describe.skipIf(!dbGate.enabled)(dbSuiteTitle('SRS-44 role runtime database bukan superuser', dbGate), () => {
+  let client: pg.Client;
 
   beforeAll(async () => {
+    client = new pg.Client({ connectionString: runtimeUrl });
     await client.connect();
   });
 

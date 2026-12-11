@@ -1,7 +1,8 @@
 /**
  * SRS-52 Fase B — commit/cancel idempotency di atas PostgreSQL 16.6 UJI.
  *
- * Tanpa DATABASE_URL/DATABASE_MIGRATION_URL seluruh suite di-skip (bukan PASS).
+ * Tanpa SIRIS_ALLOW_DESTRUCTIVE_DB_TESTS=true seluruh suite di-skip (bukan PASS); target
+ * divalidasi guard bersama `db-test-guard.ts` (loopback, bukan 55432, `siris_disposable_*`).
  * Status eksekusi dicatat di development-docs/SERAH_TERIMA_PERSISTENCE_SRS-52.md.
  *
  * Setiap test memakai schema terisolasi dari `createUjiDatabase` (001–008), lalu
@@ -16,6 +17,7 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { createUjiDatabase, ujiConnection, ujiFixture, UjiClock } from '../../helpers/uji-database.js';
+import { dbSuiteTitle, resolveDbTestGate } from '../../../apps/api/src/tests/support/db-test-guard.js';
 import { AuditService } from '../../../apps/api/src/modules/audit/audit.service.js';
 import { CancelService, CommitService } from '../../../apps/api/src/modules/import-commit/commit.service.js';
 import {
@@ -35,7 +37,10 @@ const owner: CommitActor = {
   actor_id: ujiFixture.actors[1].id, role: ujiFixture.actors[1].role, warehouse_ids: ujiFixture.actors[1].warehouse_ids,
 };
 
-describe.skipIf(!process.env.DATABASE_URL || !process.env.DATABASE_MIGRATION_URL)('SRS-52 Fase B / PostgreSQL16.6 UJI', () => {
+// Guard bersama (PM 11 Des butir 4): tanpa opt-in suite dilewati sebelum koneksi; target tidak sah ditolak.
+const dbGate = resolveDbTestGate();
+
+describe.skipIf(!dbGate.enabled)(dbSuiteTitle('SRS-52 Fase B / PostgreSQL16.6 UJI', dbGate), () => {
   let db: Awaited<ReturnType<typeof createUjiDatabase>>;
   let clock: UjiClock;
   let logger: { error: ReturnType<typeof vi.fn> };

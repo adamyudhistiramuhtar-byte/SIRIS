@@ -3,6 +3,7 @@ import { readFile, readdir, stat, chmod } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import pg from 'pg';
 import { createUjiDatabase, ujiFixture, ujiConnection, UjiClock } from '../../helpers/uji-database.js';
+import { dbSuiteTitle, resolveDbTestGate } from '../../../apps/api/src/tests/support/db-test-guard.js';
 import { StagingService } from '../../../apps/api/src/modules/imports/staging.service.js';
 import { FixtureSourceAdapter } from '../../../apps/api/src/modules/imports/fixture-source-adapter.js';
 import { PrivateSourceStorage } from '../../../apps/api/src/modules/imports/private-source-storage.js';
@@ -25,7 +26,10 @@ function parts(kind: ImportKind, bytes: Buffer) {
   return [{component: kind === 'STOCK' ? 'balance' : 'file', content: (async function* () {yield bytes;})()}];
 }
 
-describe.skipIf(!process.env.DATABASE_URL || !process.env.DATABASE_MIGRATION_URL)('SRS-50 staging UJI / PostgreSQL16.6', () => {
+// Guard bersama (PM 11 Des butir 4): tanpa opt-in suite dilewati sebelum koneksi; target tidak sah ditolak.
+const dbGate = resolveDbTestGate();
+
+describe.skipIf(!dbGate.enabled)(dbSuiteTitle('SRS-50 staging UJI / PostgreSQL16.6', dbGate), () => {
   let db: Awaited<ReturnType<typeof createUjiDatabase>>;
   let logger: {error: ReturnType<typeof vi.fn>};
   beforeEach(async () => {

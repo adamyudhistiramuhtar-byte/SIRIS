@@ -6,6 +6,7 @@ import { AuditService, AuditedTransactionError } from '../../../apps/api/src/mod
 import { auditCorrelationId, createAuditRecord, type AuditInput } from '../../../apps/api/src/modules/audit/audit-event.js';
 import { appendAuditEvent } from '../../../apps/api/src/modules/audit/audit.repository.js';
 import { applyUjiMigrations, createUjiDatabase, UjiClock, ujiConnection, ujiFixture } from '../../helpers/uji-database.js';
+import { dbSuiteTitle, resolveDbTestGate } from '../../../apps/api/src/tests/support/db-test-guard.js';
 
 const baseEvent: AuditInput = {
   actor_id: ujiFixture.actors[0].id, warehouse_id: ujiFixture.warehouses[0].id,
@@ -49,7 +50,10 @@ describe('pengaman dan redaksi audit tanpa database', () => {
   });
 });
 
-describe.skipIf(!process.env.DATABASE_URL || !process.env.DATABASE_MIGRATION_URL)('SRS-49/54 PostgreSQL16.6 UJI', () => {
+// Guard bersama (PM 11 Des butir 4): tanpa opt-in suite dilewati sebelum koneksi; target tidak sah ditolak.
+const dbGate = resolveDbTestGate();
+
+describe.skipIf(!dbGate.enabled)(dbSuiteTitle('SRS-49/54 PostgreSQL16.6 UJI', dbGate), () => {
   let database: Awaited<ReturnType<typeof createUjiDatabase>>;
   const logger = {error:vi.fn()};
   let audit: AuditService;
