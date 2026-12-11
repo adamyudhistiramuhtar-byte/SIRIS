@@ -47,9 +47,9 @@ export interface BatchStore<Tx> {
 }
 
 /**
- * Hasil otorisasi ulang. Keputusan PM 11 Des: aktor yang bukan pemilik batch mendapat
- * NOT_OWNER (respons 404, batch disembunyikan); role/gudang/assignment yang tidak cocok
- * mendapat SCOPE_DENIED (respons 403).
+ * Hasil otorisasi ulang. Aktor yang bukan pemilik batch mendapat NOT_OWNER (respons 404, batch
+ * disembunyikan; cancel: keputusan PM 11 Des; commit: menunggu konfirmasi Adam);
+ * role/gudang/assignment yang tidak cocok mendapat SCOPE_DENIED (respons 403).
  */
 export type AuthorizationDecision = 'ALLOWED' | 'NOT_OWNER' | 'SCOPE_DENIED';
 
