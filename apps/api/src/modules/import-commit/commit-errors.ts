@@ -15,8 +15,9 @@
  *
  * CUTOFF_UNVERIFIED (422) meniru PR #77: `cutoff-lock.ts` melempar AppError 422
  * CUTOFF_UNVERIFIED untuk cutoff yang tidak ditemukan, beda gudang/mode, atau bukan
- * SIMULATED, dan `domain-commit.ts` mencatat audit FAILURE dengan reason_code yang sama.
- * Kode ini belum ada di katalog DOC-08; diambil dari contoh #77, bukan keputusan baru.
+ * SIMULATED. Status 422 dikonfirmasi Adam 11 Des sebagai validation response. Kode ini belum
+ * ada di katalog DOC-08. Berbeda dari `domain-commit.ts` #77, jalur ini tidak memakai
+ * CUTOFF_UNVERIFIED sebagai reason_code audit (keputusan Adam 11 Des 22.48; masih terbuka).
  *
  * Error ini sengaja tidak pernah membawa `cause` atau pesan driver. Message hanya
  * berisi kode konstan sehingga aman bila tidak sengaja dicetak.

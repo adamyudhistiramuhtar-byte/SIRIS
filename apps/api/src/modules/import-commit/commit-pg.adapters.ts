@@ -194,9 +194,9 @@ export class PgBatchStore implements BatchStore<PgTx> {
  * user aktif, assignment gudang aktif, FOR SHARE). Ditambah syarat pemilik batch,
  * sejalan dengan `readOwnedStaging` untuk SRS-51.
  *
- * Pemilik diperiksa lebih dulu: bukan pemilik → NOT_OWNER (404; cancel: keputusan PM 11 Des;
+ * Pemilik diperiksa lebih dulu: bukan pemilik → NOT_OWNER (404; cancel: dikonfirmasi Adam 11 Des;
  * commit: menunggu konfirmasi Adam), sehingga keberadaan batch orang lain tidak terungkap
- * lewat 403. Role/gudang/assignment yang tidak cocok → SCOPE_DENIED (403).
+ * lewat 403. Role/gudang/assignment yang tidak cocok → SCOPE_DENIED (403, dikonfirmasi Adam 11 Des).
  */
 export class PgCommitAuthorizer implements CommitAuthorizer<PgTx> {
   async authorize(tx: PgTx, actor: CommitActor, batch: LockedBatch, _operation: ImportOperation): Promise<AuthorizationDecision> {
@@ -224,7 +224,7 @@ export class PgCommitAuthorizer implements CommitAuthorizer<PgTx> {
 /**
  * Meniru `assertLockedCutoff` PR #77 (cutoff-lock.ts): kunci cutoff FOR SHARE, lalu cutoff
  * tidak ditemukan, beda gudang, beda mode/bukan UJI, atau status bukan SIMULATED →
- * CUTOFF_UNVERIFIED (HTTP 422 meniru #77, menunggu konfirmasi Adam). Berbeda dari #77: batch
+ * CUTOFF_UNVERIFIED (HTTP 422, dikonfirmasi Adam 11 Des sebagai validation response). Berbeda dari #77: batch
  * tanpa cutoff_id dilewati (keputusan PM 11 Des), sedangkan #77 menolak STOCK/COUNT tanpa cutoff.
  */
 export class PgCutoffLock implements CutoffLock<PgTx> {

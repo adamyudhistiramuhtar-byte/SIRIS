@@ -61,9 +61,9 @@ export function assertRetentionMs(value: number): void {
 }
 
 /**
- * Bukan pemilik → NOT_FOUND (404, batch disembunyikan; cancel: keputusan PM 11 Des; commit:
- * menunggu konfirmasi Adam); role/gudang/assignment tidak cocok → FORBIDDEN (403). Nilai lain
- * ditolak (fail-closed).
+ * Bukan pemilik → NOT_FOUND (404, batch disembunyikan; cancel: dikonfirmasi Adam 11 Des; commit:
+ * menunggu konfirmasi Adam); role/gudang/assignment tidak cocok → FORBIDDEN (403, dikonfirmasi
+ * Adam 11 Des). Nilai lain ditolak (fail-closed).
  */
 export function assertAuthorized(decision: string): void {
   if (decision === 'ALLOWED') return;
