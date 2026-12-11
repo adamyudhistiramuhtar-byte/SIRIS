@@ -31,7 +31,26 @@ jobs:
   application-ci:
     name: application-ci
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: siris_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d siris_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGPASSWORD: postgres
+      DATABASE_URL: postgresql://siris_app@localhost:5432/siris_ci
+      DATABASE_MIGRATION_URL: postgresql://postgres@localhost:5432/siris_ci
+      SIRIS_REQUIRE_MIGRATION_TESTS: 'true'
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -45,6 +64,10 @@ jobs:
           cache: 'npm'
       - name: Install dependencies
         run: npm ci
+      - name: Create least-privilege runtime role
+        run: |
+          psql -h localhost -U postgres -d siris_ci -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE siris_app LOGIN PASSWORD 'postgres' NOSUPERUSER NOCREATEDB NOCREATEROLE;"
       - name: Lint
         run: npm run lint
       - name: Typecheck

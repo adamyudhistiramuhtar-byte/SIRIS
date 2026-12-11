@@ -1,4 +1,5 @@
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -54,5 +55,21 @@ describe('Urutan file migrasi database', () => {
     const prefixes = proposedFiles().map((name) => Number(name.slice(0, 3)));
     expect(new Set(prefixes).size).toBe(prefixes.length);
     for (const prefix of prefixes) expect(prefix).toBeGreaterThan(rootMax);
+  });
+
+  it('memakai LF dan aturan gitattributes agar checksum stabil lintas platform', () => {
+    const attributes = readFileSync(
+      fileURLToPath(new URL('../../../.gitattributes', import.meta.url)),
+      'utf8',
+    );
+    expect(attributes).toMatch(/^database\/migrations\/\*\.sql\s+text\s+eol=lf$/m);
+    for (const name of migrationFiles()) {
+      const bytes = readFileSync(join(migrationsDir, name));
+      expect(bytes.includes(0x0d), `${name} mengandung CR`).toBe(false);
+    }
+    for (const name of proposedFiles()) {
+      const bytes = readFileSync(join(proposedDir, name));
+      expect(bytes.includes(0x0d), `${name} mengandung CR`).toBe(false);
+    }
   });
 });

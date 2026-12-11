@@ -14,6 +14,12 @@ const migrationUrl = process.env.DATABASE_MIGRATION_URL ?? '';
 const runtimeUrl = process.env.DATABASE_URL ?? '';
 const databaseDir = fileURLToPath(new URL('../../../database/', import.meta.url));
 
+if (process.env.SIRIS_REQUIRE_MIGRATION_TESTS === 'true' && !migrationUrl) {
+  throw new Error(
+    'SIRIS_REQUIRE_MIGRATION_TESTS=true tetapi DATABASE_MIGRATION_URL kosong; tes migrasi tidak boleh di-skip di CI.',
+  );
+}
+
 const NEW_KINDS = ['EXPECTED', 'COMMITMENT', 'RECEIVING', 'STOCK', 'COUNT'];
 const LEGACY_TO_NEW: Record<string, string> = {
   INBOUND_REFERENCE: 'EXPECTED',
