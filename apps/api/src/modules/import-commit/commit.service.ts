@@ -113,6 +113,9 @@ function parseCancelBody(body: unknown): void {
  * di event audit ada di `reasonContext`.
  * Enam kode bisnis SRS-52 dipetakan ke string yang sama (keputusan PM 11 Des). BAD_REQUEST
  * dan TRANSACTION_OUTCOME_UNKNOWN tidak punya padanan di allowlist: `undefined`.
+ * CUTOFF_UNVERIFIED tetap error API 422, tetapi bukan reason_code audit jalur #71
+ * (keputusan Adam 11 Des 22:48): audit FAILURE ditulis tanpa reason_code. Pemakaiannya sebagai
+ * reason_code (ada di allowlist #22, CHECK 011 dan `domain-commit.ts` #77) masih keputusan terbuka.
  */
 export function auditReasonFor(error: unknown, code: ImportCommitErrorCode): CommitAuditReason | undefined {
   if (error instanceof UnitOfWorkUnavailableError) return 'DATABASE_UNAVAILABLE';
@@ -122,8 +125,6 @@ export function auditReasonFor(error: unknown, code: ImportCommitErrorCode): Com
       return 'ACCESS_DENIED';
     case 'SOURCE_REQUIRED':
       return 'SOURCE_REQUIRED';
-    case 'CUTOFF_UNVERIFIED':
-      return 'CUTOFF_UNVERIFIED';
     case 'TRANSACTION_FAILED':
       return 'TRANSACTION_FAILED';
     case 'IDEMPOTENCY_CONFLICT':
@@ -135,6 +136,7 @@ export function auditReasonFor(error: unknown, code: ImportCommitErrorCode): Com
       return code;
     default:
       // BAD_REQUEST, TRANSACTION_OUTCOME_UNKNOWN: tidak ada padanan di allowlist #22.
+      // CUTOFF_UNVERIFIED: belum disetujui sebagai reason_code jalur #71.
       return undefined;
   }
 }

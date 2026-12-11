@@ -226,7 +226,7 @@ describe('SRS-52 commit: state, preview, expiry, referensi, warning', () => {
     expectNoPartialCommit();
   });
 
-  it('cutoff tidak terverifikasi → CUTOFF_UNVERIFIED 422, audit FAILURE reason_code CUTOFF_UNVERIFIED, bukan TRANSACTION_FAILED', async () => {
+  it('cutoff tidak terverifikasi → CUTOFF_UNVERIFIED 422; audit FAILURE tanpa reason_code (bukan CUTOFF_UNVERIFIED, bukan TRANSACTION_FAILED)', async () => {
     const cutoff = '60000000-0000-4000-8000-000000000001';
     db.addBatch(ujiBatch({ cutoff_id: cutoff }));
     db.cutoffVerified = false;
@@ -235,7 +235,7 @@ describe('SRS-52 commit: state, preview, expiry, referensi, warning', () => {
     expect(db.writerCalls).toBe(0);
     expectNoPartialCommit();
     expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe, event.batch_id]))
-      .toEqual([['FAILURE', { reason_code: 'CUTOFF_UNVERIFIED' }, UJI_BATCH_ID]]);
+      .toEqual([['FAILURE', {}, UJI_BATCH_ID]]);
     expect(logger.entries).toHaveLength(0);
   });
 
@@ -329,7 +329,8 @@ describe('SRS-52 audit mapping: reason_code hanya dari allowlist #22 dan tepat s
     WARNING_ACKNOWLEDGEMENT_OPEN: 'WARNING_ACKNOWLEDGEMENT_OPEN',
     SOURCE_REQUIRED: 'SOURCE_REQUIRED',
     MODE_NOT_ENABLED: 'MODE_NOT_ENABLED',
-    CUTOFF_UNVERIFIED: 'CUTOFF_UNVERIFIED',
+    // Error API 422, bukan reason_code audit jalur #71 (keputusan Adam 11 Des 22:48).
+    CUTOFF_UNVERIFIED: undefined,
     TRANSACTION_FAILED: 'TRANSACTION_FAILED',
     TRANSACTION_OUTCOME_UNKNOWN: undefined,
   };

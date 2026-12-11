@@ -142,6 +142,8 @@ export interface IdempotencyStore<Tx> {
  * (IDEMPOTENCY_CONFLICT, PREVIEW_CHANGED, PREVIEW_EXPIRED, STATE_CONFLICT,
  * WARNING_ACKNOWLEDGEMENT_OPEN, MODE_NOT_ENABLED) masuk allowlist dengan string persis
  * (keputusan PM 11 Des). TRANSACTION_OUTCOME_UNKNOWN tidak ada di allowlist dan tidak diaudit.
+ * CUTOFF_UNVERIFIED sengaja tidak termasuk: error API 422, bukan reason_code audit jalur #71
+ * (keputusan Adam 11 Des 22:48; pemakaiannya sebagai reason_code masih keputusan terbuka).
  * reason_code tetap di context_safe; lokasi kanonik belum diputuskan.
  */
 export type CommitAuditReason =
@@ -150,7 +152,6 @@ export type CommitAuditReason =
   | 'USER_CANCELLED'
   | 'SOURCE_REQUIRED'
   | 'DATABASE_UNAVAILABLE'
-  | 'CUTOFF_UNVERIFIED'
   | 'IDEMPOTENCY_CONFLICT'
   | 'PREVIEW_CHANGED'
   | 'PREVIEW_EXPIRED'

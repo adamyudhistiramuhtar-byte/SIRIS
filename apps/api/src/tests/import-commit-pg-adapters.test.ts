@@ -332,7 +332,7 @@ describe('PgCommitAuditWriter', () => {
     expect(toAuditInput({ ...event, context_safe: { reason_code: 'USER_CANCELLED' } }).context_safe).toEqual({ reason_code: 'USER_CANCELLED' });
   });
 
-  it.each(['TRANSACTION_FAILED', 'ACCESS_DENIED', 'USER_CANCELLED', 'SOURCE_REQUIRED', 'DATABASE_UNAVAILABLE', 'CUTOFF_UNVERIFIED',
+  it.each(['TRANSACTION_FAILED', 'ACCESS_DENIED', 'USER_CANCELLED', 'SOURCE_REQUIRED', 'DATABASE_UNAVAILABLE',
     'IDEMPOTENCY_CONFLICT', 'PREVIEW_CHANGED', 'PREVIEW_EXPIRED', 'STATE_CONFLICT', 'WARNING_ACKNOWLEDGEMENT_OPEN', 'MODE_NOT_ENABLED'] as const)(
     'reason_code %s yang dipakai SRS-52 ada di allowlist #22',
     (reasonCode) => {

@@ -8,7 +8,7 @@
 | Basis kode | Revisi 0.6: branch `feature/SRS-52-fase-b-align-non-sql`, dibuat dari HEAD PR #71 `3269cf7` (`feature/SRS-52-commit-idempotency-fase-b`, Draft). PR #71 sendiri: revisi 0.2 di atas `c66bff9` (lihat §11), stacked di atas kandidat `bbc66f2` (`qa/staging-integrasi`) yang memuat migrasi 001–008, audit #22/#50, dan staging #27/#52 |
 | Tanggal | 8 Desember 2026, Asia/Jakarta |
 | Pemilik | Persistence & Database (Dwi Rani Amelia) |
-| Rujukan | `KONTRAK_SCHEMA_012_IDEMPOTENCY_SRS-52.md` (revisi 0.4); komentar Jira SRS-52 nomor 10198, 10215, 10221, 10357; prompt strict PM Fase B dan jawaban PM di chat grup 8 Des 2026 16.20; keputusan PM Adam 11 Des 2026 untuk pekerjaan non-SQL PR #71 (revisi 0.6; sumber tertulis belum ditautkan di repo) |
+| Rujukan | `KONTRAK_SCHEMA_012_IDEMPOTENCY_SRS-52.md` (revisi 0.4); komentar Jira SRS-52 nomor 10198, 10215, 10221, 10357; prompt strict PM Fase B dan jawaban PM di chat grup 8 Des 2026 16.20; keputusan PM Adam 11 Des 2026 untuk pekerjaan non-SQL PR #71 (revisi 0.6; sumber tertulis belum ditautkan di repo); keputusan PM Adam 11 Des 2026 22.48 (revisi 0.8; sumber tertulis belum ditautkan di repo) |
 
 ## Daftar isi
 
@@ -53,20 +53,20 @@ Semua berkas ada di `apps/api/src/modules/import-commit/`.
 
 ### 2.1 Lokasi penting (file:baris)
 
-Nomor baris dicek ulang di branch `feature/SRS-52-fase-b-align-non-sql` pada 11 Des 2026 (revisi 0.6 dokumen ini), setelah perubahan kode revisi 0.6. Baris SQL dan tes integrasi tidak berubah. Bila kode berubah, perbarui tabel ini. Path modul relatif terhadap `apps/api/src/modules/import-commit/`.
+Nomor baris dicek ulang di branch `feature/SRS-52-fase-b-align-non-sql` pada 11 Des 2026 (revisi 0.8 dokumen ini), setelah perubahan kode revisi 0.8. Baris SQL dan tes integrasi tidak berubah. Bila kode berubah, perbarui tabel ini. Path modul relatif terhadap `apps/api/src/modules/import-commit/`.
 
 | Yang dicari | Lokasi |
 | --- | --- |
-| `CancelService` dan alur cancel | `commit.service.ts:305` (kelas), `:310` `cancel()`, `:321` otorisasi `import.cancel`, `:323` tolak ACTUAL, `:326` replay CANCELLED, `:327` `assertCanCancel`, `:328` `markCancelled`, `:330–339` audit CANCELLED (`USER_CANCELLED` di `:338`), `:343` gagal → `failAfterRollback` |
+| `CancelService` dan alur cancel | `commit.service.ts:307` (kelas), `:312` `cancel()`, `:323` otorisasi `import.cancel`, `:325` tolak ACTUAL, `:328` replay CANCELLED, `:329` `assertCanCancel`, `:330` `markCancelled`, `:332–341` audit CANCELLED (`USER_CANCELLED` di `:340`), `:345` gagal → `failAfterRollback` |
 | Validasi body cancel `{ reason }` | `commit.service.ts:102` (`parseCancelBody`) |
 | Aturan cancel (state yang boleh) | `commit-rules.ts:46` (`assertCanCancel`: hanya STAGED/VALIDATED); daftar state `:27`, state terminal `:28` |
 | Keputusan otorisasi → kode error | `commit-rules.ts:68` (`assertAuthorized`); tipe `commit-ports.ts:54` (`AuthorizationDecision`) |
-| `CommitService` dan alur commit | `commit.service.ts:196` (kelas), `:210` `commit()`, `:225` otorisasi `import.commit`, `:228` tolak ACTUAL, `:238` keputusan idempotency, `:249` `assertCanCommit` (termasuk `preview_state`), `:255` `PREVIEW_EXPIRED`, `:260` kunci cutoff, `:286` simpan record idempotency |
+| `CommitService` dan alur commit | `commit.service.ts:198` (kelas), `:212` `commit()`, `:227` otorisasi `import.commit`, `:230` tolak ACTUAL, `:240` keputusan idempotency, `:251` `assertCanCommit` (termasuk `preview_state`), `:257` `PREVIEW_EXPIRED`, `:262` kunci cutoff, `:288` simpan record idempotency |
 | Validasi body commit | `commit.service.ts:90` (`parseCommitBody`) |
 | Aturan commit, expiry, retensi | `commit-rules.ts:22` (`decideIdempotency`), `:36` (`assertCanCommit`), `:51` (`isPreviewExpired`), `:59` (`assertRetentionMs`) |
 | Peta HTTP error | `commit-errors.ts:40–54` (`IMPORT_COMMIT_HTTP_STATUS`); daftar kode `:24–37`; `ImportCommitError` `:56`; `isImportCommitError` `:67` |
-| Pemetaan `reason_code` audit (§6.1) | `commit.service.ts:117` (`auditReasonFor`), `:146` (`reasonContext`, satu-satunya tempat `reason_code` ditaruh); allowlist `commit-ports.ts:147` (`CommitAuditReason`) dan `modules/audit/audit-event.ts:13` |
-| Audit setelah rollback (FAILURE/DENIED) | `commit.service.ts:158` (`failAfterRollback`) |
+| Pemetaan `reason_code` audit (§6.1) | `commit.service.ts:120` (`auditReasonFor`), `:148` (`reasonContext`, satu-satunya tempat `reason_code` ditaruh); allowlist `commit-ports.ts:149` (`CommitAuditReason`) dan `modules/audit/audit-event.ts:13` |
+| Audit setelah rollback (FAILURE/DENIED) | `commit.service.ts:160` (`failAfterRollback`) |
 | Owner-only (`created_by`) | `commit-pg.adapters.ts:203` (`NOT_OWNER`), di dalam `PgCommitAuthorizer` `:201` (role `:204`, `lockStageScope` `:213`) |
 | Kunci cutoff | `commit-pg.adapters.ts:230` (`PgCutoffLock`); port `commit-ports.ts:67` (`CutoffLock`) |
 | Nama constraint idempotency yang dipetakan | `commit-pg.adapters.ts:76` (`IDEMPOTENCY_UNIQUE_CONSTRAINTS`) |
@@ -74,7 +74,7 @@ Nomor baris dicek ulang di branch `feature/SRS-52-fase-b-align-non-sql` pada 11 
 | Adapter PostgreSQL | `commit-pg.adapters.ts:101` `PgUnitOfWork`, `:59` `TransactionRolledBackError`, `:163` `PgBatchStore`, `:268` `PgIdempotencyStore`, `:254` `toCommitResult` (validasi replay), `:328` `PgCommitAuditWriter`, `:314` `toAuditInput` |
 | Reader `SOURCE_REQUIRED` | `commit-pg.adapters.ts:345` (preview), `:352` (reference revision) |
 | Factory wiring (§3) | `commit-pg.adapters.ts:370` (`createPgMutationDependencies`), `:381` (`createPgCommitDependencies`) |
-| Port yang diisi integrasi | `commit-ports.ts:91` (`DomainCommitWriter`), `:81` (`PreviewReader`), `:86` (`ReferenceRevisionReader`), `:14` (`CommitActor`), `:180` (`UnitOfWorkOutcomeUnknownError`) |
+| Port yang diisi integrasi | `commit-ports.ts:91` (`DomainCommitWriter`), `:81` (`PreviewReader`), `:86` (`ReferenceRevisionReader`), `:14` (`CommitActor`), `:181` (`UnitOfWorkOutcomeUnknownError`) |
 | Migrasi PROPOSED 012 | `database/migrations/proposed/012_import_commit_idempotency.sql:8` (asal nomor), `:59`/`:75`/`:84`/`:109` pemeriksaan basis, `:133` unique scope, `:180` drift index |
 | Tes PostgreSQL | `tests/integration/imports/import-commit.test.ts:38` (di-skip tanpa `DATABASE_URL`/`DATABASE_MIGRATION_URL`), `:137` migrasi 012, `:243` service di atas adapter |
 | Tes unit | `apps/api/src/tests/import-commit-rules.test.ts`, `import-commit-service.test.ts`, `import-commit-pg-adapters.test.ts`, `import-commit-srs51-adapter.test.ts` |
@@ -212,13 +212,15 @@ Audit: SUCCESS dan CANCELLED ditulis di dalam transaksi. FAILURE dan DENIED ditu
 
 `reason_code` hanya diambil dari allowlist audit #22 (`audit-event.ts`) dan hanya bila padanannya tepat secara semantik. Sebelum revisi 0.2 semua kegagalan non-DENIED dicatat `TRANSACTION_FAILED`; itu salah untuk penolakan bisnis.
 
+Error API dan `reason_code` audit adalah dua hal terpisah: kode error menentukan respons HTTP (§6), sedangkan `reason_code` hanya diisi bila pemetaannya sudah disetujui untuk jalur #71. Kode error tanpa pemetaan yang disetujui tetap menghasilkan audit FAILURE, tetapi tanpa `reason_code`.
+
 Revisi 0.6 (keputusan PM 11 Des): enam kode bisnis SRS-52 ditambahkan ke allowlist `context_safe.reason_code` di `audit-event.ts` dengan string persis sama dengan kode error. `reason_code` **tetap di `context_safe`**. Lokasi kanoniknya belum diputuskan: rantai #77 memakai kolom `audit_events.reason_code` (migrasi 011). Penempatan `reason_code` diisolasi di `reasonContext` (`commit.service.ts`), sehingga bila lokasinya diputuskan, cukup fungsi itu (dan `toAuditInput`) yang diubah.
 
 | Kode error | Outcome audit | `reason_code` |
 | --- | --- | --- |
 | `FORBIDDEN`, `NOT_FOUND` | DENIED | `ACCESS_DENIED` |
 | `SOURCE_REQUIRED` | FAILURE | `SOURCE_REQUIRED` |
-| `CUTOFF_UNVERIFIED` (revisi 0.6) | FAILURE | `CUTOFF_UNVERIFIED` (sudah ada di allowlist #22; sama dengan #77 `domain-commit.ts`) |
+| `CUTOFF_UNVERIFIED` (revisi 0.8) | FAILURE | **Tidak diisi.** `CUTOFF_UNVERIFIED` adalah error API 422, bukan `reason_code` audit jalur #71 (keputusan Adam 11 Des 22.48). Revisi 0.6 sempat memetakannya ke `reason_code` `CUTOFF_UNVERIFIED`; pemetaan itu dicabut. Keputusan terbuka di §8 butir 16 |
 | `TRANSACTION_FAILED` (error tak terduga, COMMIT dijawab ROLLBACK, record idempotency tidak konsisten) | FAILURE | `TRANSACTION_FAILED` |
 | `TRANSACTION_FAILED` karena koneksi transaksi tidak dapat dibuka (sebelum BEGIN) | FAILURE | `DATABASE_UNAVAILABLE` |
 | `IDEMPOTENCY_CONFLICT`, `PREVIEW_CHANGED`, `PREVIEW_EXPIRED`, `STATE_CONFLICT`, `WARNING_ACKNOWLEDGEMENT_OPEN`, `MODE_NOT_ENABLED` | FAILURE | Sama dengan kode error (revisi 0.6). Sebelumnya tidak diisi |
@@ -271,6 +273,7 @@ Bila keputusan belum ada, kode memakai asumsi berikut. Semuanya fail-closed dan 
 | 12 | Retensi record idempotency | Parameter wajib tanpa default; 30 menit hanya nilai uji | 10215 butir 3 |
 | 13 | `cutoff_id` saat commit | Revisi 0.6: `LockedBatch` membawa `cutoff_id`; `PgCutoffLock` mengunci `cutoff_contexts` FOR SHARE dan memeriksa gudang, mode, dan status `SIMULATED` (meniru #77), gagal → `CUTOFF_UNVERIFIED` 422 (kode HTTP menunggu konfirmasi Adam). **Berbeda dari #77:** batch tanpa `cutoff_id` tetap boleh (keputusan PM 11 Des), sedangkan #77 menolak STOCK/COUNT tanpa cutoff. Cancel tidak memeriksa cutoff | Kontrak 010 §8 butir 5; status HTTP final `CUTOFF_UNVERIFIED` di katalog DOC-08 |
 | 15 | `preview_state` (revisi 0.6) | Port `LockedBatch.preview_state` opsional; commit menolak `'INVALID'` dengan `STATE_CONFLICT` 409; null/tidak ada tidak ditolak. `PgBatchStore` **belum** membaca kolom ini (kolom hanya ada di rantai #77 migrasi 005), sehingga pada adapter lokal guard ini belum aktif. Berbeda dari `toApiHistoryState` #77 yang memetakan VALIDATED + null ke `PREVIEW_READY` | Rebase ke rantai kanonik #77 |
+| 16 | `CUTOFF_UNVERIFIED` sebagai `reason_code` audit (revisi 0.8) | **Keputusan terbuka.** Jalur #71 menulis audit FAILURE tanpa `reason_code` untuk `CUTOFF_UNVERIFIED` (keputusan Adam 11 Des 22.48). Kode ini sudah ada di allowlist #22 (`audit-event.ts`) dan di CHECK migrasi 011 #77, dan `domain-commit.ts` #77 memakainya sebagai `reason_code`, tetapi pemakaiannya **belum disetujui untuk jalur #71**. Allowlist `audit-event.ts` tidak diubah | Keputusan Adam; pemilik schema audit #22 |
 
 ## 9. Prasyarat database
 
@@ -347,3 +350,4 @@ Dokumen ini tidak menyatakan SRS-52 Done atau lulus QA.
 | 0.5 | 2026-12-09 | Dokumen saja: nomor baris §2.1 dan klaim §1 dicek ulang (tidak ada yang bergeser); baris #71 di §9.1 dilengkapi rujukan yang terlewat (`012…sql:27`, `commit-ports.ts:6`, `request-hash.ts:5`) dan kode error berprefiks `IDEMPOTENCY012_`. Kode, tes, dan migrasi tidak berubah | Belum ada; seluruh isi PROPOSED |
 | 0.6 | 2026-12-11 | Pekerjaan non-SQL sesuai keputusan PM 11 Des, di branch `feature/SRS-52-fase-b-align-non-sql`: non-pemilik `NOT_FOUND` 404 pada commit dan cancel; cancel menolak ACTUAL 422 dan pembatalan ulang CANCELLED 200 tanpa audit kedua, berbeda dari DOC-08 (§4.2, §5.4, §6); kunci cutoff dan `CUTOFF_UNVERIFIED` 422 (§6, §8 butir 13); `preview_state` INVALID ditolak `STATE_CONFLICT` (§8 butir 15); enam kode bisnis SRS-52 di allowlist `reason_code` (§6.1); pemetaan 23505 constraint #77 (§9); label PLACEHOLDER dihapus untuk tiga kode (§6); lokasi file:baris (§2.1); status verifikasi (§10). Tidak ada perubahan SQL atau migrasi | Belum ada; seluruh isi PROPOSED |
 | 0.7 | 2026-12-11 | Dokumen dan komentar kode saja: non-pemilik 404 pada **commit** dan kode HTTP `CUTOFF_UNVERIFIED` 422 ditandai "menunggu konfirmasi Adam" (§6, §8 butir 6 dan 13; komentar `commit-pg.adapters.ts`, `commit-ports.ts`, `commit-rules.ts`). Non-pemilik 404 pada cancel tetap keputusan PM 11 Des. Rujukan `assertAuthorized` di §2.1 digeser ke `:68`. Logika, tes, dan SQL tidak berubah | Belum ada; seluruh isi PROPOSED |
+| 0.8 | 2026-12-11 | Keputusan PM Adam 11 Des 22.48. (a) `CUTOFF_UNVERIFIED` tetap error API 422 tetapi tidak lagi menjadi `reason_code` audit; audit FAILURE ditulis tanpa `reason_code`; dikeluarkan dari `auditReasonFor` dan `CommitAuditReason`; error API dan `reason_code` audit dipisahkan (§6.1, §8 butir 16). Lokasi baris §2.1 diperbarui. Tidak ada perubahan SQL | Belum ada; seluruh isi PROPOSED |
