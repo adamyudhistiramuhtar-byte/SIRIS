@@ -118,7 +118,10 @@ export class PostgresImportPreviewService {
         actor.actor_id,
         batch.warehouse_id,
       );
-      if (batch.mode !== 'UJI' || !isPreviewableDbStatus(batch.status) || !batch.source_hash || !batch.source_adapter_version || !batch.contract_version) {
+      if (batch.mode !== 'UJI') {
+        throw new AppError(422, 'MODE_NOT_ENABLED', 'Mode ACTUAL tidak diizinkan.');
+      }
+      if (!isPreviewableDbStatus(batch.status) || !batch.source_hash || !batch.source_adapter_version || !batch.contract_version) {
         throw new ConflictError('State batch tidak dapat divalidasi.', 'BATCH_STATE_INVALID');
       }
       const rows = await PostgresImportStagingRepository.readRows(client, batch.batch_id);
@@ -229,6 +232,9 @@ export class PostgresImportPreviewService {
     try {
       const batch = await PostgresImportStagingRepository.findOwnedBatch(client, batchId, actor);
       if (!batch) throw new NotFoundError('Preview UJI tidak ditemukan.');
+      if (batch.mode !== 'UJI') {
+        throw new AppError(422, 'MODE_NOT_ENABLED', 'Mode ACTUAL tidak diizinkan.');
+      }
       if (!batch.preview_fingerprint || !batch.preview_state || !batch.preview_expires_at || !batch.reference_snapshot_hash || !batch.validation_version) {
         throw new NotFoundError('Preview UJI belum tersedia.');
       }

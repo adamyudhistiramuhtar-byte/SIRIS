@@ -8,14 +8,14 @@ import { z } from 'zod';
 import { authCsrfMiddleware, authMiddleware } from '../../auth/auth.routes.js';
 import { isUseCaseRoleAllowed } from '../../auth/auth.middleware.js';
 import { AppError, BadRequestError, ConflictError, ForbiddenError } from '../../errors/app-error.js';
-import { appendAuditEvent, recordAuditEvent, type AuditAction, type AuditOutcome } from '../../audit/audit.repository.js';
+import { appendAuditEvent, recordAuditEvent, AUDIT_REASON_CODES, type AuditAction, type AuditOutcome, type AuditReasonCode } from '../../audit/audit.repository.js';
 import { env } from '../../config/env.js';
 import { getDbPool } from '../../shared/db/pool.js';
 import { FixtureSourceAdapter } from './fixture-source-adapter.js';
 import { PostgresImportStagingRepository, computeImportStageFingerprint, sourceHash } from './import-staging.repository.js';
 import { PostgresImportPreviewService } from './import-preview.service.js';
 import { importKinds, StageError, stageMetadata, type ImportKind, type StageActor, type StageMetadata } from './staging-contract.js';
-import { isPreviewableDbStatus, toApiBatchState } from './batch-status.js';
+import { isPreviewableDbStatus, toApiBatchState, toApiHistoryState } from './batch-status.js';
 
 interface UploadPayload { fields: Fields; files: Files; }
 interface ImportsRouterDependencies {
@@ -131,6 +131,7 @@ async function recordImportAudit(input: {
   action: AuditAction;
   correlationId: string;
   outcome: AuditOutcome;
+  reasonCode?: AuditReasonCode | null;
   contextSafe: Record<string, string | number | boolean | null>;
 }): Promise<void> {
   await recordAuditEvent(getDbPool(), {
@@ -141,8 +142,18 @@ async function recordImportAudit(input: {
     action: input.action,
     outcome: input.outcome,
     correlationId: input.correlationId,
+    reasonCode: input.reasonCode ?? null,
     contextSafe: input.contextSafe,
   }).catch(() => undefined);
+}
+
+/** Hanya kode allowlist #22/SRS-52 yang boleh masuk kolom `reason_code`. */
+function reasonCodeForError(error: unknown): AuditReasonCode | undefined {
+  if (error instanceof ForbiddenError) return 'ACCESS_DENIED';
+  const code = error instanceof AppError ? error.code : null;
+  return code && (AUDIT_REASON_CODES as readonly string[]).includes(code)
+    ? (code as AuditReasonCode)
+    : undefined;
 }
 
 export function createImportsRouter(dependencies: ImportsRouterDependencies) {
@@ -162,7 +173,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
         client, actor, query.data.kind, query.data.warehouse_id, query.data.limit,
       ));
       res.json({
-        data: { items: history.map((item) => ({ ...item, status: toApiBatchState(item.status) })) },
+        data: { items: history.map((item) => ({ ...item, status: toApiHistoryState(item.status, item.preview_state) })) },
         meta: { correlation_id: req.correlationId },
       });
     } catch (error) { next(error); }
@@ -265,6 +276,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
           action: 'import.validate',
           correlationId: req.correlationId,
           outcome: error instanceof ForbiddenError ? 'DENIED' : 'FAILURE',
+          reasonCode: reasonCodeForError(error),
           contextSafe: error instanceof ForbiddenError
             ? { kind: context.kind, denial_reason: 'ACCESS_DENIED' }
             : { kind: context.kind, failure_code: error instanceof StageError ? error.code : error instanceof AppError ? error.code : 'VALIDATION_FAILED' },
@@ -276,13 +288,12 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
 
   router.post('/imports/:batchId/cancellation', dependencies.authenticate, dependencies.csrf, async (req, res, next) => {
     const cancellationContextRef: { current: { batchId: string; kind: string; warehouseId: string; previousState: string | null } | null } = { current: null };
-    let cancellationReason: string | null = null;
     try {
       const parsedBatchId = batchIdSchema.safeParse(req.params.batchId);
       if (!parsedBatchId.success) throw new BadRequestError('ID batch tidak valid.', 'INVALID_BATCH_ID');
+      // Kontrak request tetap menerima `reason`; nilainya tidak disalin ke audit/log (PMD-04).
       const input = z.object({ reason: z.string().trim().min(1).max(500) }).strict().safeParse(req.body);
       if (!input.success) throw new BadRequestError('Permintaan pembatalan UJI tidak valid.', 'INVALID_CANCELLATION_REQUEST');
-      cancellationReason = input.data.reason;
       const actor = trustedActor(req);
       cancellationContextRef.current = {
         batchId: parsedBatchId.data,
@@ -297,6 +308,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
           const batch = await PostgresImportStagingRepository.findOwnedBatch(client, parsedBatchId.data, actor, true);
           if (!batch) throw new AppError(404, 'NOT_FOUND', 'Batch UJI tidak ditemukan.');
           cancellationContextRef.current = { batchId: batch.batch_id, kind: batch.kind, warehouseId: batch.warehouse_id, previousState: batch.status };
+          if (batch.mode !== 'UJI') throw new AppError(422, 'MODE_NOT_ENABLED', 'Mode ACTUAL tidak diizinkan.');
           await PostgresImportStagingRepository.assertTransactionalAuthorization(
             client,
             actor.actor_id,
@@ -328,7 +340,8 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
             action: 'import.cancel',
             outcome: 'CANCELLED',
             correlationId: req.correlationId,
-            contextSafe: { kind: batch.kind, previous_state: batch.status, reason: cancellationReason },
+            reasonCode: 'USER_CANCELLED',
+            contextSafe: { kind: batch.kind, previous_state: batch.status },
           });
           await client.query('COMMIT');
           return { batch_id: batch.batch_id, state: 'CANCELLED' as const };
@@ -351,11 +364,11 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
           action: 'import.cancel',
           correlationId: req.correlationId,
           outcome: auditOutcome,
+          reasonCode: securityDenial ? 'ACCESS_DENIED' : reasonCodeForError(error),
           contextSafe: {
             kind: context.kind,
             ...(securityDenial ? {} : { batch_id: context.batchId }),
             previous_state: context.previousState,
-            reason: cancellationReason,
           },
         });
       }

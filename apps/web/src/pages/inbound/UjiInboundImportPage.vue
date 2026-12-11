@@ -25,7 +25,7 @@ type StagedBatch = {
   kind: ImportKind;
   warehouse_id: string;
   mode: 'UJI';
-  status: 'STAGED' | 'PREVIEW_READY' | 'CANCELLED';
+  status: 'STAGED' | 'PREVIEW_READY' | 'INVALID' | 'CANCELLED';
   source_hash: string;
   row_count: number;
 };
@@ -61,7 +61,7 @@ type ImportHistoryItem = {
   kind: ImportKind;
   warehouse_id: string;
   mode: 'UJI';
-  status: 'STAGED' | 'PREVIEW_READY' | 'COMMITTED' | 'CANCELLED';
+  status: 'STAGED' | 'PREVIEW_READY' | 'INVALID' | 'COMMITTED' | 'CANCELLED';
   preview_state: 'VALID' | 'INVALID' | null;
   row_count: number;
   source_reference: string;
@@ -133,7 +133,7 @@ const canStage = computed(() =>
 );
 const canManageBatch = computed(() =>
   Boolean(
-    (batch.value?.status === 'STAGED' || batch.value?.status === 'PREVIEW_READY') &&
+    (batch.value?.status === 'STAGED' || batch.value?.status === 'PREVIEW_READY' || batch.value?.status === 'INVALID') &&
       canPerformAction(session.value.role, ucForKind[props.kind], 'validate', session.value.mode),
   ),
 );
@@ -291,7 +291,7 @@ async function validateAndReadPreview() {
 
 /** Lanjutkan batch tersimpan dari riwayat agar pengguna tidak kehilangan konteks setelah muat ulang. */
 async function openStagedBatch(item: ImportHistoryItem) {
-  if (isLoading.value || !['STAGED', 'PREVIEW_READY'].includes(item.status)) return;
+  if (isLoading.value || !['STAGED', 'PREVIEW_READY', 'INVALID'].includes(item.status)) return;
   resetResult();
   batch.value = {
     batch_id: item.batch_id,
@@ -644,7 +644,7 @@ function formatValue(value: unknown): string {
                 <button
                   type="button"
                   class="min-h-9 rounded border border-siris-border px-3 text-xs font-semibold disabled:opacity-50"
-                  :disabled="isLoading || !['STAGED', 'PREVIEW_READY'].includes(item.status)"
+                  :disabled="isLoading || !['STAGED', 'PREVIEW_READY', 'INVALID'].includes(item.status)"
                   @click="openStagedBatch(item)"
                 >
                   {{ item.preview_state ? 'Buka preview' : 'Lanjutkan' }}
