@@ -64,6 +64,10 @@ jobs:
           cache: 'npm'
       - name: Install dependencies
         run: npm ci
+      - name: Prepare PostgreSQL extensions
+        run: |
+          psql -h localhost -U postgres -d siris_ci -v ON_ERROR_STOP=1 \
+            -c 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";'
       - name: Create least-privilege runtime role
         run: |
           psql -h localhost -U postgres -d siris_ci -v ON_ERROR_STOP=1 \
