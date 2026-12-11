@@ -12,6 +12,7 @@ const mountPage = (kind?: 'EXPECTED' | 'COMMITMENT' | 'RECEIVING' | 'STOCK' | 'C
 describe('UjiInboundImportPage', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     sessionStore.clearAccount();
   });
 
@@ -115,6 +116,138 @@ describe('UjiInboundImportPage', () => {
     expect(wrapper.text()).toContain('RECORDED');
     expect(wrapper.text()).toContain('Commit: dinonaktifkan');
     expect(wrapper.text()).toContain('UJI-IN-001');
+  });
+
+  function stageContext() {
+    sessionStore.setAccount({
+      accountId: 'uji-actor',
+      displayName: 'UJI',
+      role: 'PURCHASING',
+      warehouses: [{ id: warehouseId, code: 'WH-UJI', name: 'Gudang UJI' }],
+      activeWarehouseId: warehouseId,
+      mode: 'UJI',
+    });
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { items: [] } } as never);
+  }
+
+  async function attachFixture(wrapper: ReturnType<typeof mountPage>) {
+    const text = JSON.stringify({
+      contract_version: 'proposed-0.1',
+      kind: 'EXPECTED',
+      metadata: { kind: 'EXPECTED', mode: 'UJI', contract_version: 'proposed-0.1', source_name: 'UJI-expected.csv', source_reference: 'UJI-SRC-EXP-001' },
+      rows: [],
+    });
+    const fixture = new File([text], 'expected.proposed-0.1.json', { type: 'application/json' });
+    Object.defineProperty(fixture, 'text', { value: async () => text });
+    const input = wrapper.get('input[type="file"]');
+    Object.defineProperty(input.element, 'files', { value: [fixture], configurable: true });
+    await input.trigger('change');
+    await flushPromises();
+  }
+
+  function stageButton(wrapper: ReturnType<typeof mountPage>) {
+    const button = wrapper.findAll('button').find((item) => item.text().includes('Simpan ke staging'));
+    expect(button).toBeTruthy();
+    return button!;
+  }
+
+  function idempotencyKeyOf(post: { mock: { calls: unknown[][] } }, call: number): string | undefined {
+    const options = post.mock.calls[call][2] as { headers?: Record<string, string> } | undefined;
+    return options?.headers?.['Idempotency-Key'];
+  }
+
+  const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const staged = {
+    batch_id: 'batch-uji-key', kind: 'EXPECTED', warehouse_id: warehouseId,
+    mode: 'UJI', status: 'STAGED', source_hash: 'a'.repeat(64), row_count: 1,
+  };
+
+  it('memakai crypto.randomUUID dan menghasilkan kunci Idempotency-Key berformat UUID v4', async () => {
+    stageContext();
+    const randomUUID = vi.fn(() => '3f2504e0-4f89-41d3-9a0c-0305e82c3301');
+    vi.stubGlobal('crypto', { randomUUID, getRandomValues: vi.fn() });
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: staged } as never);
+    const wrapper = mountPage();
+    await attachFixture(wrapper);
+
+    await stageButton(wrapper).trigger('click');
+    await flushPromises();
+
+    expect(randomUUID).toHaveBeenCalledTimes(1);
+    expect(idempotencyKeyOf(post, 0)).toBe('3f2504e0-4f89-41d3-9a0c-0305e82c3301');
+    expect(idempotencyKeyOf(post, 0)).toMatch(uuidV4);
+    wrapper.unmount();
+  });
+
+  it('fallback getRandomValues menghasilkan UUID v4 berformat 8-4-4-4-12', async () => {
+    stageContext();
+    const getRandomValues = vi.fn((bytes: Uint8Array) => {
+      bytes.fill(0);
+      return bytes;
+    });
+    vi.stubGlobal('crypto', { getRandomValues });
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: staged } as never);
+    const wrapper = mountPage();
+    await attachFixture(wrapper);
+
+    await stageButton(wrapper).trigger('click');
+    await flushPromises();
+
+    expect(getRandomValues).toHaveBeenCalledTimes(1);
+    expect(idempotencyKeyOf(post, 0)).toBe('00000000-0000-4000-8000-000000000000');
+    expect(idempotencyKeyOf(post, 0)).toMatch(uuidV4);
+    wrapper.unmount();
+  });
+
+  it('retry memakai ulang kunci yang sama untuk submission logis yang sama', async () => {
+    stageContext();
+    const getRandomValues = vi.fn((bytes: Uint8Array) => {
+      bytes.fill(0);
+      return bytes;
+    });
+    vi.stubGlobal('crypto', { getRandomValues });
+    const post = vi.spyOn(apiClient, 'post')
+      .mockRejectedValueOnce(new Error('jaringan'))
+      .mockResolvedValueOnce({ data: staged } as never);
+    const wrapper = mountPage();
+    await attachFixture(wrapper);
+
+    await stageButton(wrapper).trigger('click');
+    await flushPromises();
+    await stageButton(wrapper).trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(getRandomValues).toHaveBeenCalledTimes(1);
+    expect(idempotencyKeyOf(post, 1)).toBe(idempotencyKeyOf(post, 0));
+    expect(idempotencyKeyOf(post, 1)).toMatch(uuidV4);
+    wrapper.unmount();
+  });
+
+  it('submission baru setelah reset mendapat kunci UUID v4 yang berbeda', async () => {
+    stageContext();
+    const randomUUID = vi.fn()
+      .mockReturnValueOnce('3f2504e0-4f89-41d3-9a0c-0305e82c3301')
+      .mockReturnValueOnce('8c32f1a4-2b7d-4c9e-b3f6-0a1d5e7c9b42');
+    vi.stubGlobal('crypto', { randomUUID });
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: staged } as never);
+    const wrapper = mountPage();
+    await attachFixture(wrapper);
+
+    await stageButton(wrapper).trigger('click');
+    await flushPromises();
+    await wrapper.findAll('button').find((item) => item.text().includes('Impor batch baru'))!.trigger('click');
+    await flushPromises();
+    await attachFixture(wrapper);
+    await stageButton(wrapper).trigger('click');
+    await flushPromises();
+
+    expect(randomUUID).toHaveBeenCalledTimes(2);
+    expect(idempotencyKeyOf(post, 0)).toBe('3f2504e0-4f89-41d3-9a0c-0305e82c3301');
+    expect(idempotencyKeyOf(post, 1)).toBe('8c32f1a4-2b7d-4c9e-b3f6-0a1d5e7c9b42');
+    expect(idempotencyKeyOf(post, 1)).not.toBe(idempotencyKeyOf(post, 0));
+    expect(idempotencyKeyOf(post, 1)).toMatch(uuidV4);
+    wrapper.unmount();
   });
 
   it('membatalkan staging melalui API dan menampilkan hasil tanpa success palsu', async () => {
