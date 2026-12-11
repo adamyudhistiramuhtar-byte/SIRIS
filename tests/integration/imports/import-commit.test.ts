@@ -294,7 +294,7 @@ describe.skipIf(!dbGate.enabled)(dbSuiteTitle('SRS-52 Fase B / PostgreSQL16.6 UJ
       expect((await db.pool.query('SELECT status FROM import_batches WHERE id = $1', [batchId])).rows[0].status).toBe('VALIDATED');
       expect(await count(`audit_events WHERE outcome = 'SUCCESS'`)).toBe(0);
       expect((await db.pool.query(`SELECT outcome, context_safe FROM audit_events WHERE action = 'import.commit'`)).rows)
-        .toEqual([{ outcome: 'FAILURE', context_safe: {} }]);
+        .toEqual([{ outcome: 'FAILURE', context_safe: { reason_code: 'IDEMPOTENCY_CONFLICT' } }]);
     });
 
     it('dua koneksi paralel pada dua batch berbeda dengan key berbeda: keduanya sukses', async () => {
@@ -331,9 +331,9 @@ describe.skipIf(!dbGate.enabled)(dbSuiteTitle('SRS-52 Fase B / PostgreSQL16.6 UJ
       const { commit } = services();
       await commit.commit(commitCommand(batchId));
       await expect(commit.commit(commitCommand(batchId, 'key-1', 'e'.repeat(64)))).rejects.toMatchObject({ code: 'IDEMPOTENCY_CONFLICT' });
-      // Penolakan bisnis tanpa padanan di allowlist #22: tanpa reason_code, bukan TRANSACTION_FAILED.
+      // Kode bisnis SRS-52 masuk allowlist #22 dengan string yang sama (PM 11 Des), bukan TRANSACTION_FAILED.
       expect((await db.pool.query(`SELECT outcome, context_safe FROM audit_events WHERE action = 'import.commit' AND outcome = 'FAILURE'`)).rows)
-        .toEqual([{ outcome: 'FAILURE', context_safe: {} }]);
+        .toEqual([{ outcome: 'FAILURE', context_safe: { reason_code: 'IDEMPOTENCY_CONFLICT' } }]);
     });
 
     it('fault injection setelah domain write tidak meninggalkan data parsial; audit FAILURE di koneksi baru', async () => {
@@ -406,14 +406,45 @@ describe.skipIf(!dbGate.enabled)(dbSuiteTitle('SRS-52 Fase B / PostgreSQL16.6 UJ
         .toEqual([{ outcome: 'CANCELLED', context_safe: { kind: 'COUNT', reason_code: 'USER_CANCELLED' } }]);
     });
 
-    it('bukan pemilik batch atau role lain: FORBIDDEN, audit DENIED, tanpa domain write', async () => {
+    /** Yang terlihat layer HTTP dari error: kode, status, pesan, body, dan properti milik error. */
+    async function rejection(promise: Promise<unknown>) {
+      const error = await promise.then(() => { throw new Error('promise seharusnya ditolak'); }, (reason: unknown) => reason as Error & { code: string; httpStatus: number });
+      return {
+        name: error.name, code: error.code, status: error.httpStatus, message: error.message,
+        body: JSON.parse(JSON.stringify(error)) as unknown,
+        own_keys: Object.getOwnPropertyNames(error).filter((key) => key !== 'stack').sort(),
+      };
+    }
+
+    it('bukan pemilik: NOT_FOUND identik dengan batch tidak ada, audit DENIED tanpa batch/gudang/mode, tanpa domain write', async () => {
+      const otherUsersBatch = await insertBatch('VALIDATED', ujiFixture.actors[0].id);
+      const { commit, writer } = services();
+      const otherUsers = await rejection(commit.commit(commitCommand(otherUsersBatch)));
+      const missing = await rejection(commit.commit(commitCommand(randomUUID(), 'key-2')));
+      expect(otherUsers).toEqual(missing);
+      expect(otherUsers).toMatchObject({ code: 'NOT_FOUND', status: 404 });
+      expect(JSON.stringify(otherUsers)).not.toContain(otherUsersBatch);
+      expect(JSON.stringify(otherUsers)).not.toContain(warehouse);
+      expect(writer.calls).toBe(0);
+      expect(await count('srs52_test_domain_writes')).toBe(0);
+      expect((await db.pool.query('SELECT status FROM import_batches WHERE id = $1', [otherUsersBatch])).rows[0].status).toBe('VALIDATED');
+      expect((await db.pool.query(
+        `SELECT action, outcome, context_safe, batch_id, warehouse_id, mode FROM audit_events WHERE outcome = 'DENIED' ORDER BY created_at`,
+      )).rows).toEqual([
+        { action: 'import.commit', outcome: 'DENIED', context_safe: { reason_code: 'ACCESS_DENIED' }, batch_id: null, warehouse_id: null, mode: null },
+        { action: 'import.commit', outcome: 'DENIED', context_safe: { reason_code: 'ACCESS_DENIED' }, batch_id: null, warehouse_id: null, mode: null },
+      ]);
+    });
+
+    it('pemilik dengan role PURCHASING: FORBIDDEN 403, audit DENIED, tanpa domain write', async () => {
       const batchId = await insertBatch('VALIDATED', ujiFixture.actors[0].id);
       const { commit, writer } = services();
-      await expect(commit.commit(commitCommand(batchId))).rejects.toMatchObject({ code: 'FORBIDDEN' });
       const purchasing: CommitActor = { actor_id: ujiFixture.actors[0].id, role: 'PURCHASING', warehouse_ids: ujiFixture.actors[0].warehouse_ids };
-      await expect(commit.commit({ ...commitCommand(batchId), actor: purchasing })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      await expect(commit.commit({ ...commitCommand(batchId), actor: purchasing })).rejects.toMatchObject({ code: 'FORBIDDEN', httpStatus: 403 });
       expect(writer.calls).toBe(0);
-      expect(await count(`audit_events WHERE outcome = 'DENIED'`)).toBe(2);
+      expect(await count('srs52_test_domain_writes')).toBe(0);
+      expect((await db.pool.query(`SELECT outcome, context_safe, batch_id FROM audit_events WHERE outcome = 'DENIED'`)).rows)
+        .toEqual([{ outcome: 'DENIED', context_safe: { reason_code: 'ACCESS_DENIED' }, batch_id: batchId }]);
     });
   });
 });
