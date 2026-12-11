@@ -188,6 +188,42 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
       expect(refreshed.status).toBe(200);
       expect(refreshed.body.data.fingerprint).not.toBe(validation.body.data.fingerprint);
 
+      // PMD-06: validasi ulang mengganti hasil terbaru, bukan menumpuk; audit tetap utuh.
+      const retainedIssues = await getDbPool().query(
+        'SELECT count(*)::int AS total FROM validation_issues WHERE batch_id=$1', [batchId],
+      );
+      expect(retainedIssues.rows[0]?.total).toBe((refreshed.body.data.issues as unknown[]).length);
+      const validateAuditCount = await getDbPool().query(
+        "SELECT count(*)::int AS total FROM audit_events WHERE batch_id=$1 AND action='import.validate'", [batchId],
+      );
+      expect(validateAuditCount.rows[0]?.total).toBe(2);
+
+      // PMD-01: preview INVALID tidak boleh tampil sebagai PREVIEW_READY pada riwayat.
+      await getDbPool().query("UPDATE import_batches SET preview_state='INVALID' WHERE id=$1", [batchId]);
+      const invalidHistory = await request(app).get(`/api/v1/imports?kind=EXPECTED&warehouse_id=${requestMetadata.warehouse_id}&limit=20`)
+        .set('Cookie', purchasing.cookie);
+      expect(invalidHistory.status).toBe(200);
+      expect(invalidHistory.body.data.items).toEqual(expect.arrayContaining([
+        expect.objectContaining({ batch_id: batchId, status: 'INVALID' }),
+      ]));
+      await getDbPool().query("UPDATE import_batches SET preview_state='VALID' WHERE id=$1", [batchId]);
+
+      // PMD-05: ACTUAL ditolak pada validate, preview, dan cancel dengan MODE_NOT_ENABLED.
+      await getDbPool().query("UPDATE import_batches SET mode='ACTUAL' WHERE id=$1", [batchId]);
+      const actualPreview = await request(app).get(`/api/v1/imports/${batchId}/preview`)
+        .set('Cookie', purchasing.cookie);
+      expect(actualPreview.status).toBe(422);
+      expect(actualPreview.body.error.code).toBe('MODE_NOT_ENABLED');
+      const actualValidation = await request(app).post(`/api/v1/imports/${batchId}/validation`)
+        .set(csrfHeaders(purchasing)).send({});
+      expect(actualValidation.status).toBe(422);
+      expect(actualValidation.body.error.code).toBe('MODE_NOT_ENABLED');
+      const actualCancellation = await request(app).post(`/api/v1/imports/${batchId}/cancellation`)
+        .set(csrfHeaders(purchasing)).send({ reason: 'uji mode guard' });
+      expect(actualCancellation.status).toBe(422);
+      expect(actualCancellation.body.error.code).toBe('MODE_NOT_ENABLED');
+      await getDbPool().query("UPDATE import_batches SET mode='UJI' WHERE id=$1", [batchId]);
+
       const wrongOwner = await request(app).get(`/api/v1/imports/${batchId}/preview`)
         .set('Cookie', management.cookie);
       expect(wrongOwner.status).toBe(404);
@@ -237,10 +273,21 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
       );
       expect(cancelledAudit.rows).toContainEqual({ action: 'import.cancel', outcome: 'CANCELLED', cancellations: 1 });
       const cancellationAudits = await getDbPool().query(
-        `SELECT context_safe->>'reason' AS reason FROM audit_events
-         WHERE batch_id=$1 AND action='import.cancel'`, [batchId],
+        `SELECT reason_code, context_safe::text AS context, context_safe ? 'reason' AS has_reason
+         FROM audit_events WHERE batch_id=$1 AND action='import.cancel' AND outcome='CANCELLED'`, [batchId],
       );
-      expect(cancellationAudits.rows[0]?.reason).toBe(cancellationReason);
+      expect(cancellationAudits.rows[0]).toMatchObject({ reason_code: 'USER_CANCELLED', has_reason: false });
+      expect(String(cancellationAudits.rows[0]?.context)).not.toContain(cancellationReason);
+      const deniedCancelAudit = await getDbPool().query(
+        "SELECT reason_code FROM audit_events WHERE action='import.cancel' AND outcome='DENIED' ORDER BY created_at DESC LIMIT 1",
+      );
+      expect(deniedCancelAudit.rows[0]?.reason_code).toBe('ACCESS_DENIED');
+      const filteredAudit = await request(app).get(`/api/v1/audit/events?warehouse_id=${requestMetadata.warehouse_id}&batch_id=${batchId}&reason_code=USER_CANCELLED`)
+        .set('Cookie', warehouse.cookie);
+      expect(filteredAudit.status).toBe(200);
+      expect(filteredAudit.body.data.events).toEqual(expect.arrayContaining([
+        expect.objectContaining({ action: 'import.cancel', outcome: 'CANCELLED', reason_code: 'USER_CANCELLED' }),
+      ]));
       const cancelledPreview = await request(app).get(`/api/v1/imports/${batchId}/preview`)
         .set('Cookie', purchasing.cookie);
       expect(cancelledPreview.status).toBe(404);

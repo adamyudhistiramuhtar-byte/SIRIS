@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Pool } from 'pg';
-import { canonicalAuditAction, recordAuditEvent, type AuditEventInput } from '../audit/audit.repository.js';
+import {
+  AUDIT_REASON_CODES, LEGACY_AUDIT_REASON_CODES, SRS52_DENIAL_REASON_CODES,
+  canonicalAuditAction, recordAuditEvent, type AuditEventInput,
+} from '../audit/audit.repository.js';
 import { PostgresImportStagingRepository } from '../modules/imports/import-staging.repository.js';
 import { StageError } from '../modules/imports/staging-contract.js';
 import type { StageActor, StageMetadata } from '../modules/imports/staging-contract.js';
@@ -59,9 +62,41 @@ describe('UC-15 audit repository: catat kegagalan operasi setelah rollback', () 
 
     expect(clients[0]!.queries.map((item) => item.text)).toEqual([
       'BEGIN',
-      'INSERT INTO audit_events\n      (actor_id, warehouse_id, mode, batch_id, action, outcome, correlation_id, context_safe)\n     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)',
+      'INSERT INTO audit_events\n      (actor_id, warehouse_id, mode, batch_id, action, outcome, correlation_id, reason_code, context_safe)\n     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)',
       'COMMIT',
     ]);
+  });
+
+  it('mencatat reason_code yang disetujui tanpa mengubah aksi legacy', async () => {
+    const clients: FakeClient[] = [];
+    const pool = createFakePool(clients);
+    const base: AuditEventInput = {
+      actorId: 'actor-1', warehouseId: 'warehouse-1', mode: 'UJI', batchId: 'batch-1',
+      action: 'import.commit', outcome: 'FAILURE', correlationId: 'correlation-1',
+      contextSafe: {},
+    };
+    for (const reasonCode of SRS52_DENIAL_REASON_CODES) {
+      const before = clients.length;
+      await recordAuditEvent(pool, { ...base, reasonCode });
+      const insert = clients[clients.length - 1]!.queries.find((item) => item.text.startsWith('INSERT INTO audit_events'));
+      expect(insert?.values?.[7]).toBe(reasonCode);
+      expect(clients.length).toBe(before + 1);
+    }
+    expect(AUDIT_REASON_CODES).toEqual(expect.arrayContaining([
+      ...LEGACY_AUDIT_REASON_CODES, ...SRS52_DENIAL_REASON_CODES,
+    ]));
+    expect(SRS52_DENIAL_REASON_CODES).toHaveLength(6);
+  });
+
+  it('menolak reason_code di luar allowlist sebelum menulis', async () => {
+    const clients: FakeClient[] = [];
+    const pool = createFakePool(clients);
+    await expect(recordAuditEvent(pool, {
+      actorId: 'actor-1', warehouseId: 'warehouse-1', mode: 'UJI', batchId: null,
+      action: 'import.cancel', outcome: 'DENIED', correlationId: 'correlation-1',
+      reasonCode: 'NOT_APPROVED' as never, contextSafe: {},
+    })).rejects.toThrow('INVALID_AUDIT_REASON_CODE');
+    expect(clients[0]!.queries.some((item) => item.text.startsWith('INSERT INTO audit_events'))).toBe(false);
   });
 
   it('menyimpan staging batch yang gagal dan tetap melempar StageError', async () => {
@@ -97,7 +132,7 @@ describe('UC-15 audit repository: catat kegagalan operasi setelah rollback', () 
     expect((caught as StageError).code).toBe('STAGING_FAILED');
     expect(clients[1]!.queries.map((item) => item.text)).toEqual([
       'BEGIN',
-      'INSERT INTO audit_events\n      (actor_id, warehouse_id, mode, batch_id, action, outcome, correlation_id, context_safe)\n     VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb)',
+      'INSERT INTO audit_events\n      (actor_id, warehouse_id, mode, batch_id, action, outcome, correlation_id, reason_code, context_safe)\n     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)',
       'COMMIT',
     ]);
   });

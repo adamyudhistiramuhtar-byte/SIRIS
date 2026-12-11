@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPreviewableDbStatus, toApiBatchState, toApiPreviewState, toDbBatchStatus } from './batch-status.js';
+import { isPreviewableDbStatus, toApiBatchState, toApiHistoryState, toApiPreviewState, toDbBatchStatus } from './batch-status.js';
 
 describe('API-04 pemetaan status batch (PM-004)', () => {
   it('memetakan status legacy DB ke state domain/API', () => {
@@ -13,6 +13,15 @@ describe('API-04 pemetaan status batch (PM-004)', () => {
     expect(toDbBatchStatus('PREVIEW_READY')).toBe('VALIDATED');
     expect(toDbBatchStatus('INVALID')).toBe('VALIDATED');
     expect(toDbBatchStatus('COMMITTED')).toBe('COMMITTED');
+  });
+
+  it('menurunkan INVALID dari preview_state pada riwayat (PMD-01)', () => {
+    expect(toApiHistoryState('VALIDATED', 'INVALID')).toBe('INVALID');
+    expect(toApiHistoryState('VALIDATED', 'VALID')).toBe('PREVIEW_READY');
+    expect(toApiHistoryState('VALIDATED', null)).toBe('PREVIEW_READY');
+    expect(toApiHistoryState('STAGED', null)).toBe('STAGED');
+    expect(toApiHistoryState('COMMITTED', 'INVALID')).toBe('COMMITTED');
+    expect(toApiHistoryState('CANCELLED', 'INVALID')).toBe('CANCELLED');
   });
 
   it('memetakan hasil validasi ke state preview', () => {
