@@ -14,7 +14,7 @@ Status: kontrak kanonik diusulkan; **belum disetujui** schema owner. Tidak ada D
 | Replay | Hanya `status='COMPLETED'` dengan payload batch yang valid; fingerprint dibandingkan | `import-staging.repository.ts:158-186` |
 | Otorisasi | `assertTransactionalAuthorization` sebelum replay dikembalikan | `import-staging.repository.ts:163-167` |
 | Audit konflik | `reasonCode: 'IDEMPOTENCY_CONFLICT'`, `context_safe` tanpa kunci | `import-staging.repository.ts:245-261` |
-| Frontend key | UUID v4 via `crypto.randomUUID()` atau fallback aman | SHA `b4f0798` |
+| Frontend key | UUID v4 via `crypto.randomUUID()` atau fallback aman | SHA `83d4590` |
 | TTL | Default 86400 detik, dikonfigurasi untuk rilis API berikutnya (PMD-09/10) | `env.SIRIS_UJI_PREVIEW_TTL_SECONDS` untuk preview; stage TTL pada repository |
 
 ## 2. Celah yang terkonfirmasi

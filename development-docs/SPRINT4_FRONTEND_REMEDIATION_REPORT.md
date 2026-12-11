@@ -1,6 +1,6 @@
 # SPRINT4_FRONTEND_REMEDIATION_REPORT
 
-SHA final: `b4f07989a53d1d5f6b23735e0e2f246e611b4ad8` pada cabang `fix/phase9-frontend-remediation`. Commit: `fix(web): selesaikan logout sesi kedaluwarsa dan kunci UUID v4`. Cabang dibuat dari `688af96` sehingga tidak menimpa commit backend Phase 8 maupun cabang Amel.
+SHA final untuk re-review: `83d4590523e1c02a9531f27a3de3b519a7a10344` pada cabang `fix/phase9-frontend-remediation-v2`, yaitu cherry-pick dari commit asli `b4f07989a53d1d5f6b23735e0e2f246e611b4ad8` ke atas HEAD PR #77 `a5b8b9e…`. Isi perubahan identik; cabang baru dipakai agar diff PR tidak menampilkan reversible perubahan backend. Tidak ada force-push dan tidak ada cabang Amel yang ditimpa.
 
 ## FE-01 — Logout dengan sesi kedaluwarsa
 
@@ -48,6 +48,6 @@ Hasil: 13 tes halaman PASS.
 | `npm run typecheck` | PASS |
 | `npm run lint` | PASS |
 | `npm test` | 502 PASS, 1 skipped |
-| Push ke `origin/fix/phase9-frontend-remediation` | berhasil; SHA remote terverifikasi |
+| Push ke `origin/fix/phase9-frontend-remediation-v2` | berhasil; SHA remote `83d4590…` terverifikasi |
 
 Temuan Low FE-03 sampai FE-09 tidak diubah karena reviewer menyatakan non-blocking dan perubahan perlu persetujuan ruang lingkup tambahan.

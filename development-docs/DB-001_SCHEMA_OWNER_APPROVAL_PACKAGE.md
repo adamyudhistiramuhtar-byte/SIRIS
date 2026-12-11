@@ -66,7 +66,7 @@ Tidak boleh menimpa `004`–`008`, tidak boleh menulis ulang `011`, dan tidak bo
 
 | Bukti | Status |
 | --- | --- |
-| GitHub CI pada SHA final dengan `postgres:16.6` | `NOT RUN` — check run belum ada untuk `a5b8b9e…` dan `b4f0798…` |
+| GitHub CI pada SHA final dengan `postgres:16.6` | `a5b8b9e…` (PR #77) PASS; `83d4590…` (PR #80) dan docs PR #81 tidak terpicu karena basis PR adalah cabang fitur |
 | Eksekusi PostgreSQL versi 16.6 oleh Adam | `NOT RUN` — lokal hanya 18.6 |
 | Simulasi checkout CRLF Windows | `NOT RUN` |
 | Ledger Luthfi, Vassell, shared/staging | `NOT VERIFIED` — tidak ada akses |

@@ -22,7 +22,7 @@ Fase 9 dijalankan sebagai remediasi review lintas domain, rekonsiliasi DB-001, d
 | Komentar inline PR #77 | 0 |
 | CI pada `688af96` | `repository-checks` success, `application-ci` success |
 | CI pada SHA backend `a5b8b9e…` (PR #77) | `repository-checks` SUCCESS, `application-ci` SUCCESS |
-| CI pada PR #78/#79 | Tidak terpicu; workflow hanya berjalan untuk PR ke `develop`/`main`, sedangkan kedua PR bersasar cabang fitur |
+| CI pada PR #80/#81 | Tidak terpicu; workflow hanya berjalan untuk PR ke `develop`/`main`, sedangkan kedua PR bersasar cabang fitur |
 | Inventori migrasi | #77: root `001`–`011` + `proposed/013`; #71: root `001`–`008` + `proposed/012` + `recovery/005`; develop: root `001`–`003` |
 
 Lima commit Phase 8 diperiksa full diff, parent history, file ownership, dan scope sebelum didorong. Tidak ada remote work baru pada cabang tersebut, sehingga tidak ada konflik push. Tidak ada force-push, reset, atau rewrite history.
@@ -32,7 +32,7 @@ Lima commit Phase 8 diperiksa full diff, parent history, file ownership, dan sco
 | Domain | Cabang | SHA final | Status |
 | --- | --- | --- | --- |
 | Backend/API | `fix/phase9-backend-remediation` | `a5b8b9ecc9fa2e376e479178443404092a916e07` | `BACKEND_REMEDIATION_COMPLETE` |
-| Frontend | `fix/phase9-frontend-remediation` | `b4f07989a53d1d5f6b23735e0e2f246e611b4ad8` | `FRONTEND_REMEDIATION_COMPLETE` |
+| Frontend | `fix/phase9-frontend-remediation-v2` | `83d4590523e1c02a9531f27a3de3b519a7a10344` | `FRONTEND_REMEDIATION_COMPLETE` |
 | DB-001 | `docs/phase9-db001-remediation` | lihat commit dokumen ini | `DB001_AUDIT_COMPLETE`, `DB001_PM_APPROVAL_PENDING`, `DB001_SCHEMA_OWNER_APPROVAL_PENDING` |
 | PR #71 non-SQL | Tidak diubah oleh Adam | `3269cf7…` tetap utuh | Koordinasi diserahkan kepada Amel; tidak ada overwrite cabang |
 
@@ -45,8 +45,8 @@ Backend.memakai kelima commit Phase 8 yang sudah memenuhi BE-01 sampai BE-04. Fr
 | `npm run typecheck` pada baseline dan cabang backend | PASS (exit 0) |
 | `npm run lint` pada baseline, backend, frontend | PASS (exit 0) |
 | `npm test` pada backend `a5b8b9e` | 502 passed, 2 skipped |
-| `npm run typecheck` pada frontend `b4f0798` | PASS (exit 0) |
-| `npm test` pada frontend `b4f0798` | 502 passed, 1 skipped |
+| `npm run typecheck` pada frontend `83d4590` | PASS (exit 0) |
+| `npm test` pada frontend `83d4590` | 502 passed, 2 skipped (dengan commit backend di base) |
 | Tes terfokus frontend | 26 passed (AppShell 13, UjiInboundImportPage 13) |
 | PostgreSQL scratch, cabang frontend | 4 file, 20 tes PASS |
 | PostgreSQL scratch, cabang backend | 4 file, 21 tes PASS, termasuk idempotency replay/konflik/TTL |

@@ -7,8 +7,8 @@ Permintaan re-review final Fase 9 diajukan kepada reviewer asli dengan SHA dan b
 | Domain | Reviewer | PR | Branch | SHA final |
 | --- | --- | --- | --- | --- |
 | Backend/API | Luthfi (`Yunaaaaa13`) | #77 | `feature/adam-sprint4-vertical-integration` (di-fast-forward dari `fix/phase9-backend-remediation`) | `a5b8b9ecc9fa2e376e479178443404092a916e07` |
-| Frontend | Vassell (`vassellenha`) | #78 | `fix/phase9-frontend-remediation` | `b4f07989a53d1d5f6b23735e0e2f246e611b4ad8` |
-| Database/DB-001 | Dwi (`dwiraniameru-source`) | #79 | `docs/phase9-db001-remediation` | HEAD PR #79 pada saat permintaan |
+| Frontend | Vassell (`vassellenha`) | #80 | `fix/phase9-frontend-remediation-v2` | `83d4590523e1c02a9531f27a3de3b519a7a10344` |
+| Database/DB-001 | Dwi (`dwiraniameru-source`) | #81 | `docs/phase9-db001-remediation-v2` | HEAD PR #81 pada saat permintaan |
 | PR #71 non-SQL | Amel | #71 | `feature/SRS-52-commit-idempotency-fase-b` | `3269cf7b8bf63227db9d52a29cf918e778c49f27` (tidak diubah Adam) |
 
 Backend SHA `a5b8b9e…` juga tersedia sebagai cabang `fix/phase9-backend-remediation`. Tidak ada force-push; pembaruan PR #77 berupa fast-forward dari `688af96`.
@@ -46,16 +46,17 @@ Review dianggap selesai hanya jika submission GitHub berstatus `APPROVED` pada S
 | Aksi | Status |
 | --- | --- |
 | Push backend ke `feature/adam-sprint4-vertical-integration` | BERHASIL (`688af96` → `a5b8b9e`, fast-forward) |
-| Push frontend ke `origin/fix/phase9-frontend-remediation` | BERHASIL, SHA terverifikasi |
-| Push docs ke `origin/docs/phase9-db001-remediation` | BERHASIL |
-| PR #78 dibuka untuk frontend | BERHASIL |
-| PR #79 dibuka untuk DB-001 | BERHASIL |
+| Push frontend ke `origin/fix/phase9-frontend-remediation-v2` | BERHASIL, SHA `83d4590523e1c02a9531f27a3de3b519a7a10344` |
+| Push docs ke `origin/docs/phase9-db001-remediation-v2` | BERHASIL |
+| PR #78/#79 | DITUTUP setelah PR #77 di-fast-forward; diff lama menampilkan reversible perubahan backend |
+| PR #80 dibuka untuk frontend | BERHASIL di atas `a5b8b9e…` |
+| PR #81 dibuka untuk DB-001 | BERHASIL di atas `a5b8b9e…` |
 | Request review Luthfi pada #77 | BERHASIL (`201`), `requested_reviewers` #77 = `Yunaaaaa13` |
-| Request review Vassell pada #78 | BERHASIL (`201`), `requested_reviewers` #78 = `vassellenha` |
-| Request review Dwi pada #79 | BERHASIL (`201`), `requested_reviewers` #79 = `dwiraniameru-source` |
+| Request review Vassell pada #80 | BERHASIL (`201`), `requested_reviewers` #80 = `vassellenha` |
+| Request review Dwi pada #81 | BERHASIL (`201`), `requested_reviewers` #81 = `dwiraniameru-source` |
 | Komentar re-review di #77 | BERHASIL (`201`), `issuecomment-7622518137` |
 | CI #77 pada `a5b8b9e…` | `repository-checks` SUCCESS, `application-ci` SUCCESS |
-| CI #78/#79 | Tidak terpicu karena workflow hanya menjalankan PR ke `develop`/`main`; kedua PR bersasar cabang fitur. Usulan: tambahkan `feature/adam-sprint4-vertical-integration` ke daftar `pull_request.branches`, atau targetkan PR ke `develop` setelah koordinasi |
+| CI #80/#81 | Tidak terpicu karena workflow hanya menjalankan PR ke `develop`/`main`; kedua PR bersasar cabang fitur. Usulan: tambahkan `feature/adam-sprint4-vertical-integration` ke daftar `pull_request.branches`, atau targetkan PR ke `develop` setelah koordinasi |
 | Submission `APPROVED` | BELUM ADA; ketiga review asal masih `CHANGES_REQUESTED` |
 
 ## 5. Status akhir
