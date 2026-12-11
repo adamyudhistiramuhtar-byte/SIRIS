@@ -2,7 +2,7 @@ name: Repository & Application CI
 
 "on":
   pull_request:
-    branches: [develop, main]
+    branches: [develop, main, feature/adam-sprint4-vertical-integration]
   push:
     branches: [develop, main]
   workflow_dispatch:
@@ -51,6 +51,8 @@ jobs:
       DATABASE_URL: postgresql://siris_app@localhost:5432/siris_ci
       DATABASE_MIGRATION_URL: postgresql://postgres@localhost:5432/siris_ci
       SIRIS_REQUIRE_MIGRATION_TESTS: 'true'
+      SIRIS_RUN_DESTRUCTIVE_MIGRATION_TESTS: 'true'
+      SIRIS_MIGRATION_TEST_RUN_ID: ${{ github.run_id }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
