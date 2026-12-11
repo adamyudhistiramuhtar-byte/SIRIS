@@ -23,7 +23,7 @@
 8. [Placeholder, SOURCE_REQUIRED, dan asumsi fail-closed](#8-placeholder-source_required-dan-asumsi-fail-closed)
 9. [Prasyarat database](#9-prasyarat-database)
    - [9.1 Nomor migrasi 009–012 masih reservasi](#91-nomor-migrasi-009012-masih-reservasi)
-10. [Status verifikasi](#10-status-verifikasi): [10.1 Bukti PostgreSQL UJI](#101-bukti-postgresql-uji-8-des-2026)
+10. [Status verifikasi](#10-status-verifikasi): [10.1 Bukti PostgreSQL UJI](#101-bukti-postgresql-uji-8-des-2026), [10.2 Guard tes integrasi database](#102-guard-tes-integrasi-database-revisi-08)
 11. [Riwayat revisi](#11-riwayat-revisi)
 
 ## 1. Batas tanggung jawab
@@ -76,7 +76,8 @@ Nomor baris dicek ulang di branch `feature/SRS-52-fase-b-align-non-sql` pada 11 
 | Factory wiring (§3) | `commit-pg.adapters.ts:370` (`createPgMutationDependencies`), `:381` (`createPgCommitDependencies`) |
 | Port yang diisi integrasi | `commit-ports.ts:91` (`DomainCommitWriter`), `:81` (`PreviewReader`), `:86` (`ReferenceRevisionReader`), `:14` (`CommitActor`), `:181` (`UnitOfWorkOutcomeUnknownError`) |
 | Migrasi PROPOSED 012 | `database/migrations/proposed/012_import_commit_idempotency.sql:8` (asal nomor), `:59`/`:75`/`:84`/`:109` pemeriksaan basis, `:133` unique scope, `:180` drift index |
-| Tes PostgreSQL | `tests/integration/imports/import-commit.test.ts:38` (di-skip tanpa `DATABASE_URL`/`DATABASE_MIGRATION_URL`), `:137` migrasi 012, `:243` service di atas adapter |
+| Tes PostgreSQL | `tests/integration/imports/import-commit.test.ts:41` (gate guard; di-skip tanpa `SIRIS_ALLOW_DESTRUCTIVE_DB_TESTS=true`, §10.2), `:142` migrasi 012, `:248` service di atas adapter |
+| Guard tes integrasi database | `apps/api/src/tests/support/db-test-guard.ts` (`resolveDbTestGate`, `assertDisposableDbUrl`); tes `apps/api/src/tests/db-test-guard.test.ts` |
 | Tes unit | `apps/api/src/tests/import-commit-rules.test.ts`, `import-commit-service.test.ts`, `import-commit-pg-adapters.test.ts`, `import-commit-srs51-adapter.test.ts` |
 
 ## 3. Wiring
@@ -320,6 +321,8 @@ Path `modules/` dan `tests/` di tabel ini relatif terhadap `apps/api/src/`. Doku
 | CI #71 | Tidak terpicu (base bukan `develop`/`main`); `workflow_dispatch` sudah diminta di 10357 |
 | Revisi 0.6 (`feature/SRS-52-fase-b-align-non-sql`), lokal 11 Des 2026 | `npx vitest run --project api --exclude 'tests/integration/**'`: 14 file, **357 PASS / 0 FAIL / 4 TODO**. File import-commit (4 file): **215 PASS / 0 FAIL / 4 TODO**. `npm run typecheck`: PASS. `npm run lint`: PASS. `typecheck:harness`: 13 error, semuanya di file Playwright/e2e (sama dengan revisi 0.2) |
 | Tes PostgreSQL dan migrasi pada revisi 0.6 | **NOT RUN.** `tests/integration/**` (7 file, termasuk `import-commit.test.ts` dan `migrations.test.ts`) dikecualikan. Perilaku `PgCutoffLock`, kolom `cutoff_id`, dan nama constraint #77 hanya diuji dengan fake client. Catatan: pada run baseline sebelum perubahan, `migrations.test.ts` sempat ikut terpanggil karena memuat `.env` sendiri (`import 'dotenv/config'`) dan mencoba koneksi ke 127.0.0.1:55432; koneksi ditolak sehingga tidak ada migrasi yang berjalan. Run berikutnya mengecualikan `tests/integration/**` |
+| Revisi 0.8 (`feature/SRS-52-fase-b-align-non-sql`), lokal 11 Des 2026 | `npx vitest run --project api --exclude 'tests/integration/**'`: 15 file, **387 PASS / 0 FAIL / 4 TODO** (termasuk 27 tes guard). `npm run typecheck`: PASS. `npm run lint`: PASS |
+| Tes PostgreSQL dan migrasi pada revisi 0.8 | **NOT RUN** terhadap database apa pun. `tests/integration/**` hanya dijalankan untuk membuktikan guard dengan Docker mati (§10.2) |
 | Integrasi route, sesi, dan preview nyata | Belum ada |
 
 ### 10.1 Bukti PostgreSQL UJI (8 Des 2026)
@@ -339,6 +342,36 @@ Path `modules/` dan `tests/` di tabel ini relatif terhadap `apps/api/src/`. Doku
 
 Cakupan daftar tes PM: unit adapter (PASS), migrasi 012 termasuk reapply, drift, dan kegagalan atomik (PASS), replay key/body sama (PASS), key sama/body beda (PASS), konkuren key sama (PASS), konkuren batch berbeda (PASS), commit vs cancel (PASS), rollback (PASS), COMMIT tidak diketahui (PASS, disimulasikan dengan memutus jawaban COMMIT di client, bukan koneksi jaringan nyata), atomisitas audit (PASS), otorisasi (PASS), kompatibilitas record lama (PASS). Writer domain pada tes adalah test double di tabel khusus tes, bukan writer COUNT nyata (SRS-27).
 
+### 10.2 Guard tes integrasi database (revisi 0.8)
+
+Sejak commit `7a1270a`, semua suite di `tests/integration/**` yang membuka koneksi PostgreSQL memakai guard bersama `apps/api/src/tests/support/db-test-guard.ts`. Suite hanya berjalan bila seluruh syarat berikut terpenuhi; bila flag tidak diset, suite dilewati sebelum koneksi dibuat; bila flag diset tetapi target salah, file tes gagal dimuat dengan pesan `BLOCKED: target database tes ditolak: …` sebelum koneksi dibuat.
+
+- `SIRIS_ALLOW_DESTRUCTIVE_DB_TESTS=true` diset eksplisit di environment proses.
+- `DATABASE_MIGRATION_URL` (role `siris_migrator`) dan `DATABASE_URL` (role `siris_app`) diberikan di environment proses dan menunjuk host, port, dan database yang sama.
+- Host loopback (`127.0.0.1`, `localhost`, `::1`); port ditulis eksplisit dan bukan 55432 (`siris-pg-uji`); nama database cocok `^siris_disposable_[a-z0-9_]+$`, bukan `siris_uji`, dan tidak mengandung `staging`/`prod`; tanpa query string atau fragment.
+- `migrations.test.ts` tidak lagi memuat `.env` sendiri (`import 'dotenv/config'` dihapus). `connection.test.ts` baru memuat `config/env` dan pool setelah guard lolos.
+
+**Bukti run nyata, 11 Des 2026, Docker mati** (tidak ada listener pada 5432/55432 dan tidak ada proses Docker). `npx vitest run --project api tests/integration` dijalankan dengan environment yang dibersihkan dari `DATABASE_URL`, `DATABASE_MIGRATION_URL`, flag, dan variabel `PG*`, ditambah preload yang mencatat setiap `net.Socket.connect` (kontrol positif: preload mencatat koneksi uji ke port 1 dan 2). URL uji memakai password sentinel palsu. Isi `.env` tidak dibaca.
+
+| Kasus | Hasil per file | Pesan | Upaya koneksi |
+| --- | --- | --- | --- |
+| Tanpa flag dan tanpa env DB | `health.integration.test.ts` lulus (1); `audit.test.ts` 5 tes tanpa DB lulus, suite PostgreSQL dilewati; `connection`, `migrations`, `cutoff-nullable`, `staging`, `import-commit` dilewati seluruhnya. Total 6 PASS / 97 SKIPPED, exit 0 | Judul suite berakhiran `[DILEWATI: SIRIS_ALLOW_DESTRUCTIVE_DB_TESTS=true tidak diset; …]` | Hanya 127.0.0.1 port efemeral (server HTTP supertest pada tes health); tidak ada ke port database |
+| Flag `true`, `siris_uji` port 55432 | 6 file gagal dimuat (BLOCKED), health lulus, exit 1 | `port 55432 (siris-pg-uji) dilarang.` | Idem |
+| Flag `true`, nama disposable port 55432 | Idem | `port 55432 (siris-pg-uji) dilarang.` | Idem |
+| Flag `true`, host bukan loopback (`10.0.0.5`) | Idem | `host harus loopback (127.0.0.1, localhost, ::1).` | Idem |
+| Flag `true`, role salah (`postgres`) | Idem | `role koneksi harus siris_migrator.` | Idem |
+| Flag `true`, tanpa port eksplisit | Idem | `port harus ditulis eksplisit.` | Idem |
+| Tambahan: flag `true`, `siris_uji` pada port lain | Idem | `database siris_uji dilarang.` | Idem |
+
+Semua pesan berawalan `BLOCKED: target database tes ditolak:`. Output run diperiksa: tidak memuat password sentinel maupun string `postgres://`/`postgresql://`. Pada kasus flag `true` dengan target salah, 5 tes tanpa DB di `audit.test.ts` ikut tidak berjalan karena file gagal dimuat (fail-closed).
+
+**Batasan guard:**
+
+1. Guard menolak pola CI #77 (`repository-checks.yml` @ `a5b8b9e`: database `siris_ci` tidak cocok pola nama, role migrasi `postgres` ditolak; port 5432 sendiri diizinkan). CI #77 juga tidak menyetel flag opt-in, sehingga suite akan dilewati, bukan gagal. Guard dan workflow perlu diselaraskan saat rantai disatukan.
+2. Harness lama (`npm run test:db:up` dengan `siris_uji` di 127.0.0.1:55432, dan `npm run test:evidence`) kini diblokir guard. Bukti §10.1 merujuk harness itu dan tidak dapat diulang apa adanya; skrip harness tidak diubah.
+3. Perubahan menyentuh `tests/helpers/uji-database.ts` dan enam file `tests/integration/**`, bukan hanya modul SRS-52.
+4. `health.integration.test.ts` tidak diubah dan memuat `.env` lewat `config/env.ts` saat mengimpor aplikasi. Asumsi bahwa pemuatan itu terisolasi per file tes (tidak memengaruhi gate di file lain) belum diverifikasi.
+
 Dokumen ini tidak menyatakan SRS-52 Done atau lulus QA.
 
 ## 11. Riwayat revisi
@@ -352,4 +385,4 @@ Dokumen ini tidak menyatakan SRS-52 Done atau lulus QA.
 | 0.5 | 2026-12-09 | Dokumen saja: nomor baris §2.1 dan klaim §1 dicek ulang (tidak ada yang bergeser); baris #71 di §9.1 dilengkapi rujukan yang terlewat (`012…sql:27`, `commit-ports.ts:6`, `request-hash.ts:5`) dan kode error berprefiks `IDEMPOTENCY012_`. Kode, tes, dan migrasi tidak berubah | Belum ada; seluruh isi PROPOSED |
 | 0.6 | 2026-12-11 | Pekerjaan non-SQL sesuai keputusan PM 11 Des, di branch `feature/SRS-52-fase-b-align-non-sql`: non-pemilik `NOT_FOUND` 404 pada commit dan cancel; cancel menolak ACTUAL 422 dan pembatalan ulang CANCELLED 200 tanpa audit kedua, berbeda dari DOC-08 (§4.2, §5.4, §6); kunci cutoff dan `CUTOFF_UNVERIFIED` 422 (§6, §8 butir 13); `preview_state` INVALID ditolak `STATE_CONFLICT` (§8 butir 15); enam kode bisnis SRS-52 di allowlist `reason_code` (§6.1); pemetaan 23505 constraint #77 (§9); label PLACEHOLDER dihapus untuk tiga kode (§6); lokasi file:baris (§2.1); status verifikasi (§10). Tidak ada perubahan SQL atau migrasi | Belum ada; seluruh isi PROPOSED |
 | 0.7 | 2026-12-11 | Dokumen dan komentar kode saja: non-pemilik 404 pada **commit** dan kode HTTP `CUTOFF_UNVERIFIED` 422 ditandai "menunggu konfirmasi Adam" (§6, §8 butir 6 dan 13; komentar `commit-pg.adapters.ts`, `commit-ports.ts`, `commit-rules.ts`). Non-pemilik 404 pada cancel tetap keputusan PM 11 Des. Rujukan `assertAuthorized` di §2.1 digeser ke `:68`. Logika, tes, dan SQL tidak berubah | Belum ada; seluruh isi PROPOSED |
-| 0.8 | 2026-12-11 | Keputusan PM Adam 11 Des 22.48. (a) `CUTOFF_UNVERIFIED` tetap error API 422 tetapi tidak lagi menjadi `reason_code` audit; audit FAILURE ditulis tanpa `reason_code`; dikeluarkan dari `auditReasonFor` dan `CommitAuditReason`; error API dan `reason_code` audit dipisahkan (§6.1, §8 butir 16). (b) Status dikonfirmasi Adam 11 Des: `CUTOFF_UNVERIFIED` 422 (validation response), non-pemilik 404 pada cancel, dan role/gudang 403 (§4.2, §6, §8 butir 6 dan 13; komentar `commit-rules.ts`, `commit-pg.adapters.ts`, `commit-errors.ts`). Non-pemilik 404 pada commit tetap menunggu konfirmasi Adam. (c) Tes unit: batch tidak ada dan batch pengguna lain menghasilkan respons identik (kode, status, body) pada commit dan cancel, audit DENIED keduanya tanpa batch/gudang/mode, dan respons 403 tidak memuat data batch (`import-commit-service.test.ts`, fake). (d) Rujukan `bbc66f2` sebagai basis diganti menjadi referensi historis; keputusan aktif mengikuti PMD-02 (atribut Basis kode, §9, §9.1; juga `KONTRAK_SCHEMA_012_IDEMPOTENCY_SRS-52.md` revisi 0.5). Lokasi baris §2.1 diperbarui. Tidak ada perubahan SQL | Belum ada; seluruh isi PROPOSED |
+| 0.8 | 2026-12-11 | Keputusan PM Adam 11 Des 22.48. (a) `CUTOFF_UNVERIFIED` tetap error API 422 tetapi tidak lagi menjadi `reason_code` audit; audit FAILURE ditulis tanpa `reason_code`; dikeluarkan dari `auditReasonFor` dan `CommitAuditReason`; error API dan `reason_code` audit dipisahkan (§6.1, §8 butir 16). (b) Status dikonfirmasi Adam 11 Des: `CUTOFF_UNVERIFIED` 422 (validation response), non-pemilik 404 pada cancel, dan role/gudang 403 (§4.2, §6, §8 butir 6 dan 13; komentar `commit-rules.ts`, `commit-pg.adapters.ts`, `commit-errors.ts`). Non-pemilik 404 pada commit tetap menunggu konfirmasi Adam. (c) Tes unit: batch tidak ada dan batch pengguna lain menghasilkan respons identik (kode, status, body) pada commit dan cancel, audit DENIED keduanya tanpa batch/gudang/mode, dan respons 403 tidak memuat data batch (`import-commit-service.test.ts`, fake). (d) Rujukan `bbc66f2` sebagai basis diganti menjadi referensi historis; keputusan aktif mengikuti PMD-02 (atribut Basis kode, §9, §9.1; juga `KONTRAK_SCHEMA_012_IDEMPOTENCY_SRS-52.md` revisi 0.5). (e) Guard tes integrasi database, bukti run dengan Docker mati, dan empat batasannya (§10.2); status verifikasi revisi 0.8 (§10). Lokasi baris §2.1 diperbarui. Tidak ada perubahan SQL | Belum ada; seluruh isi PROPOSED |
