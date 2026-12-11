@@ -102,6 +102,19 @@ describe('SRS-52 guard state batch (domain 001, C58-03 masih OPEN)', () => {
   });
 });
 
+describe('SRS-52 preview_state (PM 11 Des, #77 batch-status.ts)', () => {
+  it.each([
+    ['VALIDATED', 'VALID', 'NONE'],
+    ['VALIDATED', 'INVALID', 'STATE_CONFLICT'],
+    ['VALIDATED', null, 'NONE'],
+    ['VALIDATED', undefined, 'NONE'],
+    ['STAGED', 'VALID', 'STATE_CONFLICT'],
+    ['COMMITTED', 'INVALID', 'STATE_CONFLICT'],
+  ] as const)('state %s + preview_state %s → %s', (state, previewState, expected) => {
+    expect(codeOf(() => assertCanCommit(state, previewState))).toBe(expected);
+  });
+});
+
 describe('SRS-52 keputusan otorisasi (PM 11 Des)', () => {
   it.each([
     ['ALLOWED', 'NONE'],

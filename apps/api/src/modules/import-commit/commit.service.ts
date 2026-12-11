@@ -232,7 +232,7 @@ export class CommitService<Tx> extends ImportMutationService<Tx, CommitDependenc
         }
         if (decision.kind === 'CONFLICT') throw new ImportCommitError('IDEMPOTENCY_CONFLICT');
 
-        assertCanCommit(batch.state);
+        assertCanCommit(batch.state, batch.preview_state);
         const preview = await this.deps.previews.read(tx, actor, batch);
         if (preview === null || preview.batch_id !== batch.id) throw new ImportCommitError('PREVIEW_CHANGED');
         if (preview.error_count !== 0) throw new ImportCommitError('STATE_CONFLICT');

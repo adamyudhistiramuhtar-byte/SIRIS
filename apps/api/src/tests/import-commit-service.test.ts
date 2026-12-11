@@ -181,6 +181,24 @@ describe('SRS-52 commit: state, preview, expiry, referensi, warning', () => {
     expect(db.writerCalls).toBe(0);
   });
 
+  it('preview_state INVALID (DB tetap VALIDATED) → STATE_CONFLICT 409 sebelum preview dibaca', async () => {
+    db.addBatch(ujiBatch({ preview_state: 'INVALID' }));
+    await expect(commitService().commit(command())).rejects.toMatchObject({ code: 'STATE_CONFLICT', httpStatus: 409 });
+    expect(db.calls).not.toContain('preview.read');
+    expectNoPartialCommit();
+    expect(db.auditAfterRollback.map((event) => event.outcome)).toEqual(['FAILURE']);
+  });
+
+  it.each(['VALID', null] as const)('preview_state %s tidak menghalangi commit', async (previewState) => {
+    db.addBatch(ujiBatch({ preview_state: previewState }));
+    expect(await errorCode(commitService().commit(command()))).toBe('NONE');
+  });
+
+  it('PREVIEW_EXPIRED membawa HTTP 410', async () => {
+    clock.current = new Date(db.preview!.expires_at.getTime());
+    await expect(commitService().commit(command())).rejects.toMatchObject({ code: 'PREVIEW_EXPIRED', httpStatus: 410 });
+  });
+
   it('jam server tepat expires_at → PREVIEW_EXPIRED; 1 ms sebelumnya masih boleh', async () => {
     clock.current = new Date(db.preview!.expires_at.getTime());
     expect(await errorCode(commitService().commit(command()))).toBe('PREVIEW_EXPIRED');

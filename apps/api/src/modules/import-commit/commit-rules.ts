@@ -27,9 +27,15 @@ export function decideIdempotency<R>(existing: ExistingIdempotency<R> | null, re
 export type BatchState = 'STAGED' | 'VALIDATED' | 'COMMITTED' | 'CANCELLED';
 export const TERMINAL_BATCH_STATES: readonly BatchState[] = Object.freeze(['COMMITTED', 'CANCELLED']);
 
-/** Commit hanya dari VALIDATED (setara PREVIEW_READY DOC-08 sebelum C58-03 diputuskan). */
-export function assertCanCommit(state: string): void {
+/**
+ * Commit hanya dari VALIDATED (setara PREVIEW_READY DOC-08 sebelum C58-03 diputuskan).
+ * VALIDATED dengan preview_state 'INVALID' tampil INVALID di API (#77 batch-status.ts) dan
+ * ditolak STATE_CONFLICT. Hanya nilai 'INVALID' yang ditolak; null/tidak ada tidak ditolak
+ * di sini (keputusan PM 11 Des) karena kolom belum dibaca adapter lokal.
+ */
+export function assertCanCommit(state: string, previewState?: string | null): void {
   if (state !== 'VALIDATED') throw new ImportCommitError('STATE_CONFLICT');
+  if (previewState === 'INVALID') throw new ImportCommitError('STATE_CONFLICT');
 }
 
 /**

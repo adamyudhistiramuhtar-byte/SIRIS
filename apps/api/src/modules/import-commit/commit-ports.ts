@@ -31,6 +31,12 @@ export interface LockedBatch {
    * Null tetap boleh (keputusan PM 11 Des).
    */
   cutoff_id: string | null;
+  /**
+   * import_batches.preview_state (rantai kanonik #77, migrasi 005). Opsional: kolom ini belum
+   * ada di rantai lokal, sehingga PgBatchStore belum membacanya sampai rebase ke #77.
+   * Status DB tetap VALIDATED; 'INVALID' ditolak STATE_CONFLICT (keputusan PM 11 Des).
+   */
+  preview_state?: 'VALID' | 'INVALID' | null;
 }
 
 export interface BatchStore<Tx> {
