@@ -5,11 +5,12 @@ import { Menu, X, LogOut, Warehouse } from 'lucide-vue-next';
 import { ROLE_LABELS } from '../shared/access/access-matrix';
 import { getNavigationFor, isNavItemAvailable } from '../shared/access/navigation';
 import { sessionStore } from '../shared/session/session-context';
-import { apiClient } from '../shared/api/client';
+import { apiClient, ApiClientError } from '../shared/api/client';
 
 const route = useRoute();
 const router = useRouter();
 const isMobileMenuOpen = ref(false);
+const isLoggingOut = ref(false);
 const logoutError = ref('');
 const menuButton = ref<HTMLButtonElement | null>(null);
 const drawer = ref<HTMLElement | null>(null);
@@ -118,14 +119,27 @@ const currentDescription = computed(() => {
 });
 
 async function handleLogout() {
+  if (isLoggingOut.value) return;
+  isLoggingOut.value = true;
   logoutError.value = '';
   try {
-    await apiClient.post('/auth/logout');
+    let serverLogoutFailed = false;
+    try {
+      await apiClient.post('/auth/logout');
+    } catch (error) {
+      if (error instanceof ApiClientError && error.statusCode === 401) {
+        logoutError.value = '';
+      } else {
+        logoutError.value =
+          'Logout server gagal. Sesi lokal dipertahankan; periksa koneksi lalu coba lagi.';
+        serverLogoutFailed = true;
+      }
+    }
+    if (serverLogoutFailed) return;
     sessionStore.clearAccount();
     await router.replace('/login');
-  } catch {
-    logoutError.value =
-      'Logout server gagal. Sesi lokal dipertahankan; periksa koneksi lalu coba lagi.';
+  } finally {
+    isLoggingOut.value = false;
   }
 }
 </script>

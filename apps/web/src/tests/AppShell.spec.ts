@@ -1,8 +1,9 @@
-import { describe, it, expect, afterEach, beforeEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import AppShell from '../layouts/AppShell.vue';
-import { DEFAULT_UJI_CONTEXT, sessionStore } from '../shared/session/session-context';
+import { apiClient, ApiClientError } from '../shared/api/client';
+import { DEFAULT_UJI_CONTEXT, restoreAuthenticatedSession, sessionStore } from '../shared/session/session-context';
 
 const router = createRouter({
   history: createMemoryHistory(),
@@ -28,6 +29,7 @@ describe('AppShell Component Smoke Test', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     sessionStore.setAccount(DEFAULT_UJI_CONTEXT);
   });
 
@@ -156,6 +158,120 @@ describe('AppShell Component Smoke Test', () => {
     expect(drawer.attributes('role')).toBeUndefined();
     expect(wrapper.get('[aria-label="Buka navigasi"]').attributes('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(trigger.element);
+    wrapper.unmount();
+  });
+
+  function sessionWithTwoWarehouses() {
+    sessionStore.setAccount({
+      ...DEFAULT_UJI_CONTEXT,
+      accountId: 'uji-logout',
+      displayName: 'Logout UJI',
+      warehouses: [
+        { id: 'WH-01', code: 'WH-01', name: 'Gudang Bahan Baku' },
+        { id: 'WH-02', code: 'WH-02', name: 'Gudang Umum' },
+      ],
+      activeWarehouseId: 'WH-02',
+    });
+  }
+
+  function expiredSessionError() {
+    return new ApiClientError(401, {
+      code: 'UNAUTHORIZED',
+      message: 'Sesi tidak sah atau tidak ditemukan.',
+      correlation_id: 'phase9-test',
+    });
+  }
+
+  function expectLocalSessionCleared() {
+    expect(sessionStore.state.accountId).toBe('');
+    expect(sessionStore.state.displayName).toBe('');
+    expect(sessionStore.state.role).toBeNull();
+    expect(sessionStore.state.activeWarehouseId).toBeNull();
+    expect(sessionStore.state.warehouses).toHaveLength(0);
+  }
+
+  it('logout dengan sesi aktif membersihkan sesi lokal dan mengarahkan ke login', async () => {
+    sessionWithTwoWarehouses();
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ data: {} } as never);
+    const replace = vi.spyOn(router, 'replace').mockResolvedValue(undefined as never);
+    const wrapper = mountShell();
+
+    await wrapper.get('button[aria-label="Keluar dari sesi"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/auth/logout');
+    expect(replace).toHaveBeenCalledWith('/login');
+    expectLocalSessionCleared();
+    expect(wrapper.text()).not.toContain('Logout server gagal');
+    wrapper.unmount();
+  });
+
+  it('logout dengan sesi kedaluwarsa (401) tetap menyelesaikan logout lokal', async () => {
+    sessionWithTwoWarehouses();
+    const post = vi.spyOn(apiClient, 'post').mockRejectedValueOnce(expiredSessionError());
+    const replace = vi.spyOn(router, 'replace').mockResolvedValue(undefined as never);
+    const wrapper = mountShell();
+
+    await wrapper.get('button[aria-label="Keluar dari sesi"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/auth/logout');
+    expect(replace).toHaveBeenCalledWith('/login');
+    expectLocalSessionCleared();
+    expect(wrapper.text()).not.toContain('Logout server gagal');
+    wrapper.unmount();
+  });
+
+  it('logout setelah endpoint sesi mengembalikan 401 tidak menyisakan state pengguna', async () => {
+    sessionWithTwoWarehouses();
+    const get = vi.spyOn(apiClient, 'get').mockRejectedValueOnce(expiredSessionError());
+    expect(await restoreAuthenticatedSession()).toBe(false);
+    expectLocalSessionCleared();
+
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ data: {} } as never);
+    const replace = vi.spyOn(router, 'replace').mockResolvedValue(undefined as never);
+    const wrapper = mountShell();
+    await wrapper.get('button[aria-label="Keluar dari sesi"]').trigger('click');
+    await flushPromises();
+
+    expect(get).toHaveBeenCalledWith('/auth/session', expect.objectContaining({ responseFormat: 'envelope' }));
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(replace).toHaveBeenCalledWith('/login');
+    expectLocalSessionCleared();
+    wrapper.unmount();
+  });
+
+  it('tidak mengulang permintaan logout saat tombol ditekan dua kali bersamaan', async () => {
+    sessionWithTwoWarehouses();
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} } as never);
+    vi.spyOn(router, 'replace').mockResolvedValue(undefined as never);
+    const wrapper = mountShell();
+    const button = wrapper.get('button[aria-label="Keluar dari sesi"]').element as HTMLButtonElement;
+
+    button.click();
+    button.click();
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('kegagalan logout selain 401 mempertahankan sesi lokal', async () => {
+    sessionWithTwoWarehouses();
+    const post = vi.spyOn(apiClient, 'post').mockRejectedValueOnce(
+      new ApiClientError(500, { code: 'INTERNAL_ERROR', message: 'Gagal', correlation_id: 'phase9-test' }),
+    );
+    const replace = vi.spyOn(router, 'replace').mockResolvedValue(undefined as never);
+    const wrapper = mountShell();
+
+    await wrapper.get('button[aria-label="Keluar dari sesi"]').trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/auth/logout');
+    expect(replace).not.toHaveBeenCalled();
+    expect(sessionStore.state.accountId).toBe('uji-logout');
+    expect(sessionStore.state.activeWarehouseId).toBe('WH-02');
+    expect(wrapper.text()).toContain('Logout server gagal');
     wrapper.unmount();
   });
 });
