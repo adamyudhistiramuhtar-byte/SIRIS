@@ -17,7 +17,9 @@ function batchRow(kind: ImportKind, overrides: Record<string, unknown> = {}) {
     warehouse_id: WAREHOUSE,
     mode: 'UJI',
     status: 'VALIDATED',
+    preview_state: 'VALID',
     preview_fingerprint: 'fp-1',
+    preview_expires_at: '2099-12-31T23:59:59.000Z',
     cutoff_id: ['STOCK', 'COUNT'].includes(kind) ? CUTOFF : null,
     row_count: 0,
     ...overrides,
@@ -28,6 +30,8 @@ function createPool(options: {
   batch?: Record<string, unknown> | null;
   cutoffStatus?: string;
   authorization?: boolean;
+  expired?: boolean;
+  hasWarnings?: boolean;
 } = {}) {
   const queries: string[] = [];
   const auditValues: unknown[][] = [];
@@ -40,6 +44,12 @@ function createPool(options: {
       if (sql.includes('FROM import_batches')) {
         const batch = options.batch === undefined ? batchRow('EXPECTED') : options.batch;
         return batch ? { rowCount: 1, rows: [batch] } : { rowCount: 0, rows: [] };
+      }
+      if (sql.includes('<= CURRENT_TIMESTAMP AS expired')) {
+        return { rowCount: 1, rows: [{ expired: options.expired ?? false }] };
+      }
+      if (sql.includes('FROM validation_issues')) {
+        return { rowCount: 1, rows: [{ has_warnings: options.hasWarnings ?? false }] };
       }
       if (sql.includes('FROM cutoff_contexts')) {
         return {
@@ -92,6 +102,8 @@ describe('Domain commit orchestration (fail-closed)', () => {
       .every((sql) => sql.includes('audit_events'))).toBe(true);
     expect(auditValues[0]).toContain('import.commit');
     expect(auditValues[0]).toContain('FAILURE');
+    expect(auditValues[0]?.[7]).toBe('SOURCE_REQUIRED');
+    expect(String(auditValues[0]?.[8])).not.toContain('idempotency_key');
   });
 
   it('memakai client transaksi yang sama dan meng-commit ketika writer tersedia', async () => {
@@ -147,6 +159,46 @@ describe('Domain commit orchestration (fail-closed)', () => {
       statusCode: 403,
       code: 'FORBIDDEN',
     });
+  });
+
+  it('menolak preview kedaluwarsa sebelum writer dan mengaudit PREVIEW_EXPIRED', async () => {
+    const { pool, queries, auditValues } = createPool({ expired: true });
+    const calls: ImportKind[] = [];
+    await expect(commitDomainBatch(pool, input(), trackingWriters(calls))).rejects.toMatchObject({
+      statusCode: 410,
+      code: 'PREVIEW_EXPIRED',
+    });
+    expect(calls).toEqual([]);
+    expect(queries).toContain('ROLLBACK');
+    expect(auditValues[0]?.[7]).toBe('PREVIEW_EXPIRED');
+  });
+
+  it('menolak preview INVALID sebelum writer tanpa memanggil writer', async () => {
+    const { pool, auditValues } = createPool({ batch: batchRow('EXPECTED', { preview_state: 'INVALID' }) });
+    const calls: ImportKind[] = [];
+    await expect(commitDomainBatch(pool, input(), trackingWriters(calls))).rejects.toMatchObject({
+      code: 'BATCH_STATE_INVALID',
+    });
+    expect(calls).toEqual([]);
+    expect(auditValues[0]?.[7]).toBe('STATE_CONFLICT');
+  });
+
+  it('memblokir writer ketika warning belum diakui', async () => {
+    const { pool, auditValues } = createPool({ hasWarnings: true });
+    const calls: ImportKind[] = [];
+    await expect(commitDomainBatch(pool, input(), trackingWriters(calls))).rejects.toMatchObject({
+      statusCode: 409,
+      code: 'WARNING_ACKNOWLEDGEMENT_OPEN',
+    });
+    expect(calls).toEqual([]);
+    expect(auditValues[0]?.[7]).toBe('WARNING_ACKNOWLEDGEMENT_OPEN');
+  });
+
+  it('mengizinkan writer ketika warning sudah diakui', async () => {
+    const { pool } = createPool({ hasWarnings: true });
+    const calls: ImportKind[] = [];
+    await commitDomainBatch(pool, { ...input(), acknowledgeWarnings: true }, trackingWriters(calls));
+    expect(calls).toEqual(['EXPECTED']);
   });
 
   it('menggulung transaksi ketika writer test double gagal', async () => {

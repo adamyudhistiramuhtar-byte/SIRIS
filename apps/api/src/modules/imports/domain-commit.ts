@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-error.js';
-import { recordAuditEvent } from '../../audit/audit.repository.js';
+import { AUDIT_REASON_CODES, recordAuditEvent, type AuditReasonCode } from '../../audit/audit.repository.js';
 import { assertLockedCutoff } from './cutoff-lock.js';
 import {
   PostgresImportStagingRepository,
@@ -14,6 +14,7 @@ export interface DomainCommitInput {
   previewFingerprint: string;
   correlationId: string;
   idempotencyKey: string;
+  acknowledgeWarnings?: boolean;
 }
 
 export interface DomainCommitContext {
@@ -51,6 +52,17 @@ export const DOMAIN_COMMIT_WRITERS: Readonly<Record<ImportKind, DomainCommitWrit
   COUNT: sourceRequiredWriter('COUNT', '07_DATABASE_DESIGN.md:453-487'),
 };
 
+function auditReasonForCommitError(error: unknown): AuditReasonCode | null {
+  if (error instanceof ForbiddenError || error instanceof NotFoundError) return 'ACCESS_DENIED';
+  const code = error instanceof AppError ? error.code : null;
+  if (code === 'BATCH_STATE_INVALID' || code === 'BATCH_STATE_CHANGED' || code === 'STAGING_INCOMPLETE') {
+    return 'STATE_CONFLICT';
+  }
+  return code && (AUDIT_REASON_CODES as readonly string[]).includes(code)
+    ? (code as AuditReasonCode)
+    : null;
+}
+
 export async function commitDomainBatch(
   pool: Pool,
   input: DomainCommitInput,
@@ -75,8 +87,24 @@ export async function commitDomainBatch(
     if (batch.preview_state === null || batch.preview_state === 'INVALID') {
       throw new ConflictError('Preview UJI tidak berstatus VALID.', 'BATCH_STATE_INVALID');
     }
+    if (!batch.preview_expires_at) {
+      throw new AppError(410, 'PREVIEW_EXPIRED', 'Preview UJI telah kedaluwarsa.');
+    }
+    const expiration = await client.query<{ expired: boolean }>(
+      'SELECT $1::timestamptz <= CURRENT_TIMESTAMP AS expired', [batch.preview_expires_at],
+    );
+    if (expiration.rows[0]?.expired) {
+      throw new AppError(410, 'PREVIEW_EXPIRED', 'Preview UJI telah kedaluwarsa.');
+    }
     if (batch.preview_fingerprint !== input.previewFingerprint) {
       throw new ConflictError('Preview berubah sejak validasi terakhir.', 'PREVIEW_CHANGED');
+    }
+    const warnings = await client.query<{ has_warnings: boolean }>(
+      "SELECT EXISTS (SELECT 1 FROM validation_issues WHERE batch_id=$1 AND severity='WARNING') AS has_warnings",
+      [batch.batch_id],
+    );
+    if (warnings.rows[0]?.has_warnings && !input.acknowledgeWarnings) {
+      throw new ConflictError('Peringatan preview belum diakui.', 'WARNING_ACKNOWLEDGEMENT_OPEN');
     }
     if (['STOCK', 'COUNT'].includes(batch.kind)) {
       await assertLockedCutoff(client, {
@@ -107,10 +135,10 @@ export async function commitDomainBatch(
       action: 'import.commit',
       outcome: securityDenial ? 'DENIED' : 'FAILURE',
       correlationId: input.correlationId,
+      reasonCode: auditReasonForCommitError(error),
       contextSafe: {
         kind: auditKind,
         failure_code: error instanceof AppError ? error.code : 'TRANSACTION_FAILED',
-        idempotency_key: input.idempotencyKey,
       },
     }).catch(() => undefined);
     throw error;
