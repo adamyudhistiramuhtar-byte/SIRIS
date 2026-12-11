@@ -27,12 +27,22 @@ export function decideIdempotency<R>(existing: ExistingIdempotency<R> | null, re
 export type BatchState = 'STAGED' | 'VALIDATED' | 'COMMITTED' | 'CANCELLED';
 export const TERMINAL_BATCH_STATES: readonly BatchState[] = Object.freeze(['COMMITTED', 'CANCELLED']);
 
-/** Commit hanya dari VALIDATED (setara PREVIEW_READY DOC-08 sebelum C58-03 diputuskan). */
-export function assertCanCommit(state: string): void {
+/**
+ * Commit hanya dari VALIDATED (setara PREVIEW_READY DOC-08 sebelum C58-03 diputuskan).
+ * VALIDATED dengan preview_state 'INVALID' tampil INVALID di API (#77 batch-status.ts) dan
+ * ditolak STATE_CONFLICT. Hanya nilai 'INVALID' yang ditolak; null/tidak ada tidak ditolak
+ * di sini (keputusan PM 11 Des) karena kolom belum dibaca adapter lokal.
+ */
+export function assertCanCommit(state: string, previewState?: string | null): void {
   if (state !== 'VALIDATED') throw new ImportCommitError('STATE_CONFLICT');
+  if (previewState === 'INVALID') throw new ImportCommitError('STATE_CONFLICT');
 }
 
-/** Pembatalan hanya sebelum terminal (DOC-08: STAGED/…/PREVIEW_READY → CANCELLED). */
+/**
+ * Pembatalan hanya sebelum terminal (DOC-08: STAGED/…/PREVIEW_READY → CANCELLED).
+ * Pembatalan ulang oleh pemilik pada batch CANCELLED ditangani CancelService sebagai
+ * replay (200, keputusan PM 11 Des) sebelum guard ini dipanggil.
+ */
 export function assertCanCancel(state: string): void {
   if (state !== 'STAGED' && state !== 'VALIDATED') throw new ImportCommitError('STATE_CONFLICT');
 }
@@ -48,4 +58,14 @@ export function isPreviewExpired(now: Date, expiresAt: Date): boolean {
 /** Retensi record idempotency belum diputuskan (butir 3); nilainya wajib diberikan pemanggil. */
 export function assertRetentionMs(value: number): void {
   if (!Number.isSafeInteger(value) || value <= 0) throw new Error('INVALID_IDEMPOTENCY_RETENTION');
+}
+
+/**
+ * Bukan pemilik → NOT_FOUND (404, batch disembunyikan; cancel: dikonfirmasi Adam 11 Des; commit:
+ * menunggu konfirmasi Adam); role/gudang/assignment tidak cocok → FORBIDDEN (403, dikonfirmasi
+ * Adam 11 Des). Nilai lain ditolak (fail-closed).
+ */
+export function assertAuthorized(decision: string): void {
+  if (decision === 'ALLOWED') return;
+  throw new ImportCommitError(decision === 'NOT_OWNER' ? 'NOT_FOUND' : 'FORBIDDEN');
 }

@@ -5,18 +5,20 @@
  * Urutan commit mengikuti kontrak kandidat #20 (KONTRAK_LINTAS_MODUL_SRS-58.md, API-04)
  * dengan satu penegasan: replay dikembalikan setelah otorisasi diulang.
  *   lock batch → baca idempotency → otorisasi ulang → tolak ACTUAL → keputusan replay/konflik →
- *   state → fingerprint → expiry → referensi → warning → domain → audit SUCCESS →
+ *   state → fingerprint → expiry → referensi → cutoff → warning → domain → audit SUCCESS →
  *   COMMITTED → record idempotency → COMMIT.
  *
  * Batas yang sengaja fail-closed sampai ada keputusan Adam (komentar Jira SRS-52 nomor 10198):
  * - warning: commit ditolak bila preview memiliki warning atau request membawa acknowledgement;
  * - replay tidak menulis audit kedua (belum diputuskan);
- * - cancel tidak memakai Idempotency-Key (mengikuti OpenAPI kandidat) dan batch terminal ditolak.
+ * - cancel tidak memakai Idempotency-Key (mengikuti OpenAPI kandidat). Pembatalan ulang oleh
+ *   pemilik pada batch CANCELLED dikembalikan 200 tanpa audit baru (keputusan PM 11 Des);
+ *   batch COMMITTED tetap STATE_CONFLICT.
  *
  * Log hanya menerima { code, correlation_id }. Objek error tidak pernah dicetak.
  */
 import { ImportCommitError, isImportCommitError, type ImportCommitErrorCode } from './commit-errors.js';
-import { assertCanCancel, assertCanCommit, assertRetentionMs, decideIdempotency, isPreviewExpired } from './commit-rules.js';
+import { assertAuthorized, assertCanCancel, assertCanCommit, assertRetentionMs, decideIdempotency, isPreviewExpired } from './commit-rules.js';
 import { assertIdempotencyKey, commitRequestHash, isUuid } from './request-hash.js';
 import {
   UnitOfWorkOutcomeUnknownError,
@@ -31,6 +33,7 @@ import {
   type CommitAuditWriter,
   type CommitAuthorizer,
   type CommitResult,
+  type CutoffLock,
   type DomainCommitWriter,
   type IdempotencyStore,
   type ImportKind,
@@ -54,6 +57,7 @@ export interface MutationDependencies<Tx> {
 export interface CommitDependencies<Tx> extends MutationDependencies<Tx> {
   previews: PreviewReader<Tx>;
   references: ReferenceRevisionReader<Tx>;
+  cutoffs: CutoffLock<Tx>;
   writers: readonly DomainCommitWriter<Tx>[];
   idempotency: IdempotencyStore<Tx>;
 }
@@ -105,9 +109,13 @@ function parseCancelBody(body: unknown): void {
 }
 
 /**
- * reason_code audit FAILURE/DENIED. Hanya padanan yang tepat secara semantik pada allowlist
- * #22 yang dipakai; selain itu `undefined` (field dihilangkan), bukan TRANSACTION_FAILED.
- * Kode error tetap terlihat di respons HTTP; audit tidak mengarang alasan.
+ * reason_code audit FAILURE/DENIED: satu-satunya pemetaan error → reason_code. Penempatannya
+ * di event audit ada di `reasonContext`.
+ * Enam kode bisnis SRS-52 dipetakan ke string yang sama (keputusan PM 11 Des). BAD_REQUEST
+ * dan TRANSACTION_OUTCOME_UNKNOWN tidak punya padanan di allowlist: `undefined`.
+ * CUTOFF_UNVERIFIED tetap error API 422, tetapi bukan reason_code audit jalur #71
+ * (keputusan Adam 11 Des 22:48): audit FAILURE ditulis tanpa reason_code. Pemakaiannya sebagai
+ * reason_code (ada di allowlist #22, CHECK 011 dan `domain-commit.ts` #77) masih keputusan terbuka.
  */
 export function auditReasonFor(error: unknown, code: ImportCommitErrorCode): CommitAuditReason | undefined {
   if (error instanceof UnitOfWorkUnavailableError) return 'DATABASE_UNAVAILABLE';
@@ -119,12 +127,26 @@ export function auditReasonFor(error: unknown, code: ImportCommitErrorCode): Com
       return 'SOURCE_REQUIRED';
     case 'TRANSACTION_FAILED':
       return 'TRANSACTION_FAILED';
+    case 'IDEMPOTENCY_CONFLICT':
+    case 'PREVIEW_CHANGED':
+    case 'PREVIEW_EXPIRED':
+    case 'STATE_CONFLICT':
+    case 'WARNING_ACKNOWLEDGEMENT_OPEN':
+    case 'MODE_NOT_ENABLED':
+      return code;
     default:
-      // IDEMPOTENCY_CONFLICT, PREVIEW_CHANGED, PREVIEW_EXPIRED, STATE_CONFLICT,
-      // WARNING_ACKNOWLEDGEMENT_OPEN, MODE_NOT_ENABLED, BAD_REQUEST,
-      // TRANSACTION_OUTCOME_UNKNOWN: tidak ada padanan tepat di allowlist #22.
+      // BAD_REQUEST, TRANSACTION_OUTCOME_UNKNOWN: tidak ada padanan di allowlist #22.
+      // CUTOFF_UNVERIFIED: belum disetujui sebagai reason_code jalur #71.
       return undefined;
   }
+}
+
+/**
+ * Satu-satunya tempat reason_code ditaruh di event audit. Lokasi kanonik (context_safe atau
+ * kolom reason_code seperti #77 011) belum diputuskan; bila berubah, cukup ubah fungsi ini.
+ */
+export function reasonContext(reason: CommitAuditReason | undefined): Pick<CommitAuditEvent['context_safe'], 'reason_code'> {
+  return reason === undefined ? {} : { reason_code: reason };
 }
 
 function assertCommand(actor: CommitActor, batchId: string, correlationId: string): void {
@@ -162,7 +184,7 @@ abstract class ImportMutationService<Tx, D extends MutationDependencies<Tx>> {
       batch_id: code === 'NOT_FOUND' ? null : batch?.id ?? null,
       warehouse_id: code === 'NOT_FOUND' ? null : batch?.warehouse_id ?? null,
       mode: code === 'NOT_FOUND' ? null : batch?.mode ?? null,
-      context_safe: reason === undefined ? {} : { reason_code: reason },
+      context_safe: reasonContext(reason),
     };
     try {
       await this.deps.audit.recordAfterRollback(event);
@@ -202,9 +224,9 @@ export class CommitService<Tx> extends ImportMutationService<Tx, CommitDependenc
 
         const scope = { actor_id: actor.actor_id, operation: 'import.commit' as const, idempotency_key: command.idempotency_key };
         const existing = await this.deps.idempotency.find(tx, scope);
-        if (!(await this.deps.authorizer.authorize(tx, actor, batch, 'import.commit'))) throw new ImportCommitError('FORBIDDEN');
+        assertAuthorized(await this.deps.authorizer.authorize(tx, actor, batch, 'import.commit'));
         // ACTUAL ditahan (SOURCE REQUIRED, CF-04/OD-08). Ditolak eksplisit sebelum replay dan
-        // sebelum membaca preview, tanpa bergantung pada authorizer. Kode masih placeholder.
+        // sebelum membaca preview, tanpa bergantung pada authorizer (MODE_NOT_ENABLED 422).
         if (batch.mode !== 'UJI') throw new ImportCommitError('MODE_NOT_ENABLED');
 
         const requestHash = commitRequestHash({
@@ -226,7 +248,7 @@ export class CommitService<Tx> extends ImportMutationService<Tx, CommitDependenc
         }
         if (decision.kind === 'CONFLICT') throw new ImportCommitError('IDEMPOTENCY_CONFLICT');
 
-        assertCanCommit(batch.state);
+        assertCanCommit(batch.state, batch.preview_state);
         const preview = await this.deps.previews.read(tx, actor, batch);
         if (preview === null || preview.batch_id !== batch.id) throw new ImportCommitError('PREVIEW_CHANGED');
         if (preview.error_count !== 0) throw new ImportCommitError('STATE_CONFLICT');
@@ -236,6 +258,8 @@ export class CommitService<Tx> extends ImportMutationService<Tx, CommitDependenc
         if ((await this.deps.references.current(tx, batch)) !== preview.reference_revision) {
           throw new ImportCommitError('PREVIEW_CHANGED');
         }
+        // Setelah keputusan replay: replay tidak terhalang perubahan cutoff, seperti expiry.
+        await this.deps.cutoffs.assertLocked(tx, batch);
         if (preview.warning_issue_ids.length > 0 || body.acknowledged_warnings.length > 0) {
           throw new ImportCommitError('WARNING_ACKNOWLEDGEMENT_OPEN');
         }
@@ -296,7 +320,12 @@ export class CancelService<Tx> extends ImportMutationService<Tx, MutationDepende
         const batch = await this.deps.batches.lockForUpdate(tx, command.batch_id);
         if (batch === null) throw new ImportCommitError('NOT_FOUND');
         seen.batch = batch;
-        if (!(await this.deps.authorizer.authorize(tx, actor, batch, 'import.cancel'))) throw new ImportCommitError('FORBIDDEN');
+        assertAuthorized(await this.deps.authorizer.authorize(tx, actor, batch, 'import.cancel'));
+        // ACTUAL ditahan seperti pada commit (SOURCE REQUIRED, CF-04/OD-08).
+        if (batch.mode !== 'UJI') throw new ImportCommitError('MODE_NOT_ENABLED');
+        // Replay pembatalan oleh pemilik: 200 tanpa mark dan tanpa audit CANCELLED kedua.
+        // Berbeda dari DOC-08 (CANCELLED terminal); dicatat di serah-terima SRS-52.
+        if (batch.state === 'CANCELLED') return { batch_id: batch.id, state: 'CANCELLED' as const };
         assertCanCancel(batch.state);
         await this.deps.batches.markCancelled(tx, batch.id, this.deps.clock.now());
         // Alasan bebas dari pengguna tidak disalin ke audit/log (#20 API-05).
@@ -308,7 +337,7 @@ export class CancelService<Tx> extends ImportMutationService<Tx, MutationDepende
           batch_id: batch.id,
           warehouse_id: batch.warehouse_id,
           mode: batch.mode,
-          context_safe: { kind: batch.kind, reason_code: 'USER_CANCELLED' },
+          context_safe: { kind: batch.kind, ...reasonContext('USER_CANCELLED') },
         });
         return { batch_id: batch.id, state: 'CANCELLED' as const };
       });

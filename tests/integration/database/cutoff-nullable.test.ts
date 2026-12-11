@@ -3,10 +3,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { applyUjiMigrations, recoverUjiCutoff005, createUjiDatabase, ujiConnection, ujiFixture } from '../../helpers/uji-database.js';
+import { dbSuiteTitle, resolveDbTestGate } from '../../../apps/api/src/tests/support/db-test-guard.js';
 
 const migration = await readFile(new URL('../../../database/migrations/005_cutoff_time_nullable.sql', import.meta.url), 'utf8');
 const recovery = await readFile(new URL('../../../database/migrations/recovery/005_restore_cutoff_time_required.sql', import.meta.url), 'utf8');
-describe.skipIf(!process.env.DATABASE_MIGRATION_URL || !process.env.DATABASE_URL)('SRS-38 F3-1 kandidat UJI', () => {
+// Guard bersama (PM 11 Des butir 4): tanpa opt-in suite dilewati sebelum koneksi; target tidak sah ditolak.
+const dbGate = resolveDbTestGate();
+
+describe.skipIf(!dbGate.enabled)(dbSuiteTitle('SRS-38 F3-1 kandidat UJI', dbGate), () => {
   let database: Awaited<ReturnType<typeof createUjiDatabase>>;
   let client: pg.Client;
   beforeEach(async () => {

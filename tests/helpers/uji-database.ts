@@ -5,6 +5,7 @@ import { readFile, readdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertDisposableDbUrl, DISPOSABLE_DB_NAME_PATTERN, parseDisposableDbUrl } from '../../apps/api/src/tests/support/db-test-guard.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 export async function applyUjiMigrations(client: pg.Client): Promise<void> {
@@ -27,7 +28,7 @@ export async function applyUjiMigrations(client: pg.Client): Promise<void> {
 /** Recovery khusus schema UJI terisolasi. Schema dan ledger berubah dalam transaksi yang sama. */
 export async function recoverUjiCutoff005(client:pg.Client):Promise<void> {
   const identity=(await client.query('SELECT current_user AS role,current_database() AS db,current_schema() AS schema')).rows[0];
-  if(identity.role!=='siris_migrator'||identity.db!=='siris_uji'||!/^srs_test_[a-f0-9]{32}$/.test(identity.schema))throw new Error('BLOCKED: recovery hanya pada schema harness UJI.');
+  if(identity.role!=='siris_migrator'||!DISPOSABLE_DB_NAME_PATTERN.test(identity.db)||!/^srs_test_[a-f0-9]{32}$/.test(identity.schema))throw new Error('BLOCKED: recovery hanya pada schema harness UJI di database disposable.');
   const migration=await readFile(resolve(root,'database/migrations/005_cutoff_time_nullable.sql'),'utf8');
   const recovery=await readFile(resolve(root,'database/migrations/recovery/005_restore_cutoff_time_required.sql'),'utf8');
   const checksum=createHash('sha256').update(migration).digest('hex');
@@ -47,18 +48,18 @@ export const ujiFixture = JSON.parse(await readFile(resolve(root, 'database/fixt
   actors: {id: string; username: string; role: string; warehouse_ids: string[]}[];
 };
 
-/** Guard ini wajib sebelum DDL. Tidak menerima database bersama/ACTUAL atau URL opsi bebas. */
+/**
+ * Guard ini wajib sebelum DDL. Mendelegasikan ke guard bersama (`db-test-guard.ts`): host
+ * loopback, port eksplisit bukan 55432, database `siris_disposable_*`, role sesuai, tanpa opsi URL.
+ * Database bersama (`siris_uji`, staging, ACTUAL) ditolak.
+ */
 export function ujiConnection(value: string | undefined, role: 'siris_app' | 'siris_migrator'): string {
-  try {
-    const url = new URL(value ?? '');
-    if (!['postgres:', 'postgresql:'].includes(url.protocol) || url.hostname !== '127.0.0.1' ||
-      url.port !== '55432' || url.pathname !== '/siris_uji' || url.username !== role || url.search || url.hash) throw new Error();
-    return value!;
-  } catch { throw new Error('BLOCKED: koneksi harus memakai role UJI yang benar pada 127.0.0.1:55432/siris_uji.'); }
+  return assertDisposableDbUrl(value, role);
 }
 
 export async function createUjiDatabase() {
   const migrationUrl = ujiConnection(process.env.DATABASE_MIGRATION_URL, 'siris_migrator');
+  const expectedDb = parseDisposableDbUrl(migrationUrl).target.database;
   const runtimeUrl = ujiConnection(process.env.DATABASE_URL, 'siris_app');
   const schema = `srs_test_${randomUUID().replaceAll('-', '')}`;
   const migrator = new pg.Client({ connectionString: migrationUrl });
@@ -67,7 +68,7 @@ export async function createUjiDatabase() {
   let storage: string | undefined;
   try {
     const identity = (await migrator.query('SELECT current_user AS role, current_database() AS db, current_setting(\'server_version_num\') AS version')).rows[0];
-    if (identity.role !== 'siris_migrator' || identity.db !== 'siris_uji' || identity.version !== '160006') throw new Error('BLOCKED: baseline PostgreSQL16.6/role UJI tidak sesuai.');
+    if (identity.role !== 'siris_migrator' || identity.db !== expectedDb || identity.version !== '160006') throw new Error('BLOCKED: baseline PostgreSQL16.6/role/database disposable tidak sesuai.');
     const roles = (await migrator.query("SELECT rolname, rolsuper, rolcreatedb, rolcreaterole, rolbypassrls FROM pg_roles WHERE rolname IN ('siris_migrator','siris_app')")).rows;
     if (roles.length !== 2 || roles.some((role) => role.rolsuper || role.rolcreatedb || role.rolcreaterole || role.rolbypassrls)) throw new Error('BLOCKED: role UJI memiliki hak administratif.');
     await migrator.query('BEGIN');

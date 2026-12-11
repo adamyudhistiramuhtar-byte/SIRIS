@@ -29,8 +29,10 @@ import {
   type CommitActor,
   type CommitAuditEvent,
   type CommitAuditWriter,
+  type AuthorizationDecision,
   type CommitAuthorizer,
   type CommitResult,
+  type CutoffLock,
   type DomainCommitWriter,
   type IdempotencyScope,
   type IdempotencyStore,
@@ -63,8 +65,20 @@ export class TransactionRolledBackError extends Error {
 
 const KINDS: readonly ImportKind[] = ['EXPECTED', 'COMMITMENT', 'RECEIVING', 'STOCK', 'COUNT'];
 const STAGE_ROLES: readonly StageActor['role'][] = ['PURCHASING', 'WAREHOUSE', 'PRODUCTION', 'MANAGEMENT'];
-/** Nama constraint unique yang boleh dipetakan ke IdempotencyKeyTakenError. */
-const IDEMPOTENCY_UNIQUE_CONSTRAINTS = new Set(['idempotency_records_idempotency_key_key', 'uq_srs52_idempotency_scope']);
+/**
+ * Nama constraint/index unique yang boleh dipetakan ke IdempotencyKeyTakenError:
+ * - idempotency_records_idempotency_key_key: UNIQUE global 001 (rantai lokal);
+ * - uq_srs52_idempotency_scope: partial unique index proposed/012 PR #71;
+ * - uq_idempotency_actor_action_key: rantai kanonik #77 migrasi 010 (menghapus UNIQUE 001);
+ * - idx_idempotency_actor_action_key_partial: rantai #77 proposed/013.
+ * Nama lama dipertahankan agar adapter tetap benar pada kedua rantai.
+ */
+export const IDEMPOTENCY_UNIQUE_CONSTRAINTS: ReadonlySet<string> = new Set([
+  'idempotency_records_idempotency_key_key',
+  'uq_srs52_idempotency_scope',
+  'uq_idempotency_actor_action_key',
+  'idx_idempotency_actor_action_key_partial',
+]);
 
 function sqlState(error: unknown): string | undefined {
   const code = (error as { code?: unknown } | null)?.code;
@@ -142,13 +156,14 @@ function toLockedBatch(row: Record<string, unknown>): LockedBatch {
     mode,
     state: row.state,
     created_by: row.created_by === null ? null : String(row.created_by),
+    cutoff_id: row.cutoff_id === null || row.cutoff_id === undefined ? null : String(row.cutoff_id),
   };
 }
 
 export class PgBatchStore implements BatchStore<PgTx> {
   async lockForUpdate(tx: PgTx, batchId: string): Promise<LockedBatch | null> {
     const result = await tx.query(
-      `SELECT id, kind, warehouse_id, mode, status AS state, created_by
+      `SELECT id, kind, warehouse_id, mode, status AS state, created_by, cutoff_id
          FROM import_batches WHERE id = $1 FOR UPDATE`,
       [batchId],
     );
@@ -177,25 +192,54 @@ export class PgBatchStore implements BatchStore<PgTx> {
 /**
  * Otorisasi ulang di dalam transaksi memakai `lockStageScope` kandidat #27 (role per kind,
  * user aktif, assignment gudang aktif, FOR SHARE). Ditambah syarat pemilik batch,
- * sejalan dengan `readOwnedStaging` untuk SRS-51. Kebijakan final SRS-47/48 belum
- * tersedia; syarat pemilik bersifat fail-closed dan PROPOSED.
+ * sejalan dengan `readOwnedStaging` untuk SRS-51.
+ *
+ * Pemilik diperiksa lebih dulu: bukan pemilik → NOT_OWNER (404; cancel: dikonfirmasi Adam 11 Des;
+ * commit: menunggu konfirmasi Adam), sehingga keberadaan batch orang lain tidak terungkap
+ * lewat 403. Role/gudang/assignment yang tidak cocok → SCOPE_DENIED (403, dikonfirmasi Adam 11 Des).
  */
 export class PgCommitAuthorizer implements CommitAuthorizer<PgTx> {
-  async authorize(tx: PgTx, actor: CommitActor, batch: LockedBatch, _operation: ImportOperation): Promise<boolean> {
-    if (!STAGE_ROLES.includes(actor.role as StageActor['role'])) return false;
-    if (batch.created_by === null || batch.created_by !== actor.actor_id) return false;
+  async authorize(tx: PgTx, actor: CommitActor, batch: LockedBatch, _operation: ImportOperation): Promise<AuthorizationDecision> {
+    if (batch.created_by === null || batch.created_by !== actor.actor_id) return 'NOT_OWNER';
+    if (!STAGE_ROLES.includes(actor.role as StageActor['role'])) return 'SCOPE_DENIED';
     const stageActor: StageActor = {
       actor_id: actor.actor_id,
       role: actor.role as StageActor['role'],
       warehouse_ids: actor.warehouse_ids,
     };
     try {
-      // cutoff_id sengaja tidak dikirim: cutoff divalidasi saat staging/validasi, bukan saat commit.
+      // cutoff_id tidak dikirim di sini: cutoff dikunci terpisah oleh PgCutoffLock pada commit
+      // agar semua kegagalan cutoff menjadi CUTOFF_UNVERIFIED (meniru #77), bukan 403.
       await lockStageScope(tx, stageActor, { kind: batch.kind, warehouse_id: batch.warehouse_id, mode: batch.mode } as StageMetadata);
-      return true;
+      return 'ALLOWED';
     } catch (error) {
-      if (error instanceof StageError && error.code === 'ACCESS_DENIED') return false;
+      if (error instanceof StageError && error.code === 'ACCESS_DENIED') return 'SCOPE_DENIED';
+      // Pertahanan berlapis: jangan biarkan StageError cutoff bocor sebagai TRANSACTION_FAILED.
+      if (error instanceof StageError && error.code === 'CUTOFF_UNVERIFIED') throw new ImportCommitError('CUTOFF_UNVERIFIED');
       throw error;
+    }
+  }
+}
+
+/**
+ * Meniru `assertLockedCutoff` PR #77 (cutoff-lock.ts): kunci cutoff FOR SHARE, lalu cutoff
+ * tidak ditemukan, beda gudang, beda mode/bukan UJI, atau status bukan SIMULATED →
+ * CUTOFF_UNVERIFIED (HTTP 422, dikonfirmasi Adam 11 Des sebagai validation response). Berbeda dari #77: batch
+ * tanpa cutoff_id dilewati (keputusan PM 11 Des), sedangkan #77 menolak STOCK/COUNT tanpa cutoff.
+ */
+export class PgCutoffLock implements CutoffLock<PgTx> {
+  async assertLocked(tx: PgTx, batch: LockedBatch): Promise<void> {
+    if (batch.cutoff_id === null) return;
+    const result = await tx.query(
+      `SELECT warehouse_id, mode, status FROM cutoff_contexts WHERE id = $1 FOR SHARE`,
+      [batch.cutoff_id],
+    );
+    const row = result.rowCount === 1 ? result.rows[0] : null;
+    if (
+      row === null || String(row.warehouse_id) !== batch.warehouse_id ||
+      row.mode !== 'UJI' || row.mode !== batch.mode || row.status !== 'SIMULATED'
+    ) {
+      throw new ImportCommitError('CUTOFF_UNVERIFIED');
     }
   }
 }
@@ -339,6 +383,7 @@ export function createPgCommitDependencies(wiring: PgCommitWiring): CommitDepend
     ...createPgMutationDependencies(wiring),
     previews: wiring.previews,
     references: wiring.references,
+    cutoffs: new PgCutoffLock(),
     writers: wiring.writers,
     idempotency: new PgIdempotencyStore(),
   };

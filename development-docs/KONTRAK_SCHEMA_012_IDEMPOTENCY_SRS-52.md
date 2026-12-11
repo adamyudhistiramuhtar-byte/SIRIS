@@ -5,9 +5,9 @@
 | Issue | [SRS-52](https://adamyudhistiramuhtar.atlassian.net/browse/SRS-52) (T-18), parent SRS-6 / EPIC-03 |
 | UC terkait | UC-01, UC-02, UC-03, UC-09, UC-10 |
 | FR/NFR terkait | SOURCE REQUIRED (mengikuti deskripsi SRS-52); tidak ada ID FR/NFR baru |
-| Status dokumen | **PROPOSED — Fase A dan Fase B (revisi 0.4).** Dokumen ini adalah rancangan dan bukan keputusan final. File migrasi 012 berada di `database/migrations/proposed/` dan **belum diterapkan ke database mana pun**. Nomor 012 adalah reservasi nomor/modul dari Adam (komentar Jira SRS-38 nomor 10153 butir 5), bukan schema final. Butir bertanda **MENUNGGU ADAM** merujuk komentar Jira SRS-52 nomor 10198/10221 |
-| Tanggal | 25 November 2026 (0.1–0.2); 7 Desember 2026 (0.3); 8 Desember 2026 (0.4), Asia/Jakarta |
-| Baseline repo | Fase A: `origin/develop` @ `0ff9e4a` (migrasi 001–003). Fase B: kandidat stacked `bbc66f2` (`qa/staging-integrasi`, Adam) yang memuat migrasi 001–008, audit append-only, staging, dan guard transaksi `readOwnedStaging`; **belum merged ke develop** |
+| Status dokumen | **PROPOSED — Fase A dan Fase B (revisi 0.5).** Dokumen ini adalah rancangan dan bukan keputusan final. File migrasi 012 berada di `database/migrations/proposed/` dan **belum diterapkan ke database mana pun**. Nomor 012 adalah reservasi nomor/modul dari Adam (komentar Jira SRS-38 nomor 10153 butir 5), bukan schema final. Butir bertanda **MENUNGGU ADAM** merujuk komentar Jira SRS-52 nomor 10198/10221 |
+| Tanggal | 25 November 2026 (0.1–0.2); 7 Desember 2026 (0.3); 8 Desember 2026 (0.4); 11 Desember 2026 (0.5), Asia/Jakarta |
+| Baseline repo | Fase A: `origin/develop` @ `0ff9e4a` (migrasi 001–003). Fase B ditulis di atas kandidat stacked `bbc66f2` (`qa/staging-integrasi`, Adam) yang memuat migrasi 001–008, audit append-only, staging, dan guard transaksi `readOwnedStaging`; **belum merged ke develop**. Sejak revisi 0.5: `bbc66f2` = referensi historis; keputusan aktif mengikuti PMD-02 (#77 kandidat canonical, #71 direkonsiliasi forward-only). PMD-02 tercatat di `PM_DECISION_REGISTER.md` pada branch #77, bukan di branch ini |
 | Pemilik | Backend & Database (Dwi Rani Amelia); reviewer nonpenulis Adam dan Luthfi (deskripsi SRS-52) |
 
 ## 1. Sumber
@@ -222,7 +222,7 @@ Factory `createPgCommitDependencies` dan `createPgMutationDependencies` mewajibk
 | 3 | State C58-03, warning C58-04, expiry C58-05, retensi | MENUNGGU ADAM (butir 3) | Empat state 001; warning ditolak; expiry dari preview; retensi parameter wajib tanpa default |
 | 4 | Idempotency untuk cancel | MENUNGGU ADAM (butir 4) | Cancel tanpa key; pembatalan ulang ditolak |
 | 5 | Bentuk 012 (opsi A atau B) | **Arah dijawab 10215 butir 5** (additive, data 001 dipertahankan); alter vs tabel baru tetap PROPOSED | File PROPOSED additive di `database/migrations/proposed/` (§3), belum diterapkan |
-| 6 | Basis Fase B | **Dijawab 10215 butir 6** (stacked candidate ber-SHA) | Branch `feature/SRS-52-commit-idempotency-fase-b` = #46 + merge `bbc66f2` |
+| 6 | Basis Fase B | **Dijawab 10215 butir 6** (stacked candidate ber-SHA) | Branch `feature/SRS-52-commit-idempotency-fase-b` = #46 + merge `bbc66f2`. Revisi 0.5: `bbc66f2` = referensi historis; keputusan aktif mengikuti PMD-02 (#77 kandidat canonical, #71 direkonsiliasi forward-only) |
 | 7 | Sumber reference revision | MENUNGGU ADAM (butir 7); **tidak ditemukan** | Port `ReferenceRevisionReader` |
 | 8 | Audit untuk replay | **Belum ditanyakan**; tidak ditemukan keputusannya | Replay tidak menulis audit kedua |
 | 9 | State IN_PROGRESS DOC-07 vs record sukses saja | OPEN (10215 butir 9) | Hanya `SUCCEEDED`; konkurensi ditutup lock batch + unique index + READ COMMITTED (§4), menunggu konfirmasi |
@@ -246,7 +246,7 @@ Fase B (file migrasi 012 dan tes DB) dimulai setelah:
 
 Daftar tes DB tercatat sebagai `it.todo` pada `apps/api/src/tests/import-commit-db.todo.test.ts` (13 butir): perilaku migrasi 012, konkurensi dua koneksi, pemetaan 23505, COMMIT terputus, fault injection, audit atomik, commit vs cancel dengan `FOR UPDATE`, dan guard transaksi.
 
-**Status revisi 0.3.** Prasyarat 1 dan 2 terpenuhi melalui kandidat stacked `bbc66f2` (belum merged). Prasyarat 3 belum: file 012 ditulis sebagai PROPOSED dan menunggu review schema Adam/Luthfi. File `it.todo` di atas diganti oleh tes nyata:
+**Status revisi 0.3.** Prasyarat 1 dan 2 terpenuhi melalui kandidat stacked `bbc66f2` (belum merged; sejak revisi 0.5 `bbc66f2` = referensi historis; keputusan aktif mengikuti PMD-02 (#77 kandidat canonical, #71 direkonsiliasi forward-only)). Prasyarat 3 belum: file 012 ditulis sebagai PROPOSED dan menunggu review schema Adam/Luthfi. File `it.todo` di atas diganti oleh tes nyata:
 
 - `apps/api/src/tests/import-commit-pg-adapters.test.ts`: perilaku adapter dengan client palsu (bukan bukti PostgreSQL);
 - `tests/integration/imports/import-commit.test.ts`: PostgreSQL 16.6 UJI pada schema terisolasi `createUjiDatabase`, menerapkan 012 PROPOSED hanya ke schema uji itu. Di-skip tanpa `DATABASE_URL`/`DATABASE_MIGRATION_URL`.
@@ -309,3 +309,4 @@ SRS-52 **belum selesai**: Definition of Done memerlukan implementasi DB, integra
 | 0.2 | 2026-11-25 | Cabut klaim "reference revision terikat melalui `preview_fingerprint`" dan catat fakta fingerprint PR #54 @ `ab91423` (§4); tambah adapter `PreviewReader` untuk bentuk #54 (§6); tambah penolakan ACTUAL eksplisit dengan placeholder `MODE_NOT_ENABLED` (§5); tambah tes kontrak P2/P4/P5/P9 sebagai `it.todo`; butir terbuka 11–15 (§7); perbarui §9 | Belum ada; seluruh isi PROPOSED |
 | 0.3 | 2026-12-07 | Fase B di atas kandidat `bbc66f2`: file migrasi PROPOSED 012 additive (§3), penjelasan konkurensi tanpa IN_PROGRESS (§4), adapter PostgreSQL (§6), butir 2/5/6 dijawab dan butir baru 16–18 (§7), status prasyarat (§8), verifikasi statis Fase B (§9). Izin menulis file 012 di feature branch: Dwi, 7 Des 2026 | Belum ada review nonpenulis; seluruh isi PROPOSED |
 | 0.4 | 2026-12-08 | `PgUnitOfWork` memeriksa command tag COMMIT: jawaban `ROLLBACK` menjadi `TransactionRolledBackError` (rollback pasti), bukan sukses (§6); tes unit fake client dan satu kasus PostgreSQL (ditulis, NOT RUN) | Belum ada review nonpenulis; seluruh isi PROPOSED |
+| 0.5 | 2026-12-11 | Dokumen saja (keputusan PM Adam 11 Des 22.48): rujukan `bbc66f2` sebagai baseline diganti menjadi referensi historis; keputusan aktif mengikuti PMD-02 (#77 kandidat canonical, #71 direkonsiliasi forward-only). Isi kontrak, file SQL 012, dan kode tidak berubah | Belum ada review nonpenulis; seluruh isi PROPOSED |

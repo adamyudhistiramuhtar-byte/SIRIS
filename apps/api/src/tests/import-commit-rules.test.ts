@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ImportCommitError, IMPORT_COMMIT_HTTP_STATUS, isImportCommitError } from '../modules/import-commit/commit-errors.js';
-import { assertCanCancel, assertCanCommit, assertRetentionMs, decideIdempotency, isPreviewExpired } from '../modules/import-commit/commit-rules.js';
+import { assertAuthorized, assertCanCancel, assertCanCommit, assertRetentionMs, decideIdempotency, isPreviewExpired } from '../modules/import-commit/commit-rules.js';
 import {
   IDEMPOTENCY_KEY_MAX_LENGTH,
   REQUEST_HASH_VERSION,
@@ -102,6 +102,30 @@ describe('SRS-52 guard state batch (domain 001, C58-03 masih OPEN)', () => {
   });
 });
 
+describe('SRS-52 preview_state (PM 11 Des, #77 batch-status.ts)', () => {
+  it.each([
+    ['VALIDATED', 'VALID', 'NONE'],
+    ['VALIDATED', 'INVALID', 'STATE_CONFLICT'],
+    ['VALIDATED', null, 'NONE'],
+    ['VALIDATED', undefined, 'NONE'],
+    ['STAGED', 'VALID', 'STATE_CONFLICT'],
+    ['COMMITTED', 'INVALID', 'STATE_CONFLICT'],
+  ] as const)('state %s + preview_state %s → %s', (state, previewState, expected) => {
+    expect(codeOf(() => assertCanCommit(state, previewState))).toBe(expected);
+  });
+});
+
+describe('SRS-52 keputusan otorisasi (PM 11 Des)', () => {
+  it.each([
+    ['ALLOWED', 'NONE'],
+    ['NOT_OWNER', 'NOT_FOUND'],
+    ['SCOPE_DENIED', 'FORBIDDEN'],
+    ['TIDAK_DIKENAL', 'FORBIDDEN'],
+  ])('%s → %s', (decision, expected) => {
+    expect(codeOf(() => assertAuthorized(decision))).toBe(expected);
+  });
+});
+
 describe('SRS-52 batas expiry preview (jam server >= expires_at)', () => {
   const expires = new Date('2026-11-25T10:30:00.000+07:00');
   it.each([
@@ -128,6 +152,10 @@ describe('SRS-52 error domain', () => {
     expect(error.message).toBe('IDEMPOTENCY_CONFLICT');
     expect('cause' in error).toBe(false);
     expect(IMPORT_COMMIT_HTTP_STATUS.PREVIEW_EXPIRED).toBe(410);
+    expect(IMPORT_COMMIT_HTTP_STATUS.STATE_CONFLICT).toBe(409);
+    expect(IMPORT_COMMIT_HTTP_STATUS.WARNING_ACKNOWLEDGEMENT_OPEN).toBe(422);
+    expect(IMPORT_COMMIT_HTTP_STATUS.MODE_NOT_ENABLED).toBe(422);
+    expect(IMPORT_COMMIT_HTTP_STATUS.CUTOFF_UNVERIFIED).toBe(422);
     expect(isImportCommitError(Object.assign(new Error('x'), { code: 'IDEMPOTENCY_CONFLICT' }))).toBe(false);
   });
 });

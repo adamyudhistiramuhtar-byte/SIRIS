@@ -25,6 +25,18 @@ export interface LockedBatch {
   mode: ImportMode;
   state: string;
   created_by: string | null;
+  /**
+   * Cutoff yang terikat ke batch (import_batches.cutoff_id). Kolom ini ada pada rantai
+   * stacked lokal (006) dan rantai kanonik #77 (005), belum ada di develop (001–003).
+   * Null tetap boleh (keputusan PM 11 Des).
+   */
+  cutoff_id: string | null;
+  /**
+   * import_batches.preview_state (rantai kanonik #77, migrasi 005). Opsional: kolom ini belum
+   * ada di rantai lokal, sehingga PgBatchStore belum membacanya sampai rebase ke #77.
+   * Status DB tetap VALIDATED; 'INVALID' ditolak STATE_CONFLICT (keputusan PM 11 Des).
+   */
+  preview_state?: 'VALID' | 'INVALID' | null;
 }
 
 export interface BatchStore<Tx> {
@@ -34,9 +46,26 @@ export interface BatchStore<Tx> {
   markCancelled(tx: Tx, batchId: string, at: Date): Promise<void>;
 }
 
+/**
+ * Hasil otorisasi ulang. Aktor yang bukan pemilik batch mendapat NOT_OWNER (respons 404, batch
+ * disembunyikan; cancel: dikonfirmasi Adam 11 Des; commit: menunggu konfirmasi Adam);
+ * role/gudang/assignment yang tidak cocok mendapat SCOPE_DENIED (respons 403, dikonfirmasi Adam 11 Des).
+ */
+export type AuthorizationDecision = 'ALLOWED' | 'NOT_OWNER' | 'SCOPE_DENIED';
+
 /** Mengulang pemeriksaan sesi/role/assignment di dalam transaksi (SRS-47/48). */
 export interface CommitAuthorizer<Tx> {
-  authorize(tx: Tx, actor: CommitActor, batch: LockedBatch, operation: ImportOperation): Promise<boolean>;
+  authorize(tx: Tx, actor: CommitActor, batch: LockedBatch, operation: ImportOperation): Promise<AuthorizationDecision>;
+}
+
+/**
+ * Mengunci ulang cutoff batch di dalam transaksi commit (DOC-08 §Commit "cek ulang referensi
+ * terkunci", DOC-07 §Integritas lintas tabel). Meniru `assertLockedCutoff` PR #77: cutoff
+ * dikunci FOR SHARE lalu gudang, mode, dan status SIMULATED diperiksa. Gagal →
+ * ImportCommitError CUTOFF_UNVERIFIED. Batch tanpa cutoff_id dilewati.
+ */
+export interface CutoffLock<Tx> {
+  assertLocked(tx: Tx, batch: LockedBatch): Promise<void>;
 }
 
 /** Snapshot preview dari SRS-51. Bentuk final mengikuti kontrak SRS-51 yang belum tersedia. */
@@ -109,13 +138,26 @@ export interface IdempotencyStore<Tx> {
 }
 
 /**
- * reason_code dibatasi ke nilai yang SUDAH ADA pada allowlist audit-event #22; tidak ada kode
- * baru (10198 butir 1). Penolakan bisnis yang tidak punya padanan tepat di allowlist
+ * reason_code dibatasi ke allowlist audit-event #22. Enam kode bisnis SRS-52
  * (IDEMPOTENCY_CONFLICT, PREVIEW_CHANGED, PREVIEW_EXPIRED, STATE_CONFLICT,
- * WARNING_ACKNOWLEDGEMENT_OPEN, MODE_NOT_ENABLED) dicatat tanpa reason_code, bukan dengan
- * kode yang salah secara semantik.
+ * WARNING_ACKNOWLEDGEMENT_OPEN, MODE_NOT_ENABLED) masuk allowlist dengan string persis
+ * (keputusan PM 11 Des). TRANSACTION_OUTCOME_UNKNOWN tidak ada di allowlist dan tidak diaudit.
+ * CUTOFF_UNVERIFIED sengaja tidak termasuk: error API 422, bukan reason_code audit jalur #71
+ * (keputusan Adam 11 Des 22:48; pemakaiannya sebagai reason_code masih keputusan terbuka).
+ * reason_code tetap di context_safe; lokasi kanonik belum diputuskan.
  */
-export type CommitAuditReason = 'TRANSACTION_FAILED' | 'ACCESS_DENIED' | 'USER_CANCELLED' | 'SOURCE_REQUIRED' | 'DATABASE_UNAVAILABLE';
+export type CommitAuditReason =
+  | 'TRANSACTION_FAILED'
+  | 'ACCESS_DENIED'
+  | 'USER_CANCELLED'
+  | 'SOURCE_REQUIRED'
+  | 'DATABASE_UNAVAILABLE'
+  | 'IDEMPOTENCY_CONFLICT'
+  | 'PREVIEW_CHANGED'
+  | 'PREVIEW_EXPIRED'
+  | 'STATE_CONFLICT'
+  | 'WARNING_ACKNOWLEDGEMENT_OPEN'
+  | 'MODE_NOT_ENABLED';
 
 export interface CommitAuditEvent {
   action: ImportOperation;

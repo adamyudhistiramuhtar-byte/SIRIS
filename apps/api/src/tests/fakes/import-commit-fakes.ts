@@ -10,11 +10,13 @@
 import {
   IdempotencyKeyTakenError,
   UnitOfWorkOutcomeUnknownError,
+  type AuthorizationDecision,
   type BatchStore,
   type CommitActor,
   type CommitAuditEvent,
   type CommitAuditWriter,
   type CommitAuthorizer,
+  type CutoffLock,
   type DomainCommitWriter,
   type IdempotencyStore,
   type ImportKind,
@@ -26,6 +28,7 @@ import {
   type StoredIdempotency,
   type UnitOfWork,
 } from '../../modules/import-commit/commit-ports.js';
+import { ImportCommitError } from '../../modules/import-commit/commit-errors.js';
 
 export type FaultStep =
   | 'batch.lock'
@@ -33,6 +36,7 @@ export type FaultStep =
   | 'authorize'
   | 'preview.read'
   | 'reference.current'
+  | 'cutoff.lock'
   | 'domain.write'
   | 'audit.append'
   | 'batch.mark'
@@ -40,7 +44,7 @@ export type FaultStep =
 
 export const FAULT_STEPS: readonly FaultStep[] = [
   'batch.lock', 'idempotency.find', 'authorize', 'preview.read', 'reference.current',
-  'domain.write', 'audit.append', 'batch.mark', 'idempotency.insert',
+  'cutoff.lock', 'domain.write', 'audit.append', 'batch.mark', 'idempotency.insert',
 ];
 
 /** Sentinel yang meniru pesan driver privat; tes memastikan ia tidak pernah bocor. */
@@ -79,8 +83,12 @@ export class FakeImportDatabase {
   commitFault: 'lost-after-apply' | 'lost-before-apply' | null = null;
   auditAfterRollbackFails = false;
   idempotencyTakenOnInsert = false;
-  authorizeResult = true;
+  /** Keputusan untuk pemilik batch; bukan pemilik selalu NOT_OWNER seperti adapter PG. */
+  authorizeDecision: AuthorizationDecision = 'ALLOWED';
   referenceRevision = 'REF-UJI-1';
+  /** false meniru PgCutoffLock yang menolak (tidak ditemukan, beda gudang/mode, bukan SIMULATED). */
+  cutoffVerified = true;
+  cutoffChecked: (string | null)[] = [];
   preview: PreviewSnapshot | null = null;
   writerCalls = 0;
   calls: string[] = [];
@@ -158,9 +166,10 @@ export class FakeImportDatabase {
   };
 
   readonly authorizer: CommitAuthorizer<FakeTx> = {
-    authorize: async () => {
+    authorize: async (_tx, actor, batch) => {
       this.fault('authorize');
-      return this.authorizeResult;
+      if (batch.created_by !== actor.actor_id) return 'NOT_OWNER';
+      return this.authorizeDecision;
     },
   };
 
@@ -175,6 +184,14 @@ export class FakeImportDatabase {
     current: async () => {
       this.fault('reference.current');
       return this.referenceRevision;
+    },
+  };
+
+  readonly cutoffs: CutoffLock<FakeTx> = {
+    assertLocked: async (_tx, batch) => {
+      this.fault('cutoff.lock');
+      this.cutoffChecked.push(batch.cutoff_id);
+      if (batch.cutoff_id !== null && !this.cutoffVerified) throw new ImportCommitError('CUTOFF_UNVERIFIED');
     },
   };
 
@@ -251,6 +268,7 @@ export function ujiBatch(overrides: Partial<LockedBatch> = {}): LockedBatch {
     mode: 'UJI',
     state: 'VALIDATED',
     created_by: UJI_ACTOR.actor_id,
+    cutoff_id: null,
     ...overrides,
   };
 }

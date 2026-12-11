@@ -6,13 +6,18 @@
  * FORBIDDEN (403), TRANSACTION_FAILED (500). BAD_REQUEST (400) dan NOT_FOUND (404)
  * mengikuti AppError yang sudah ada.
  *
- * Kode PLACEHOLDER (belum ada di katalog; menunggu keputusan Adam, komentar Jira
- * SRS-52 nomor 10198 butir 1 dan 3): STATE_CONFLICT, WARNING_ACKNOWLEDGEMENT_OPEN,
- * SOURCE_REQUIRED, TRANSACTION_OUTCOME_UNKNOWN.
+ * Kode resmi SRS-52 (keputusan PM 11 Des; belum tercermin di katalog DOC-08):
+ * STATE_CONFLICT (409), WARNING_ACKNOWLEDGEMENT_OPEN (422), MODE_NOT_ENABLED (422,
+ * penolakan ACTUAL pada commit dan cancel).
  *
- * MODE_NOT_ENABLED (422) juga PLACEHOLDER: belum ada di katalog DOC-08. Nama dan status
- * HTTP meniru penolakan ACTUAL pada PR #54 (preview SRS-51) dan alasan sesi web, tetapi
- * kode final penolakan ACTUAL masih menunggu keputusan Adam (komentar Jira SRS-52 nomor 10221).
+ * Kode PLACEHOLDER (belum ada di katalog; menunggu keputusan Adam, komentar Jira
+ * SRS-52 nomor 10198 butir 1 dan 3): SOURCE_REQUIRED, TRANSACTION_OUTCOME_UNKNOWN.
+ *
+ * CUTOFF_UNVERIFIED (422) meniru PR #77: `cutoff-lock.ts` melempar AppError 422
+ * CUTOFF_UNVERIFIED untuk cutoff yang tidak ditemukan, beda gudang/mode, atau bukan
+ * SIMULATED. Status 422 dikonfirmasi Adam 11 Des sebagai validation response. Kode ini belum
+ * ada di katalog DOC-08. Berbeda dari `domain-commit.ts` #77, jalur ini tidak memakai
+ * CUTOFF_UNVERIFIED sebagai reason_code audit (keputusan Adam 11 Des 22.48; masih terbuka).
  *
  * Error ini sengaja tidak pernah membawa `cause` atau pesan driver. Message hanya
  * berisi kode konstan sehingga aman bila tidak sengaja dicetak.
@@ -28,6 +33,7 @@ export type ImportCommitErrorCode =
   | 'WARNING_ACKNOWLEDGEMENT_OPEN'
   | 'SOURCE_REQUIRED'
   | 'MODE_NOT_ENABLED'
+  | 'CUTOFF_UNVERIFIED'
   | 'TRANSACTION_FAILED'
   | 'TRANSACTION_OUTCOME_UNKNOWN';
 
@@ -43,6 +49,7 @@ export const IMPORT_COMMIT_HTTP_STATUS: Readonly<Record<ImportCommitErrorCode, n
   WARNING_ACKNOWLEDGEMENT_OPEN: 422,
   SOURCE_REQUIRED: 422,
   MODE_NOT_ENABLED: 422,
+  CUTOFF_UNVERIFIED: 422,
   TRANSACTION_FAILED: 500,
   TRANSACTION_OUTCOME_UNKNOWN: 500,
 });
