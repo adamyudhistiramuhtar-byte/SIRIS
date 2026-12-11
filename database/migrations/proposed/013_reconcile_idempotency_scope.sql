@@ -46,3 +46,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_idempotency_actor_action_key_partial
 -- Perlu ditulis ulang: hilangkan keharusan UNIQUE global, selaraskan status
 -- COMPLETED/IN_PROGRESS dengan SUCCEEDED, dan tambahkan request_hash/batch_id
 -- melalui migrasi forward-only terpisah setelah keputusan.
+
+-- Temuan review Phase 7 (Rendah): actor_id nullable membuat UNIQUE actor-scoped
+-- tidak menegakkan apa pun untuk baris baru dengan actor NULL. 010 sudah
+-- diterapkan dan tidak boleh diubah; proposal ini menambah penjaga forward-only
+-- untuk baris BARU. NOT VALID menjaga baris historis yang mungkin sudah NULL;
+-- VALIDATE hanya boleh dijalankan setelah inventaris data dan persetujuan
+-- schema owner.
+DO $actor_guard$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conrelid = 'idempotency_records'::regclass
+          AND conname = 'ck_idempotency_actor_required'
+    ) THEN
+        ALTER TABLE idempotency_records
+            ADD CONSTRAINT ck_idempotency_actor_required
+            CHECK (actor_id IS NOT NULL) NOT VALID;
+    END IF;
+END
+$actor_guard$;

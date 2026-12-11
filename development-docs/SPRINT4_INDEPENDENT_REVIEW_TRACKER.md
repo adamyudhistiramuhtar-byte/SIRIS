@@ -1,11 +1,11 @@
 # Sprint 4 — Independent Review Tracker
 
-Tanggal: 12 Desember 2026
+Tanggal: 11 Desember 2026 (diperbarui Phase 7)
 PR: #77 · Branch: `feature/adam-sprint4-vertical-integration`
-Head kode terverifikasi: `ae7dadd` · Tip PR saat pencatatan: `e129f70`
+Head kode terverifikasi: `fe1eee4` · Tip PR: `2c10a37`
 
-> Status Phase 5 terbaru: lihat `SPRINT4_INDEPENDENT_REVIEW_STATUS.md`
-> (commit kode `fe1eee4`, 0 review, `REVIEW_PENDING`).
+> Status aktual: 1 review `CHANGES_REQUESTED` dari `dwiraniameru-source`;
+> 0 approval. Dokumen rinci: `SPRINT4_INDEPENDENT_REVIEW_CLOSURE.md`.
 
 ## 1. Status GitHub aktual
 
@@ -13,11 +13,11 @@ Head kode terverifikasi: `ae7dadd` · Tip PR saat pencatatan: `e129f70`
 | --- | --- |
 | State | `open` (non-draft) |
 | Mergeable | `true`, `mergeable_state=clean` |
-| Commit / file | 52 / 171 (kode `ae7dadd` + 6 dokumen Phase 4) |
-| Review terkirim | **0** |
+| Commit / file | 60 / 197 (tip `2c10a37`) |
+| Review terkirim | **1 — `CHANGES_REQUESTED`** |
 | Komentar review | 0 |
-| Reviewer diminta | `Yunaaaaa13`, `vassellenha`, `dwiraniameru-source` |
-| CI `ae7dadd` | `application-ci` success; `repository-checks` success |
+| Reviewer diminta tersisa | `Yunaaaaa13`, `vassellenha` |
+| CI `2c10a37` | `application-ci` success; `repository-checks` success |
 
 Tidak ada approval yang dibuat/diklaim oleh agent. Agent tidak memiliki kredensial tulis GitHub;
 review dan merge harus dilakukan reviewer manusia.
@@ -64,9 +64,13 @@ review dan merge harus dilakukan reviewer manusia.
 
 | ID | Sumber | Severity | Status |
 | --- | --- | --- | --- |
-| — | Belum ada review terkirim | — | Tidak ada temuan |
+| R-01 | `dwiraniameru-source` | Blocker | Rantai migrasi #77/#71; terbuka |
+| R-02 | `dwiraniameru-source` | Tinggi | `reason_code`/`context_safe` + fingerprint; terbuka |
+| R-03 | `dwiraniameru-source` | Sedang | CI tes migrasi skip; dikoreksi pada `2c10a37` |
+| R-04 | `dwiraniameru-source` | Rendah | UNIQUE actor NULL; mitigasi proposal `013` |
+| R-05 | `dwiraniameru-source` | Rendah | Line ending hash; selesai |
 
-Bila temuan masuk: klasifikasikan P0–P3, petakan ke file/requirement, perbaiki, tambah regresi,
+Temuan sudah masuk: klasifikasikan P0–P3, petakan ke file/requirement, perbaiki, tambah regresi,
 lalu minta re-review. Jangan menyatakan approval tanpa bukti GitHub.
 
 ## 4. Gate merge
@@ -76,4 +80,4 @@ lalu minta re-review. Jangan menyatakan approval tanpa bukti GitHub.
 - [ ] CI hijau pada SHA final yang akan di-merge.
 - [ ] Tidak ada force-push/rewrite setelah review.
 
-Sampai gate terpenuhi: **REVIEW_PENDING / NOT MERGEABLE BY POLICY**.
+Sampai gate terpenuhi: **CHANGES_REQUESTED / NOT MERGEABLE BY POLICY**.

@@ -1,9 +1,11 @@
 # Laporan Deployment Staging Sprint 4
 
-Tanggal: 11 Desember 2026
+Tanggal: 11 Desember 2026 (diperbarui Phase 7)
 Status: **`STAGING_PREPARED`**
 Deployment: **TIDAK DILAKUKAN**
 Acceptance: **TIDAK DILAKUKAN**
+Review PR #77: **`CHANGES_REQUESTED`**
+HEAD PR saat update: `2c10a37`
 
 ## 1. Keputusan
 
@@ -24,6 +26,7 @@ Localhost dan E2E lokal **bukan** staging.
 | Preflight script | Ada, read-only, tidak mencetak rahasia |
 | Build artifact | Ada secara lokal (`fe1eee4`) |
 | Migrasi | `001`–`011` terverifikasi lokal |
+| CI | Sukses pada `2c10a37`; tes migrasi berjalan |
 
 ## 3. Blocker
 
@@ -34,7 +37,7 @@ Localhost dan E2E lokal **bukan** staging.
 | PostgreSQL staging | Tidak ada | Migrasi/DB staging belum ada |
 | Secret manager | Tidak ada | Kredensial tidak boleh dikarang |
 | Otorisasi PM | Tidak ada | Deployment tidak sah |
-| Review independen | 0 review | Gate rilis gagal |
+| Review independen | 1 `CHANGES_REQUESTED`, 0 approval | Gate rilis gagal |
 | PR #71 | `SCHEMA_RECONCILIATION_PENDING` | Lineage belum disetujui |
 | Auth UJI production-like | `NODE_ENV=production` menolak auth UJI | Alur terautentikasi perlu keputusan PM |
 | Batas impor | Default 0 | Uji impor staging perlu nilai UJI disetujui |
@@ -95,7 +98,14 @@ staging siap atau diizinkan.
 - Jangan reset database staging aktif tanpa persetujuan.
 - Jangan memakai kredensial atau data production.
 
-## 8. Keputusan Akhir
+## 8. Catatan Phase 7
+
+Phase 7 tidak mengubah keputusan staging. CI sudah menjalankan tes migrasi pada
+PostgreSQL 16.6, tetapi gate review masih `CHANGES_REQUESTED` dan blocker
+migrasi #77/#71 belum ditutup. Deployment tetap tidak sah sampai review,
+keputusan skema, dan otorisasi staging terpenuhi.
+
+## 9. Keputusan Akhir
 
 Deployment staging **tidak dijalankan**. Status yang sah adalah
 `STAGING_PREPARED`; bukan `STAGING_DEPLOYED_PENDING_ACCEPTANCE` dan bukan

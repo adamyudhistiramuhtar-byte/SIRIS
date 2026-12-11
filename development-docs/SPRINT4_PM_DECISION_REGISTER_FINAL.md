@@ -53,9 +53,11 @@ Legenda status implementasi: `PM_DECIDED`, `IMPLEMENTATION_IN_PROGRESS`, `IMPLEM
 - **Implementation status:** `IMPLEMENTATION_IN_PROGRESS`.
 - **Test evidence:** Ledger 11 baris + checksum; `migrations.test.ts` 13/13; laporan
   `SPRINT4_MIGRATION_GOVERNANCE_REPORT.md`.
-- **Review status:** PENDING (schema owner, `dwiraniameru-source`).
-- **Remaining blocker:** Rekonsiliasi eksekusi PR #71 (rebasing/forward-only) belum di-merge;
-  memerlukan review schema owner. Tidak ada operasi destruktif.
+- **Review status:** `CHANGES_REQUESTED` (schema owner, `dwiraniameru-source`,
+  review `6295986646`).
+- **Remaining blocker:** Blocker rantai migrasi #77/#71, `reason_code` vs
+  `context_safe`, dan fingerprint audit. Rekonsiliasi harus forward-only dan
+  disetujui schema owner; tidak ada operasi destruktif.
 
 ## PMD-03 — Audit Denial Reason Codes
 

@@ -5,6 +5,10 @@ Baseline Phase 6: `f761d07`
 Kode terverifikasi: `fe1eee4`
 Base: `develop` (`cf83dc4`)
 
+> Catatan Phase 7: angka pada dokumen ini adalah bukti Phase 6. Tes terbaru
+> menjadi 493 lulus/1 skip dan CI sukses pada `2c10a37`; lihat addendum di
+> bawah. Review aktual adalah 1 `CHANGES_REQUESTED`, bukan 0.
+
 ## 1. Prinsip
 
 Bukti historis tidak ditimpa. Hasil Phase 6 dijalankan ulang dan dicatat
@@ -87,7 +91,22 @@ menggantikan review manusia.
 | Review | 0 | 0 |
 | Staging | Belum | Belum |
 
-## 8. Kesimpulan
+## 8. Addendum Phase 7
+
+| Pemeriksaan | Hasil | Sifat |
+| --- | --- | --- |
+| `npm test` | 493 lulus, 1 skip | Lokal, Phase 7 |
+| Suite database | 18/18 | Lokal, Phase 7 |
+| `migration-sequence.test.ts` | 5/5 | Lokal, Phase 7 |
+| CI migrasi | Berjalan, tidak skip | Remote, `2c10a37` |
+| CI lengkap | `application-ci` + `repository-checks` sukses | Remote, `2c10a37` |
+| Line ending | LF + tes | Lokal/CI |
+| Review | 1 `CHANGES_REQUESTED`, 0 approval | GitHub |
+
+Koreksi CI/line ending tidak menutup blocker migrasi #77/#71 atau temuan
+`reason_code`/fingerprint. Staging tetap tidak dijalankan.
+
+## 9. Kesimpulan
 
 Bukti teknis konsisten dan dapat direproduksi secara lokal serta di CI. Namun
 bukti ini belum memenuhi gate review independen, rekonsiliasi skema PR #71, dan

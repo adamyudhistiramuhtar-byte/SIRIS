@@ -2,8 +2,13 @@
 
 Tanggal: 11 Desember 2026
 Commit kode: `fe1eee4`
-Status review: **BELUM ADA REVIEW**
-Status rekonsiliasi PR #71: **SCHEMA_RECONCILIATION_PENDING**
+Head PR Phase 7: `2c10a37`
+Status review: **`CHANGES_REQUESTED`** (review id `6295986646`)
+Status rekonsiliasi PR #71: **`SCHEMA_RECONCILIATION_PENDING`**
+
+> Review database sudah masuk. Temuan blocker/high/medium/low dan status
+> koreksinya ada di `SPRINT4_INDEPENDENT_REVIEW_CLOSURE.md`. Paket ini tidak
+> menggantikan submission GitHub.
 
 ## 1. Tujuan
 
@@ -34,7 +39,7 @@ Usulan: `database/migrations/proposed/013_reconcile_idempotency_scope.sql`
 | --- | --- | --- |
 | Imutabilitas | Semua `001`–`011` | Apakah ada file lama yang berubah? Checksum harus cocok |
 | Urutan | `tests/integration/database/migration-sequence.test.ts` | Unik, berurutan, proposed tidak menabrak root |
-| Fresh DB | `tests/integration/database/migrations.test.ts` | 13/13 lulus |
+| Fresh DB | `tests/integration/database/migrations.test.ts` | 11/11 migrasi, 13 tabel |
 | Ledger | `siris_schema_migrations` | 11 baris, 0 drift, 0 hilang |
 | Audit | `008`, `009`, `011` | Append-only, historis `NULL`, constraint valid |
 | Idempotency | `010`, `proposed/013` | Scope actor/action/key dan replay |
@@ -42,6 +47,20 @@ Usulan: `database/migrations/proposed/013_reconcile_idempotency_scope.sql`
 | Runtime | role `siris_app` | Non-superuser, CREATE ditolak `42501` |
 
 ## 4. Temuan yang Harus Divalidasi
+
+Temuan review aktual (Phase 7):
+
+1. **Blocker:** rantai #77/#71 tabrakan dua arah; S2/S3/S5 gagal atau
+   mempertahankan bentuk audit yang salah secara diam-diam. `008`/`009` tidak
+   boleh diedit karena sudah diterapkan.
+2. **Tinggi:** `reason_code` vs `context_safe`; fingerprint audit #71 drift.
+3. **Sedang:** CI tes migrasi skip — sudah dikoreksi pada `2c10a37`.
+4. **Rendah:** UNIQUE actor NULL — dimitigasi di proposal `013`, belum
+   diterapkan.
+5. **Rendah:** line ending hash — sudah dikoreksi dengan `.gitattributes` dan
+   tes.
+
+Temuan internal yang tetap harus divalidasi:
 
 1. `proposed/012` PR #71 mensyaratkan UNIQUE global
    `idempotency_records_idempotency_key_key`; kanonik `010` menghapusnya.

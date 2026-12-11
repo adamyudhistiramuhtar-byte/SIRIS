@@ -1,26 +1,28 @@
 # Serah Terima Final Sprint 4
 
-Tanggal: 11 Desember 2026
+Tanggal: 11 Desember 2026 (diperbarui Phase 7)
 Branch: `feature/adam-sprint4-vertical-integration`
-Baseline Phase 6: `f761d07`
-Kode terverifikasi: `fe1eee4`
+Head kode/CI Phase 7: `2c10a37` (dokumen Phase 7 ditambahkan setelahnya)
+Kode runtime terverifikasi: `fe1eee4`
 PR: #77
+Review: **`CHANGES_REQUESTED`**
 Status: **`SPRINT4_PARTIAL_BLOCKED`**
 
 ## 1. Ringkasan
 
 Sprint 4 terimplementasi dan terverifikasi secara lokal/CI untuk PMD-01,
 PMD-03, PMD-04, PMD-05, dan PMD-06. Migrasi `001`–`011` terverifikasi.
-Namun Sprint 4 **belum selesai**: review independen 0, PR #71 belum
-direkonsiliasi, dan staging belum dideploy/diterima.
+Namun Sprint 4 **belum selesai**: review database berstatus
+`CHANGES_REQUESTED`, PR #71 belum direkonsiliasi, dan staging belum
+dideploy/diterima.
 
 ## 2. Status Ringkas
 
 | Dimensi | Status |
 | --- | --- |
 | Implementasi | `IMPLEMENTED_VERIFIED` untuk PMD-01/03/04/05/06 |
-| Review | `REVIEW_PENDING` |
-| PR #71 | `SCHEMA_RECONCILIATION_PENDING` |
+| Review | `CHANGES_REQUESTED` (1 review, 0 approval) |
+| PR #71 | `SCHEMA_RECONCILIATION_PENDING` (ditolak apa adanya) |
 | Staging | `STAGING_PREPARED` |
 | Acceptance | Tidak dijalankan |
 | RC | Tidak diterbitkan |
@@ -28,32 +30,40 @@ direkonsiliasi, dan staging belum dideploy/diterima.
 
 ## 3. Bukti Utama
 
-- Tes: 492 lulus, 1 skip; DB 18/18; PG opt-in 1/1.
+- Tes: 493 lulus, 1 skip; DB 18/18; PG opt-in 1/1.
 - E2E lokal: 11/11; 0 pageerror, 0 failed request, 0 HTTP 5xx.
 - Build: web `180e216704117ee6`; API `3b02e29ddab80133`.
 - Migrasi: 11/11; ledger 11 baris; checksum 0 drift; audit append-only.
 - Runtime: `siris_app`, non-superuser, CREATE ditolak `42501`.
-- CI: `application-ci` dan `repository-checks` sukses pada `f761d07`.
-- Review: 0.
+- CI: `application-ci` dan `repository-checks` sukses pada `2c10a37`; tes
+  migrasi berjalan dengan PostgreSQL 16.6.
+- Review: 1 `CHANGES_REQUESTED` (`dwiraniameru-source`), 0 approval.
 
 ## 4. Keputusan yang Belum Ada
 
-1. Approval reviewer independen pada SHA kode terbaru.
-2. Keputusan schema owner untuk PR #71 (`004`–`008`, `proposed/012`).
-3. Otorisasi PM untuk staging dan data UJI.
-4. Keputusan auth UJI pada staging production-like.
-5. Otorisasi batas impor/TTL staging.
+1. Penutupan `Request changes`: blocker rantai migrasi #77/#71 dan temuan
+   `reason_code`/fingerprint.
+2. Approval reviewer independen pada SHA kode terbaru.
+3. Keputusan schema owner untuk PR #71 (`004`–`008`, `proposed/012`) dan tes
+   upgrade #71.
+4. Otorisasi PM untuk staging dan data UJI.
+5. Keputusan auth UJI pada staging production-like.
+6. Otorisasi batas impor/TTL staging, serta akses tulis GitHub untuk
+   memperbarui deskripsi dan meminta re-review.
 
 ## 5. Langkah Berikutnya
 
-1. Minta `Yunaaaaa13`, `dwiraniameru-source`, dan `vassellenha` mengirim review
-   GitHub memakai paket di `development-docs/review-packets/`.
-2. Tindak lanjuti temuan review di branch ini; tambah tes regresi; push; CI.
-3. Schema owner memilih Opsi A/B/C pada
-   `SPRINT4_PR71_SCHEMA_RECONCILIATION.md`; jangan menerapkan `012`.
-4. Setelah review dan skema disetujui, provision staging dan deploy.
-5. Jalankan acceptance staging; jangan memakai E2E lokal sebagai bukti staging.
-6. Terbitkan RC hanya setelah gate `SPRINT4_RELEASE_CANDIDATE_REPORT.md`
+1. Schema owner memutuskan rantai migrasi/fingerprint pada
+   `SPRINT4_PR71_SCHEMA_DECISION.md`; jangan menerapkan `012`/`013` atau
+   mengedit `008`/`010`.
+2. Pemilik PR #71 menyiapkan migrasi pengganti forward-only dan tes S1/S3/S5
+   serta INSERT kedua repository audit.
+3. Maintainer dengan akses tulis memperbarui deskripsi PR dan meminta
+   re-review; `Yunaaaaa13`/`vassellenha` diminta review memakai paket.
+4. Setelah semua temuan ditutup dan approval ada, jalankan CI final.
+5. Setelah review dan skema disetujui, provision staging dan deploy.
+6. Jalankan acceptance staging; jangan memakai E2E lokal sebagai bukti staging.
+7. Terbitkan RC hanya setelah gate `SPRINT4_RELEASE_CANDIDATE_REPORT.md`
    terpenuhi.
 
 ## 6. Perintah Penting
@@ -76,8 +86,12 @@ bash deploy/staging-templates/preflight.sh
 | Kebutuhan | Lokasi |
 | --- | --- |
 | Bukti Phase 6 | `SPRINT4_PHASE6_EXECUTION_REPORT.md` |
+| Bukti Phase 7 | `SPRINT4_PHASE7_EXECUTION_REPORT.md` |
+| Penutupan review | `SPRINT4_INDEPENDENT_REVIEW_CLOSURE.md` |
+| Keputusan skema | `SPRINT4_PR71_SCHEMA_DECISION.md` |
+| Tata kelola PR | `SPRINT4_PR77_FINAL_GOVERNANCE.md` |
 | Deskripsi PR | `SPRINT4_PR77_FINAL_DESCRIPTION.md` |
-| Review final | `SPRINT4_INDEPENDENT_REVIEW_FINAL.md` |
+| Review historis Phase 6 | `SPRINT4_INDEPENDENT_REVIEW_FINAL.md` (superseded) |
 | PR #71 | `SPRINT4_PR71_SCHEMA_RECONCILIATION.md` |
 | Bukti rilis | `SPRINT4_RELEASE_EVIDENCE_FINAL.md` |
 | Staging deploy | `SPRINT4_STAGING_DEPLOYMENT_REPORT.md` |
@@ -99,7 +113,7 @@ bash deploy/staging-templates/preflight.sh
 
 Serah terima Phase 3 sebelumnya mencatat baseline `2426da8`, 487 tes lulus,
 E2E 11/11, build web `1f10eb2d…`/API `d1af914a…`, dan 0 review. Angka tersebut
-bersifat historis; bukti Phase 6 di atas menggantikannya. Batasan historis
+bersifat historis; bukti Phase 7 di atas menggantikannya. Batasan historis
 (PMD-11/12, UC-11/13, ACTUAL, staging) tetap berlaku.
 
 ## 10. Pernyataan

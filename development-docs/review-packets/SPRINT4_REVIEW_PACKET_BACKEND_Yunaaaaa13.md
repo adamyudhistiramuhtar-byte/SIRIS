@@ -1,8 +1,11 @@
 # Paket Review Backend/API — Yunaaaaa13
 
 Tanggal: 11 Desember 2026
-Commit kode: `fe1eee4` (dokumen: `f761d07`)
+Commit kode: `fe1eee4` (dokumen: `2c10a37`)
 Status review: **BELUM ADA REVIEW** (paket ini tidak menggantikan review GitHub)
+
+> Catatan Phase 7: review database sudah `CHANGES_REQUESTED`; review backend
+> masih diminta. CI sukses pada `2c10a37` dengan tes migrasi berjalan.
 Base: `develop` (`cf83dc4`)
 
 ## 1. Tujuan

@@ -1,8 +1,12 @@
 # Status Review Independen PR #77
 
-Tanggal: 11 Desember 2026
+Tanggal: 11 Desember 2026 (diperbarui Phase 7)
 Commit yang diminta direview: `fe1eee4`
-Status: **`REVIEW_PENDING`**
+Status: **`SUPERSEDED`** — lihat `SPRINT4_INDEPENDENT_REVIEW_CLOSURE.md`
+
+> Status aktual: 1 review `CHANGES_REQUESTED` dari `dwiraniameru-source`
+> (review id `6295986646`); 0 approval. Isi "0 review" di bawah adalah catatan
+> historis sebelum review masuk.
 
 ## 1. Keadaan Review
 
@@ -10,27 +14,28 @@ Status: **`REVIEW_PENDING`**
 | --- | --- |
 | PR | #77 |
 | State | Open, bukan draft |
-| Head | `fe1eee4` (saat bukti diambil) |
+| Head | `2c10a37` (Phase 7) |
 | Base | `develop` (`cf83dc4`) |
 | Mergeable | `clean` |
-| Commit | 56 |
-| File berubah | 175 |
-| Review independen | **0** |
+| Commit | 60 |
+| File berubah | 197 |
+| Review independen | **1 — `CHANGES_REQUESTED`** |
 | Komentar review | **0** |
-| Reviewer diminta | `Yunaaaaa13`, `vassellenha`, `dwiraniameru-source` |
-| `application-ci` | Sukses |
-| `repository-checks` | Sukses |
+| Reviewer diminta tersisa | `Yunaaaaa13`, `vassellenha` |
+| `application-ci` | Sukses pada `2c10a37` |
+| `repository-checks` | Sukses pada `2c10a37` |
 
 Tidak ada approval yang dibuat, dikarang, atau diasumsikan. Penulis tidak boleh
 menghitung dirinya sebagai reviewer independen.
 
-## 2. Mengapa Belum Ada Review
+## 2. Konteks Review
 
+- Review database sudah masuk dengan status `CHANGES_REQUESTED`; review
+  backend/frontend belum masuk.
 - Review GitHub memerlukan akun reviewer manusia dengan akses tulis.
 - Lingkungan otomasi saat ini tidak memiliki token tulis; API hanya dapat
-  membaca.
-- Permintaan review sudah tercatat pada PR, tetapi belum ada yang mengirim
-  review.
+  membaca, sehingga deskripsi/re-review belum dapat diperbarui dari sini.
+- Approval tidak boleh dikarang; status mengikuti submission GitHub.
 
 ## 3. Paket Review
 
@@ -58,6 +63,16 @@ Reviewer diminta memeriksa:
 - [ ] Tes relevan lulus dan bukti dapat direproduksi.
 - [ ] Risiko PR #71 dipahami dan tidak dianggap selesai.
 - [ ] Dokumen menyatakan status apa adanya, tanpa klaim staging/approval palsu.
+
+## 4a. Temuan Review Aktual
+
+| Temuan | Severity | Status |
+| --- | --- | --- |
+| Rantai migrasi #77/#71 tabrakan dua arah | Blocker | Terbuka; menunggu schema owner |
+| `reason_code` vs `context_safe`; fingerprint drift | Tinggi | Terbuka; perlu koordinasi PR #71 |
+| CI tes migrasi skip | Sedang | Dikoreksi; CI `2c10a37` sukses |
+| UNIQUE actor NULL | Rendah | Dimitigasi di proposal `013`; belum diterapkan |
+| Line ending hash | Rendah | Selesai; `.gitattributes` + tes |
 
 ## 5. Cara Mengirim Review
 
@@ -90,5 +105,5 @@ Review dianggap selesai bila:
 - CI hijau pada SHA yang disetujui.
 - Schema owner menyetujui atau menolak rencana migrasi PR #71 secara tertulis.
 
-Selama kriteria itu belum terpenuhi, status tetap `REVIEW_PENDING` dan Sprint 4
-tetap `SPRINT4_PARTIAL_BLOCKED`.
+Selama kriteria itu belum terpenuhi, status tetap `CHANGES_REQUESTED` dan
+Sprint 4 tetap `SPRINT4_PARTIAL_BLOCKED`.

@@ -6,6 +6,10 @@ Baseline Phase 6: `f761d07`
 Kode terverifikasi: `fe1eee4`
 PR: #77
 
+> Catatan historis: dokumen ini mencatat Phase 6 sebelum review masuk. Status
+> aktual Phase 7 adalah 1 review `CHANGES_REQUESTED`; lihat
+> `SPRINT4_PHASE7_EXECUTION_REPORT.md`.
+
 ## 1. Tujuan dan Hasil
 
 Phase 6 berfokus pada penutupan review independen, sinkronisasi bukti, rekonsiliasi

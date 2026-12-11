@@ -4,8 +4,9 @@ Tanggal: 11 Desember 2026
 PR: #77
 Base: `develop` (`cf83dc4`)
 Head kode terverifikasi: `fe1eee4`
-Head PR saat baseline Phase 6: `f761d07`
-Commit dokumen Phase 6 ditambahkan setelah baseline; gunakan head PR terbaru
+Head PR Phase 7: `2c10a37`
+Status review: `CHANGES_REQUESTED` (belum ada approval)
+Commit dokumen Phase 7 ditambahkan setelah koreksi CI; gunakan head PR terbaru
 untuk melihat dokumen ini.
 
 > Catatan operasional: lingkungan eksekusi tidak memiliki `gh` maupun token
@@ -23,8 +24,9 @@ direkonsiliasi.
 
 ## Commit dan Scope
 
-- Rentang: `cf83dc4..f761d07` (57 commit, 183 file, +17.153/−291).
-- Kode terverifikasi: `fe1eee4`.
+- Rentang: `cf83dc4..2c10a37` (60 commit, 197 file; ukuran diff tidak dihitung
+  ulang di Phase 7).
+- Kode runtime terverifikasi: `fe1eee4`.
 - Perubahan utama:
   - Autentikasi sesi UJI, CSRF, origin, role, dan isolasi gudang.
   - Staging/preview/validate/cancel/commit fail-closed untuk UJI.
@@ -72,7 +74,8 @@ direkonsiliasi.
 | 010 | Idempotency actor+action+key |
 | 011 | Allowlist `reason_code` |
 
-Usulan `proposed/013_reconcile_idempotency_scope.sql` tidak dieksekusi.
+Usulan `proposed/013_reconcile_idempotency_scope.sql` tidak dieksekusi; proposal
+ini memuat penjaga actor untuk baris baru tetapi belum disetujui.
 PR #71 `proposed/012` tidak kompatibel dengan kanonik `010`.
 
 ## Tata Kelola Migrasi
@@ -82,8 +85,9 @@ PR #71 `proposed/012` tidak kompatibel dengan kanonik `010`.
 - UJI: ledger 11 baris, checksum drift 0, file hilang 0.
 - Runtime: `siris_app`, `super=false`, `CREATE TABLE` ditolak `42501`.
 - Audit: append-only; baris historis tetap ada.
-- Guard: `migration-sequence.test.ts` 4/4; suite database 18/18.
-- PR #71: `SCHEMA_RECONCILIATION_PENDING`.
+- Guard: `migration-sequence.test.ts` 5/5; suite database 18/18.
+- PR #71: `SCHEMA_RECONCILIATION_PENDING`; migrasi `004`–`008` ditolak apa
+  adanya dan tidak diterapkan.
 
 ## Status PMD-01–PMD-12
 
@@ -102,11 +106,11 @@ PR #71 `proposed/012` tidak kompatibel dengan kanonik `010`.
 | PMD-11 | `DEFERRED` |
 | PMD-12 | `DEFERRED` |
 
-## Bukti Tes Terbaru (lokal, Phase 6)
+## Bukti Tes Terbaru (lokal, Phase 7)
 
 | Pemeriksaan | Hasil | Sifat |
 | --- | --- | --- |
-| `npm test` | 492 lulus, 1 skip | Lokal |
+| `npm test` | 493 lulus, 1 skip | Lokal |
 | Typecheck | Lulus | Lokal |
 | Lint | Lulus | Lokal |
 | Suite database | 18/18 | Lokal |
@@ -115,6 +119,7 @@ PR #71 `proposed/012` tidak kompatibel dengan kanonik `010`.
 | Web digest | `180e216704117ee6` | Lokal |
 | API digest | `3b02e29ddab80133` | Lokal |
 | E2E browser | 11/11, 0 pageerror/failedReq/5xx | Lokal, data UJI |
+| CI migrasi | Berjalan (tidak skip) pada `2c10a37` | GitHub Actions |
 
 ## Bukti Historis
 
@@ -127,8 +132,9 @@ PR #71 `proposed/012` tidak kompatibel dengan kanonik `010`.
 
 ## CI
 
-- `application-ci`: sukses pada `f761d07`.
-- `repository-checks`: sukses pada `f761d07`.
+- `application-ci`: sukses pada `2c10a37`; tes migrasi berjalan dengan
+  PostgreSQL 16.6 dan role runtime non-superuser.
+- `repository-checks`: sukses pada `2c10a37`.
 - CI tidak menjalankan staging atau production.
 
 ## Reviewer
@@ -136,7 +142,7 @@ PR #71 `proposed/012` tidak kompatibel dengan kanonik `010`.
 | Reviewer | Fokus | Status |
 | --- | --- | --- |
 | `Yunaaaaa13` | Backend/API | Diminta, belum review |
-| `dwiraniameru-source` | Database/schema | Diminta, belum review |
+| `dwiraniameru-source` | Database/schema | `CHANGES_REQUESTED` pada `151de4e` (body menyebut `f761d07`) |
 | `vassellenha` | Frontend | Diminta, belum review |
 
 Paket review:
@@ -144,9 +150,10 @@ Paket review:
 
 ## Keterbatasan yang Diketahui
 
-1. **0 review independen; 0 komentar review.** Belum ada approval.
-2. **PR #71 belum direkonsiliasi.** `004`–`008` bertabrakan; `proposed/012`
-   mensyaratkan UNIQUE global yang dihapus kanonik `010`.
+1. **Review `CHANGES_REQUESTED`; 0 approval.** Blocker migrasi #71, temuan
+   `reason_code`/fingerprint, dan skenario upgrade #71 belum ditutup.
+2. **PR #71 belum direkonsiliasi.** `004`–`008` ditolak apa adanya;
+   `proposed/012` mensyaratkan UNIQUE global yang dihapus kanonik `010`.
 3. **Staging belum dideploy.** Tidak ada host/domain/TLS/secret/otorisasi PM.
    Localhost bukan staging.
 4. **Belum ada staging acceptance.** E2E lokal bukan bukti staging.
@@ -154,6 +161,8 @@ Paket review:
    terautentikasi UJI pada staging production-like memerlukan keputusan PM.
 6. Batas impor default 0; uji impor staging memerlukan nilai UJI yang disetujui.
 7. ACTUAL, domain writer nyata, UC-11/UC-13 tetap ditunda.
+8. Temuan rendah idempotency actor baru dimitigasi di proposal `013`; `010`
+   tetap immutable dan perbaikan penuh menunggu schema owner.
 
 ## Tes yang Ditunda
 
@@ -173,8 +182,11 @@ dan staging selesai.
 ## Checklist Sebelum Merge
 
 - [ ] Minimal satu approval independen pada SHA kode terbaru.
-- [ ] Semua `Request changes` ditutup.
-- [ ] Keputusan schema owner PR #71 tercatat.
+- [ ] Semua `Request changes` ditutup, termasuk blocker migrasi dan temuan
+      `reason_code`/fingerprint.
+- [ ] Keputusan schema owner PR #71 tercatat dan tes upgrade #71 tersedia.
 - [ ] CI hijau pada SHA final.
 - [ ] Tidak ada konflik dengan `develop`.
 - [ ] Staging/acceptance atau waiver PM tercatat.
+- [ ] Deskripsi GitHub benar-benar diperbarui dari dokumen ini; dokumen ini
+      sendiri bukan bukti deskripsi sudah berubah.

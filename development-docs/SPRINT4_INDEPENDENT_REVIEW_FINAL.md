@@ -4,7 +4,12 @@ Tanggal: 11 Desember 2026
 PR: #77
 Baseline: `f761d07`
 Kode terverifikasi: `fe1eee4`
-Status: **`REVIEW_PENDING`**
+Status: **`SUPERSEDED`** — lihat `SPRINT4_INDEPENDENT_REVIEW_CLOSURE.md`
+
+> Dokumen ini adalah catatan Phase 6 sebelum review masuk. Status aktual:
+> 1 review `CHANGES_REQUESTED` dari `dwiraniameru-source`; 0 approval. Angka
+> "0 review" di bawah bersifat historis dan tidak boleh dipakai sebagai status
+> sekarang.
 
 ## 1. Keadaan Aktual
 

@@ -1,8 +1,10 @@
 # Laporan Acceptance Staging Sprint 4
 
-Tanggal: 11 Desember 2026
+Tanggal: 11 Desember 2026 (diperbarui Phase 7)
 Status: **TIDAK DIEKSEKUSI**
 Staging: **BELUM DODEPLOY**
+Review PR #77: **`CHANGES_REQUESTED`**
+HEAD PR saat update: `2c10a37`
 
 ## 1. Pernyataan
 
@@ -37,12 +39,12 @@ dikutip sebagai staging PASS.
 | Bukti | Hasil | Lingkungan |
 | --- | --- | --- |
 | E2E lokal | 11/11 | localhost, data UJI |
-| API/unit/integrasi | 492 lulus, 1 skip | lokal |
+| API/unit/integrasi | 493 lulus, 1 skip | lokal |
 | Database suite | 18/18 | lokal |
 | PG opt-in | 1/1 | lokal |
 | Build | Lulus | lokal |
 | Runtime least privilege | `42501` | lokal |
-| CI | Sukses | GitHub Actions |
+| CI | Sukses pada `2c10a37`; tes migrasi berjalan | GitHub Actions |
 
 ## 4. Syarat Memulai Acceptance
 
@@ -63,7 +65,13 @@ dikutip sebagai staging PASS.
 - Tidak ada data ACTUAL.
 - Temuan kritis ditutup dan diuji ulang.
 
-## 6. Kesimpulan
+## 6. Catatan Phase 7
+
+CI migrasi sudah diperbaiki dan sukses pada `2c10a37`, tetapi review PR #77
+masih `CHANGES_REQUESTED` dan staging belum tersedia. Tidak ada kategori
+acceptance yang boleh ditandai lulus.
+
+## 7. Kesimpulan
 
 Acceptance staging **belum dijalankan**. Status yang sah adalah
 `STAGING_PREPARED` / `SPRINT4_PARTIAL_BLOCKED`, bukan

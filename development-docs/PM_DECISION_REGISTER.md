@@ -18,6 +18,13 @@ Status keputusan: keputusan PM pada prompt terakhir menjadi baseline kerja.
 | PM-006 | Owner-only commit tetap baseline; mode ACTUAL ditolak. | DECIDED (baseline kerja). | Re-check otorisasi transaksional `FOR SHARE` terimplementasi; ACTUAL tetap dinonaktifkan. |
 | PM-007 | Preview/reference tetap `SOURCE_REQUIRED`. | DECIDED (baseline kerja). | Layar UC-16 tidak mengubah status ini. |
 
+> **Catatan konflik Phase 7 (11 Desember 2026):** reviewer schema menyatakan
+> keputusan PM 9 Desember memakai baseline PR #71 `bbc66f2` dan mewajibkan isi
+> #77 ditulis ulang forward-only, sedangkan baris PM-001 di atas masih menyebut
+> rantai `001`–`009` sebagai kanonik. Register ini **belum diubah secara
+> sepihak**; perbedaan menunggu klarifikasi PM/schema owner dan dicatat pada
+> `SPRINT4_PR71_SCHEMA_DECISION.md`.
+
 ## Catatan terminologi (perlu klarifikasi PM)
 
 Dokumen `NEXT_TASKS.md` dan `IMPLEMENTATION_STATUS.md` sebelumnya menyebut

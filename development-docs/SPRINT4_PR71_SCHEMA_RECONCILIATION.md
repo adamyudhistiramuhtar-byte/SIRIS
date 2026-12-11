@@ -6,6 +6,8 @@ Branch: `feature/SRS-52-commit-idempotency-fase-b`
 Base PR #71: `feature/SRS-52-commit-idempotency`
 Merge-base dengan `develop`: `0ff9e4a`
 Status: **`SCHEMA_RECONCILIATION_PENDING`**
+Catatan Phase 7: review database `CHANGES_REQUESTED` mengonfirmasi tabrakan dua
+arah; keputusan teknis ada di `SPRINT4_PR71_SCHEMA_DECISION.md`.
 
 ## 1. Keputusan
 
@@ -90,7 +92,21 @@ dokumen ini mencatat analisis dan opsi, bukan persetujuan.
 - Tidak ada keputusan schema owner yang dapat difabrikasi.
 - Analisis kode PR #71 bersifat statis; migrasinya tidak dijalankan.
 
-## 8. Kesimpulan
+## 8. Temuan Review Phase 7
+
+Reviewer `dwiraniameru-source` menguji S1–S5 pada PostgreSQL 16.6 dan menemukan:
+
+- S1/S4 lolos; S2 gagal `SRS49_AUDIT_SCHEMA_DRIFT` dan
+  `contract_version already exists`; S3 lolos tetapi `008` mempertahankan
+  bentuk audit #71 secara diam-diam; S5 gagal karena prefiks `004`–`008` dobel.
+- `reason_code` (#77) dan `context_safe` (#71) belum memiliki satu lokasi
+  kanonik; fingerprint #71 drift.
+- `proposed/012` tetap tidak kompatibel dengan `010`.
+
+Konsekuensi: PR #71 `004`–`008` dan `proposed/012` **ditolak apa adanya**.
+Penggantian harus forward-only setelah persetujuan schema owner.
+
+## 9. Kesimpulan
 
 PR #71 mengandung fungsi masa depan yang relevan, tetapi tidak dapat
 digabungkan atau diterapkan pada baseline sekarang. Status tetap

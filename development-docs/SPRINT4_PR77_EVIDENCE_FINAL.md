@@ -4,6 +4,10 @@ Tanggal: 11 Desember 2026
 Commit kode terverifikasi: `fe1eee4`
 Commit dokumentasi ini dibuat setelah commit kode tersebut.
 
+> Catatan Phase 7: metadata GitHub di bawah adalah historis. Tip PR terbaru
+> `2c10a37`, 60 commit/197 file, 1 review `CHANGES_REQUESTED`, 0 approval. Bukti
+> tes terbaru: 493 lulus/1 skip; CI sukses pada `2c10a37`.
+
 ## 1. Metadata PR
 
 | Item | Nilai |

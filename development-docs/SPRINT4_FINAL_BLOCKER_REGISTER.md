@@ -1,7 +1,11 @@
 # Sprint 4 — Final Blocker Register (Phase 3)
 
-Tanggal: 12 Desember 2026
-Baseline kode: `2426da8`; tooling: `6bffeb4`
+Tanggal: 11 Desember 2026 (register historis Phase 3; diperbarui Phase 7)
+Baseline kode historis: `2426da8`; tooling: `6bffeb4`
+Tip PR Phase 7: `2c10a37`; kode runtime `fe1eee4`
+
+> Angka review pada tabel Phase 3 adalah historis. Status aktual: 1 review
+> `CHANGES_REQUESTED` (`dwiraniameru-source`); 0 approval.
 
 Severity: P0 (security/data/integrity), P1 (mandatory UC/core integration), P2 (major), P3 (polish).
 
@@ -14,8 +18,8 @@ destruktif, runtime non-superuser, dan E2E tidak menemukan 5xx/page error.
 
 | ID | Blocker | Bukti | Owner | Dependency | Next action | Acceptance criteria |
 | --- | --- | --- | --- | --- | --- | --- |
-| GOV-001 | PR #77 belum direview independen | GitHub API: 0 review; 3 reviewer diminta | Reviewer + Adam | Reviewer availability | Review per domain | ≥1 approval berwenang + thread resolved + CI pada SHA merge |
-| DB-001 | Tabrakan rantai migrasi `004`–`008` vs PR #71 | `MIGRATION_LINEAGE_REPORT.md` | Adam + Dwi | PMD-02/06 | Tetapkan satu lineage forward-only | Satu urutan migrasi disetujui; ledger konsisten; test lulus |
+| GOV-001 | PR #77 belum di-approve | GitHub: 1 `CHANGES_REQUESTED`, 0 approval | Reviewer + Adam | Akses tulis/reviewer | Tutup temuan lalu re-review | ≥1 approval berwenang + thread resolved + CI pada SHA merge |
+| DB-001 | Tabrakan rantai migrasi `004`–`008` vs PR #71 | Review `6295986646`; S1–S5; `SPRINT4_PR71_SCHEMA_DECISION.md` | Adam + Dwi | PMD-02/06 | Tetapkan satu lineage forward-only | Satu urutan migrasi disetujui; ledger konsisten; tes S1/S3/S5 lulus |
 | API-001 | API-09 `GET /inbound/history` belum ada | DOC-09 L225-239 (PROPOSED); tidak ada route | Luthfi | Kontrak final + tabel `inbound_*` | Finalkan kontrak & skema | Endpoint + test; UC-07 data nyata |
 | API-002 | API-13/14/15 belum ada | DOC-09 (PROPOSED); tabel `reconciliation_runs/lines` tidak ada | Dwi | D-05/D-06 | Putuskan skema/latest-run | Run/line tersimpan; endpoint + test |
 | UC-001 | Sumber UC-04/05/06/11/13 | `IMPLEMENTATION_STATUS.md` L139-142; PMD-12 | Adam/stakeholder | OD-06/CF-06, sumber WO, skema bukti | Tutup keputusan/sumber | Requirement final + implementasi + test |
@@ -29,7 +33,7 @@ destruktif, runtime non-superuser, dan E2E tidak menemukan 5xx/page error.
 | CON-001 | Drift kontrak audit `/audit` vs `/audit/events` | DOC-09 API-20; `audit.routes.ts` | API owner | Selaraskan kontrak + test |
 | CON-002 | Filter periode metrik/audit & aktor audit | `metrics.routes.ts`, `audit.routes.ts` | Backend + PM | Perluas kontrak bila disetujui |
 | DB-002 | `siris_migrator` belum pemilik objek | `DATABASE_RUNTIME_SECURITY_REPORT.md` | Adam/Dwi | Review lalu transfer ownership terencana |
-| GOV-002 | `gh` tidak tersedia; tulis API GitHub tidak bisa | environment | Adam | Pasang `gh`/token untuk review & merge |
+| GOV-002 | `gh` tidak tersedia; tulis API GitHub tidak bisa | environment | Adam | Pasang `gh`/token (`pull_requests:write`/`repo`) untuk deskripsi, review & merge |
 
 ## P3 — polishing
 
