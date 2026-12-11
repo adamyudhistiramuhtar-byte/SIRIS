@@ -1,0 +1,60 @@
+# SPRINT4_RE_REVIEW_REQUEST
+
+Permintaan re-review final Fase 9 diajukan kepada reviewer asli dengan SHA dan bukti per domain. File ini adalah catatan resmi; permintaan aktual dilakukan pada GitHub dan statusnya dicatat di bawah.
+
+## 1. SHA final per domain
+
+| Domain | Reviewer | PR | Branch | SHA final |
+| --- | --- | --- | --- | --- |
+| Backend/API | Luthfi (`Yunaaaaa13`) | #77 | `feature/adam-sprint4-vertical-integration` (di-fast-forward dari `fix/phase9-backend-remediation`) | `a5b8b9ecc9fa2e376e479178443404092a916e07` |
+| Frontend | Vassell (`vassellenha`) | #78 | `fix/phase9-frontend-remediation` | `b4f07989a53d1d5f6b23735e0e2f246e611b4ad8` |
+| Database/DB-001 | Dwi (`dwiraniameru-source`) | #79 | `docs/phase9-db001-remediation` | HEAD PR #79 pada saat permintaan |
+| PR #71 non-SQL | Amel | #71 | `feature/SRS-52-commit-idempotency-fase-b` | `3269cf7b8bf63227db9d52a29cf918e778c49f27` (tidak diubah Adam) |
+
+Backend SHA `a5b8b9e…` juga tersedia sebagai cabang `fix/phase9-backend-remediation`. Tidak ada force-push; pembaruan PR #77 berupa fast-forward dari `688af96`.
+
+## 2. Bukti per domain
+
+### Backend — minta Luthfi mereview
+- Review asal: `6296409312` (`CHANGES_REQUESTED`, 11 Des 2026 09:43:28Z).
+- Perbaikan: BE-01 idempotency expiry/canonical JSON/replay authorization/status mapping/audit conflict; BE-02 `410 PREVIEW_EXPIRED` dan redaksi audit; BE-03 `ACCESS_DENIED` + `batchId: null`; BE-04 `.gitattributes` rekursif.
+- Bukti: `development-docs/SPRINT4_BACKEND_REMEDIATION_REPORT.md`; 502 tes PASS (2 skipped tanpa PG), 21/21 tes PostgreSQL scratch PASS.
+- Writer tetap lima `SOURCE_REQUIRED`; route commit tidak dipasang; ACTUAL tidak diaktifkan.
+
+### Frontend — minta Vassell mereview
+- Review asal: `6297460079` (`CHANGES_REQUESTED`, 11 Des 2026 11:04:20Z) dan komentar lanjutan `7619781515`.
+- Perbaikan: FE-01 logout 401 sebagai terminal logout lokal dengan pembersihan sesi/gudang dan redirect; FE-02 fallback Idempotency-Key UUID v4.
+- Bukti: `development-docs/SPRINT4_FRONTEND_REMEDIATION_REPORT.md`; 26 tes terfokus PASS; typecheck, lint, dan 502 tes keseluruhan PASS.
+- Low finding 3–9 tidak diubah karena reviewer menyatakan non-blocking dan di luar ruang lingkup yang disetujui.
+
+### Database — minta Dwi mereview
+- Review asal: `6295986646` (`CHANGES_REQUESTED`, 11 Des 2026 09:10:43Z).
+- Bukti: `DB-001_CANONICAL_MIGRATION_MAP_FINAL.md`, `DB-001_ENVIRONMENT_LEDGER_MATRIX.md`, `DB-001_AUDIT_SCHEMA_CONTRACT_FINAL.md`, `DB-001_IDEMPOTENCY_SCHEMA_CONTRACT_FINAL.md`, `DB-001_SCHEMA_OWNER_APPROVAL_PACKAGE.md`.
+- Audit read-only selesai; S1/S2/S3/S5 direproduksi; S3 membuktikan silent shape-winner; probe A1/A2 dan B membuktikan ketidakcocokan audit serta gap NULL actor.
+- Tidak ada SQL baru yang diterapkan. Keputusan schema owner masih ditunggu.
+
+### PR #71 non-SQL — koordinasi Amel
+- Cabang Amel tidak ditimpa. Paket handoff menunggu Amel membuka/memperbarui PR-nya sendiri di cabang terpisah.
+- Tidak ada permintaan review database untuk kode Amel sebelum kontrak disetujui Dwi.
+
+## 3. Aturan approval
+
+Review dianggap selesai hanya jika submission GitHub berstatus `APPROVED` pada SHA final di atas. Tidak ada review yang di-dismiss, tidak ada comment thread yang ditandai selesai tanpa perbaikan aktual, dan tidak ada approval verbal/chat yang dihitung.
+
+## 4. Status permintaan aktual
+
+| Aksi | Status |
+| --- | --- |
+| Push backend ke `feature/adam-sprint4-vertical-integration` | BERHASIL (`688af96` → `a5b8b9e`, fast-forward) |
+| Push frontend ke `origin/fix/phase9-frontend-remediation` | BERHASIL, SHA terverifikasi |
+| Push docs ke `origin/docs/phase9-db001-remediation` | BERHASIL |
+| PR #78 dibuka untuk frontend | BERHASIL |
+| PR #79 dibuka untuk DB-001 | BERHASIL |
+| Request review Luthfi pada #77 | Lihat status GitHub terbaru |
+| Request review Vassell pada #78 | Lihat status GitHub terbaru |
+| Request review Dwi pada #79 | Lihat status GitHub terbaru |
+| Submission `APPROVED` | BELUM ADA; ketiga review asal masih `CHANGES_REQUESTED` |
+
+## 5. Status akhir
+
+`RE_REVIEW_PENDING`, `DB001_PM_APPROVAL_PENDING`, `DB001_SCHEMA_OWNER_APPROVAL_PENDING`, `SPRINT4_PARTIAL_BLOCKED`. Sprint 4 tidak ditutup sampai approval actual, migrasi kanonik disetujui, CI PostgreSQL 16.6 lolos tanpa skip wajib, dan test integrasi/keamanan kritis lolos.
