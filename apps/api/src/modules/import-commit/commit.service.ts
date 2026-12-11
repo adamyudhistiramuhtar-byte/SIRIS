@@ -11,12 +11,14 @@
  * Batas yang sengaja fail-closed sampai ada keputusan Adam (komentar Jira SRS-52 nomor 10198):
  * - warning: commit ditolak bila preview memiliki warning atau request membawa acknowledgement;
  * - replay tidak menulis audit kedua (belum diputuskan);
- * - cancel tidak memakai Idempotency-Key (mengikuti OpenAPI kandidat) dan batch terminal ditolak.
+ * - cancel tidak memakai Idempotency-Key (mengikuti OpenAPI kandidat). Pembatalan ulang oleh
+ *   pemilik pada batch CANCELLED dikembalikan 200 tanpa audit baru (keputusan PM 11 Des);
+ *   batch COMMITTED tetap STATE_CONFLICT.
  *
  * Log hanya menerima { code, correlation_id }. Objek error tidak pernah dicetak.
  */
 import { ImportCommitError, isImportCommitError, type ImportCommitErrorCode } from './commit-errors.js';
-import { assertCanCancel, assertCanCommit, assertRetentionMs, decideIdempotency, isPreviewExpired } from './commit-rules.js';
+import { assertAuthorized, assertCanCancel, assertCanCommit, assertRetentionMs, decideIdempotency, isPreviewExpired } from './commit-rules.js';
 import { assertIdempotencyKey, commitRequestHash, isUuid } from './request-hash.js';
 import {
   UnitOfWorkOutcomeUnknownError,
@@ -202,7 +204,7 @@ export class CommitService<Tx> extends ImportMutationService<Tx, CommitDependenc
 
         const scope = { actor_id: actor.actor_id, operation: 'import.commit' as const, idempotency_key: command.idempotency_key };
         const existing = await this.deps.idempotency.find(tx, scope);
-        if (!(await this.deps.authorizer.authorize(tx, actor, batch, 'import.commit'))) throw new ImportCommitError('FORBIDDEN');
+        assertAuthorized(await this.deps.authorizer.authorize(tx, actor, batch, 'import.commit'));
         // ACTUAL ditahan (SOURCE REQUIRED, CF-04/OD-08). Ditolak eksplisit sebelum replay dan
         // sebelum membaca preview, tanpa bergantung pada authorizer. Kode masih placeholder.
         if (batch.mode !== 'UJI') throw new ImportCommitError('MODE_NOT_ENABLED');
@@ -296,7 +298,12 @@ export class CancelService<Tx> extends ImportMutationService<Tx, MutationDepende
         const batch = await this.deps.batches.lockForUpdate(tx, command.batch_id);
         if (batch === null) throw new ImportCommitError('NOT_FOUND');
         seen.batch = batch;
-        if (!(await this.deps.authorizer.authorize(tx, actor, batch, 'import.cancel'))) throw new ImportCommitError('FORBIDDEN');
+        assertAuthorized(await this.deps.authorizer.authorize(tx, actor, batch, 'import.cancel'));
+        // ACTUAL ditahan seperti pada commit (SOURCE REQUIRED, CF-04/OD-08).
+        if (batch.mode !== 'UJI') throw new ImportCommitError('MODE_NOT_ENABLED');
+        // Replay pembatalan oleh pemilik: 200 tanpa mark dan tanpa audit CANCELLED kedua.
+        // Berbeda dari DOC-08 (CANCELLED terminal); dicatat di serah-terima SRS-52.
+        if (batch.state === 'CANCELLED') return { batch_id: batch.id, state: 'CANCELLED' as const };
         assertCanCancel(batch.state);
         await this.deps.batches.markCancelled(tx, batch.id, this.deps.clock.now());
         // Alasan bebas dari pengguna tidak disalin ke audit/log (#20 API-05).

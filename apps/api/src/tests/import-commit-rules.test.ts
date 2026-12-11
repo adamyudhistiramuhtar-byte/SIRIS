@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ImportCommitError, IMPORT_COMMIT_HTTP_STATUS, isImportCommitError } from '../modules/import-commit/commit-errors.js';
-import { assertCanCancel, assertCanCommit, assertRetentionMs, decideIdempotency, isPreviewExpired } from '../modules/import-commit/commit-rules.js';
+import { assertAuthorized, assertCanCancel, assertCanCommit, assertRetentionMs, decideIdempotency, isPreviewExpired } from '../modules/import-commit/commit-rules.js';
 import {
   IDEMPOTENCY_KEY_MAX_LENGTH,
   REQUEST_HASH_VERSION,
@@ -99,6 +99,17 @@ describe('SRS-52 guard state batch (domain 001, C58-03 masih OPEN)', () => {
   ])('state %s: commit %s, cancel %s', (state, commit, cancel) => {
     expect(codeOf(() => assertCanCommit(state))).toBe(commit);
     expect(codeOf(() => assertCanCancel(state))).toBe(cancel);
+  });
+});
+
+describe('SRS-52 keputusan otorisasi (PM 11 Des)', () => {
+  it.each([
+    ['ALLOWED', 'NONE'],
+    ['NOT_OWNER', 'NOT_FOUND'],
+    ['SCOPE_DENIED', 'FORBIDDEN'],
+    ['TIDAK_DIKENAL', 'FORBIDDEN'],
+  ])('%s → %s', (decision, expected) => {
+    expect(codeOf(() => assertAuthorized(decision))).toBe(expected);
   });
 });
 

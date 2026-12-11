@@ -34,9 +34,16 @@ export interface BatchStore<Tx> {
   markCancelled(tx: Tx, batchId: string, at: Date): Promise<void>;
 }
 
+/**
+ * Hasil otorisasi ulang. Keputusan PM 11 Des: aktor yang bukan pemilik batch mendapat
+ * NOT_OWNER (respons 404, batch disembunyikan); role/gudang/assignment yang tidak cocok
+ * mendapat SCOPE_DENIED (respons 403).
+ */
+export type AuthorizationDecision = 'ALLOWED' | 'NOT_OWNER' | 'SCOPE_DENIED';
+
 /** Mengulang pemeriksaan sesi/role/assignment di dalam transaksi (SRS-47/48). */
 export interface CommitAuthorizer<Tx> {
-  authorize(tx: Tx, actor: CommitActor, batch: LockedBatch, operation: ImportOperation): Promise<boolean>;
+  authorize(tx: Tx, actor: CommitActor, batch: LockedBatch, operation: ImportOperation): Promise<AuthorizationDecision>;
 }
 
 /** Snapshot preview dari SRS-51. Bentuk final mengikuti kontrak SRS-51 yang belum tersedia. */

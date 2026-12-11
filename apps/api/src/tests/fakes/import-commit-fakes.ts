@@ -10,6 +10,7 @@
 import {
   IdempotencyKeyTakenError,
   UnitOfWorkOutcomeUnknownError,
+  type AuthorizationDecision,
   type BatchStore,
   type CommitActor,
   type CommitAuditEvent,
@@ -79,7 +80,8 @@ export class FakeImportDatabase {
   commitFault: 'lost-after-apply' | 'lost-before-apply' | null = null;
   auditAfterRollbackFails = false;
   idempotencyTakenOnInsert = false;
-  authorizeResult = true;
+  /** Keputusan untuk pemilik batch; bukan pemilik selalu NOT_OWNER seperti adapter PG. */
+  authorizeDecision: AuthorizationDecision = 'ALLOWED';
   referenceRevision = 'REF-UJI-1';
   preview: PreviewSnapshot | null = null;
   writerCalls = 0;
@@ -158,9 +160,10 @@ export class FakeImportDatabase {
   };
 
   readonly authorizer: CommitAuthorizer<FakeTx> = {
-    authorize: async () => {
+    authorize: async (_tx, actor, batch) => {
       this.fault('authorize');
-      return this.authorizeResult;
+      if (batch.created_by !== actor.actor_id) return 'NOT_OWNER';
+      return this.authorizeDecision;
     },
   };
 

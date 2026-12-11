@@ -29,6 +29,7 @@ import {
   type CommitActor,
   type CommitAuditEvent,
   type CommitAuditWriter,
+  type AuthorizationDecision,
   type CommitAuthorizer,
   type CommitResult,
   type DomainCommitWriter,
@@ -177,13 +178,16 @@ export class PgBatchStore implements BatchStore<PgTx> {
 /**
  * Otorisasi ulang di dalam transaksi memakai `lockStageScope` kandidat #27 (role per kind,
  * user aktif, assignment gudang aktif, FOR SHARE). Ditambah syarat pemilik batch,
- * sejalan dengan `readOwnedStaging` untuk SRS-51. Kebijakan final SRS-47/48 belum
- * tersedia; syarat pemilik bersifat fail-closed dan PROPOSED.
+ * sejalan dengan `readOwnedStaging` untuk SRS-51.
+ *
+ * Pemilik diperiksa lebih dulu: bukan pemilik → NOT_OWNER (404, keputusan PM 11 Des),
+ * sehingga keberadaan batch orang lain tidak terungkap lewat 403. Role/gudang/assignment
+ * yang tidak cocok → SCOPE_DENIED (403).
  */
 export class PgCommitAuthorizer implements CommitAuthorizer<PgTx> {
-  async authorize(tx: PgTx, actor: CommitActor, batch: LockedBatch, _operation: ImportOperation): Promise<boolean> {
-    if (!STAGE_ROLES.includes(actor.role as StageActor['role'])) return false;
-    if (batch.created_by === null || batch.created_by !== actor.actor_id) return false;
+  async authorize(tx: PgTx, actor: CommitActor, batch: LockedBatch, _operation: ImportOperation): Promise<AuthorizationDecision> {
+    if (batch.created_by === null || batch.created_by !== actor.actor_id) return 'NOT_OWNER';
+    if (!STAGE_ROLES.includes(actor.role as StageActor['role'])) return 'SCOPE_DENIED';
     const stageActor: StageActor = {
       actor_id: actor.actor_id,
       role: actor.role as StageActor['role'],
@@ -192,9 +196,9 @@ export class PgCommitAuthorizer implements CommitAuthorizer<PgTx> {
     try {
       // cutoff_id sengaja tidak dikirim: cutoff divalidasi saat staging/validasi, bukan saat commit.
       await lockStageScope(tx, stageActor, { kind: batch.kind, warehouse_id: batch.warehouse_id, mode: batch.mode } as StageMetadata);
-      return true;
+      return 'ALLOWED';
     } catch (error) {
-      if (error instanceof StageError && error.code === 'ACCESS_DENIED') return false;
+      if (error instanceof StageError && error.code === 'ACCESS_DENIED') return 'SCOPE_DENIED';
       throw error;
     }
   }

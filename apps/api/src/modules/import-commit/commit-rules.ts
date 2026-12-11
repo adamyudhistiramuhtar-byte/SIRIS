@@ -32,7 +32,11 @@ export function assertCanCommit(state: string): void {
   if (state !== 'VALIDATED') throw new ImportCommitError('STATE_CONFLICT');
 }
 
-/** Pembatalan hanya sebelum terminal (DOC-08: STAGED/…/PREVIEW_READY → CANCELLED). */
+/**
+ * Pembatalan hanya sebelum terminal (DOC-08: STAGED/…/PREVIEW_READY → CANCELLED).
+ * Pembatalan ulang oleh pemilik pada batch CANCELLED ditangani CancelService sebagai
+ * replay (200, keputusan PM 11 Des) sebelum guard ini dipanggil.
+ */
 export function assertCanCancel(state: string): void {
   if (state !== 'STAGED' && state !== 'VALIDATED') throw new ImportCommitError('STATE_CONFLICT');
 }
@@ -48,4 +52,13 @@ export function isPreviewExpired(now: Date, expiresAt: Date): boolean {
 /** Retensi record idempotency belum diputuskan (butir 3); nilainya wajib diberikan pemanggil. */
 export function assertRetentionMs(value: number): void {
   if (!Number.isSafeInteger(value) || value <= 0) throw new Error('INVALID_IDEMPOTENCY_RETENTION');
+}
+
+/**
+ * Keputusan PM 11 Des: bukan pemilik → NOT_FOUND (404, batch disembunyikan);
+ * role/gudang/assignment tidak cocok → FORBIDDEN (403). Nilai lain ditolak (fail-closed).
+ */
+export function assertAuthorized(decision: string): void {
+  if (decision === 'ALLOWED') return;
+  throw new ImportCommitError(decision === 'NOT_OWNER' ? 'NOT_FOUND' : 'FORBIDDEN');
 }

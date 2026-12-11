@@ -155,25 +155,31 @@ describe('PgBatchStore', () => {
 describe('PgCommitAuthorizer', () => {
   const actor = { actor_id: ACTOR, role: 'WAREHOUSE', warehouse_ids: [WAREHOUSE] };
 
-  it('menolak tanpa query bila actor bukan pemilik batch atau role tidak dikenal', async () => {
+  it('bukan pemilik → NOT_OWNER tanpa query, diperiksa sebelum role', async () => {
     const { client } = fakeClient(ok);
     const authorizer = new PgCommitAuthorizer();
-    await expect(authorizer.authorize(client, actor, batch({ created_by: null }), 'import.commit')).resolves.toBe(false);
-    await expect(authorizer.authorize(client, actor, batch({ created_by: WAREHOUSE }), 'import.commit')).resolves.toBe(false);
-    await expect(authorizer.authorize(client, { ...actor, role: 'ADMIN' }, batch(), 'import.commit')).resolves.toBe(false);
+    await expect(authorizer.authorize(client, actor, batch({ created_by: null }), 'import.commit')).resolves.toBe('NOT_OWNER');
+    await expect(authorizer.authorize(client, actor, batch({ created_by: WAREHOUSE }), 'import.cancel')).resolves.toBe('NOT_OWNER');
+    await expect(authorizer.authorize(client, { ...actor, role: 'ADMIN' }, batch({ created_by: WAREHOUSE }), 'import.commit')).resolves.toBe('NOT_OWNER');
     expect(client.query).not.toHaveBeenCalled();
   });
 
-  it('menolak kind milik role lain dan assignment yang tidak aktif', async () => {
+  it('pemilik dengan role tidak dikenal → SCOPE_DENIED tanpa query', async () => {
+    const { client } = fakeClient(ok);
+    await expect(new PgCommitAuthorizer().authorize(client, { ...actor, role: 'ADMIN' }, batch(), 'import.commit')).resolves.toBe('SCOPE_DENIED');
+    expect(client.query).not.toHaveBeenCalled();
+  });
+
+  it('pemilik dengan kind milik role lain atau assignment tidak aktif → SCOPE_DENIED', async () => {
     const authorizer = new PgCommitAuthorizer();
     const { client } = fakeClient(ok);
-    await expect(authorizer.authorize(client, { ...actor, role: 'PURCHASING' }, batch(), 'import.commit')).resolves.toBe(false);
-    await expect(authorizer.authorize(client, actor, batch(), 'import.cancel')).resolves.toBe(false); // rowCount 0
+    await expect(authorizer.authorize(client, { ...actor, role: 'PURCHASING' }, batch(), 'import.commit')).resolves.toBe('SCOPE_DENIED');
+    await expect(authorizer.authorize(client, actor, batch(), 'import.cancel')).resolves.toBe('SCOPE_DENIED'); // rowCount 0
   });
 
   it('menerima pemilik dengan role dan assignment aktif', async () => {
     const { client } = fakeClient(async () => ({ rowCount: 1, rows: [{ id: ACTOR }] }));
-    await expect(new PgCommitAuthorizer().authorize(client, actor, batch(), 'import.commit')).resolves.toBe(true);
+    await expect(new PgCommitAuthorizer().authorize(client, actor, batch(), 'import.commit')).resolves.toBe('ALLOWED');
   });
 
   it('error driver tidak diubah menjadi penolakan diam-diam', async () => {

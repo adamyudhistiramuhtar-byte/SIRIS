@@ -144,7 +144,7 @@ describe('SRS-52 commit: jalur sukses dan replay', () => {
   it('replay tetap memerlukan otorisasi ulang', async () => {
     const service = commitService();
     await service.commit(command());
-    db.authorizeResult = false;
+    db.authorizeDecision = 'SCOPE_DENIED';
     expect(await errorCode(service.commit(command()))).toBe('FORBIDDEN');
   });
 });
@@ -213,14 +213,23 @@ describe('SRS-52 commit: state, preview, expiry, referensi, warning', () => {
     expectNoPartialCommit();
   });
 
-  it('otorisasi ditolak → FORBIDDEN dengan audit DENIED; batch tidak ada → NOT_FOUND tanpa merujuk batch', async () => {
-    db.authorizeResult = false;
+  it('role/gudang tidak cocok → FORBIDDEN dengan audit DENIED; batch tidak ada → NOT_FOUND tanpa merujuk batch', async () => {
+    db.authorizeDecision = 'SCOPE_DENIED';
     expect(await errorCode(commitService().commit(command()))).toBe('FORBIDDEN');
     expect(await errorCode(commitService().commit(command({ batch_id: UJI_BATCH_ID_2 })))).toBe('NOT_FOUND');
     expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe.reason_code, event.batch_id])).toEqual([
       ['DENIED', 'ACCESS_DENIED', UJI_BATCH_ID],
       ['DENIED', 'ACCESS_DENIED', null],
     ]);
+  });
+
+  it('bukan pemilik → NOT_FOUND 404, audit DENIED tanpa batch/warehouse/mode, tanpa preview dibaca', async () => {
+    db.addBatch(ujiBatch({ created_by: '10000000-0000-4000-8000-0000000000ff' }));
+    await expect(commitService().commit(command())).rejects.toMatchObject({ code: 'NOT_FOUND', httpStatus: 404 });
+    expect(db.calls).not.toContain('preview.read');
+    expectNoPartialCommit();
+    expect(db.auditAfterRollback.map((event) => [event.outcome, event.context_safe, event.batch_id, event.warehouse_id, event.mode]))
+      .toEqual([['DENIED', { reason_code: 'ACCESS_DENIED' }, null, null, null]]);
   });
 });
 
@@ -248,7 +257,7 @@ describe('SRS-52 commit: penolakan ACTUAL eksplisit (kode placeholder MODE_NOT_E
   });
 
   it('authorizer yang menolak batch ACTUAL tetap menghasilkan FORBIDDEN lebih dulu', async () => {
-    db.authorizeResult = false;
+    db.authorizeDecision = 'SCOPE_DENIED';
     expect(await errorCode(commitService().commit(command()))).toBe('FORBIDDEN');
     expect(db.calls).not.toContain('preview.read');
   });
@@ -458,9 +467,52 @@ describe('SRS-52 cancel', () => {
     expect(await errorCode(cancelService().cancel({ ...cancelCommand(), batch_id: UJI_BATCH_ID_2 }))).toBe('STATE_CONFLICT');
   });
 
-  it('pembatalan ulang batch CANCELLED ditolak (cancel belum memakai idempotency, butir 4)', async () => {
+  it('pembatalan ulang oleh pemilik pada batch CANCELLED → 200 tanpa audit CANCELLED kedua (keputusan PM 11 Des)', async () => {
     await cancelService().cancel(cancelCommand());
-    expect(await errorCode(cancelService().cancel(cancelCommand()))).toBe('STATE_CONFLICT');
+    db.calls = [];
+    expect(await cancelService().cancel(cancelCommand())).toEqual({ batch_id: UJI_BATCH_ID, state: 'CANCELLED' });
+    expect(db.calls).not.toContain('batch.mark');
+    expect(db.committed.auditInTx.filter((event) => event.outcome === 'CANCELLED')).toHaveLength(1);
+    expect(db.auditAfterRollback).toHaveLength(0);
+    expect(committedBatchState()).toBe('CANCELLED');
+  });
+
+  it('replay pembatalan tetap mewajibkan reason', async () => {
+    await cancelService().cancel(cancelCommand());
+    expect(await errorCode(cancelService().cancel(cancelCommand({ reason: ' ' })))).toBe('BAD_REQUEST');
+  });
+
+  it('bukan pemilik → NOT_FOUND 404 dengan audit DENIED tanpa batch/warehouse/mode, juga pada batch CANCELLED', async () => {
+    const other = { ...UJI_ACTOR, actor_id: '10000000-0000-4000-8000-0000000000ff' };
+    await expect(cancelService().cancel({ ...cancelCommand(), actor: other })).rejects.toMatchObject({ code: 'NOT_FOUND', httpStatus: 404 });
+    expect(committedBatchState()).toBe('VALIDATED');
+    await cancelService().cancel(cancelCommand());
+    expect(await errorCode(cancelService().cancel({ ...cancelCommand(), actor: other }))).toBe('NOT_FOUND');
+    expect(db.auditAfterRollback.map((event) => [event.action, event.outcome, event.context_safe, event.batch_id, event.warehouse_id, event.mode]))
+      .toEqual([
+        ['import.cancel', 'DENIED', { reason_code: 'ACCESS_DENIED' }, null, null, null],
+        ['import.cancel', 'DENIED', { reason_code: 'ACCESS_DENIED' }, null, null, null],
+      ]);
+  });
+
+  it('batch tidak ada → NOT_FOUND dengan audit DENIED batch_id null', async () => {
+    expect(await errorCode(cancelService().cancel({ ...cancelCommand(), batch_id: UJI_BATCH_ID_2 }))).toBe('NOT_FOUND');
+    expect(db.auditAfterRollback.map((event) => [event.outcome, event.batch_id])).toEqual([['DENIED', null]]);
+  });
+
+  it.each(['VALIDATED', 'CANCELLED'])('batch ACTUAL (%s) → MODE_NOT_ENABLED 422 tanpa mengubah state', async (state) => {
+    db.addBatch(ujiBatch({ mode: 'ACTUAL', state }));
+    await expect(cancelService().cancel(cancelCommand())).rejects.toMatchObject({ code: 'MODE_NOT_ENABLED', httpStatus: 422 });
+    expect(db.calls).not.toContain('batch.mark');
+    expect(committedBatchState()).toBe(state);
+    expect(db.committed.auditInTx).toHaveLength(0);
+    expect(db.auditAfterRollback.map((event) => [event.action, event.outcome, event.mode])).toEqual([['import.cancel', 'FAILURE', 'ACTUAL']]);
+  });
+
+  it('urutan cancel: otorisasi ditolak mendahului penolakan ACTUAL', async () => {
+    db.addBatch(ujiBatch({ mode: 'ACTUAL' }));
+    db.authorizeDecision = 'SCOPE_DENIED';
+    expect(await errorCode(cancelService().cancel(cancelCommand()))).toBe('FORBIDDEN');
   });
 
   it.each([[{}], [{ reason: '  ' }], [{ reason: 1 }], [{ reason: 'x', extra: 1 }], [null]])('body %j → BAD_REQUEST', async (body) => {
@@ -468,10 +520,10 @@ describe('SRS-52 cancel', () => {
     expect(db.calls).toHaveLength(0);
   });
 
-  it('otorisasi ditolak → FORBIDDEN; kegagalan mark → rollback dan TRANSACTION_FAILED', async () => {
-    db.authorizeResult = false;
+  it('role/gudang tidak cocok → FORBIDDEN; kegagalan mark → rollback dan TRANSACTION_FAILED', async () => {
+    db.authorizeDecision = 'SCOPE_DENIED';
     expect(await errorCode(cancelService().cancel(cancelCommand()))).toBe('FORBIDDEN');
-    db.authorizeResult = true;
+    db.authorizeDecision = 'ALLOWED';
     db.faultAt = 'batch.mark';
     expect(await errorCode(cancelService().cancel(cancelCommand()))).toBe('TRANSACTION_FAILED');
     expect(committedBatchState()).toBe('VALIDATED');
