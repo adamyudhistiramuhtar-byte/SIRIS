@@ -8,7 +8,6 @@ import {
   type SupplierMetricSource,
 } from '../../features/supplier-metrics/index.js';
 import { computeIVar, type IVarRunInput } from '../inventory-metrics/i-var.js';
-import { readInventoryMetricsFixture, readSupplierMetricsFixture } from './uji-fixture.js';
 import { loadInventoryRunsFromDb, loadSupplierSourceFromDb, type InventorySourceResult, type SupplierSourceResult } from './domain-metrics-source.js';
 import { getDbPool } from '../../shared/db/pool.js';
 
