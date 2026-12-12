@@ -9,6 +9,7 @@ import { createInboundRouter } from '../modules/inbound/inbound.routes.js';
 import { createInventoryRouter } from '../modules/inventory/inventory.routes.js';
 import { getDbPool } from '../shared/db/pool.js';
 import { createEvidenceRouter } from '../modules/evidence/evidence.routes.js';
+import { createInboundExceptionRouter } from '../modules/exception/inbound-exception.routes.js';
 import { PrivateEvidenceStorage } from '../modules/evidence/private-evidence-storage.js';
 import { env } from '../config/env.js';
 import { isAbsolute, resolve } from 'node:path';
@@ -31,6 +32,7 @@ v1Router.use(importsRouter);
 v1Router.use(auditRouter);
 v1Router.use(createMetricsRouter({ authenticate: authMiddleware() }));
 v1Router.use(createInboundRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
+v1Router.use(createInboundExceptionRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
 v1Router.use(createInventoryRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
 v1Router.use(createEvidenceRouter({
   getPool: getDbPool,

@@ -298,6 +298,19 @@ describe.skipIf(!enabled)('SRS-19/20/22/26/29 PostgreSQL domain commit dan rekon
     expect(supplierMetrics.body.data.metrics.otd_r.denominator).toBeGreaterThan(0);
     expect(Array.isArray(supplierMetrics.body.data.s_fill)).toBe(true);
 
+    const exceptions = await request(app).get('/api/v1/inbound/exceptions')
+      .set(authHeaders(purchasing))
+      .query({ warehouse_id: warehouseId });
+    expect(exceptions.status, JSON.stringify(exceptions.body)).toBe(200);
+    expect(exceptions.body.data).toMatchObject({
+      data_status: 'UJI', contract_status: 'PROPOSED', warehouse_id: warehouseId,
+    });
+    expect(exceptions.body.data.items.length).toBeGreaterThanOrEqual(2);
+    expect(exceptions.body.data.summary.total).toBe(exceptions.body.data.items.length);
+    expect(exceptions.body.data.summary).toHaveProperty('delivery_delay');
+    expect(exceptions.body.data.summary).toHaveProperty('quantity_mismatch');
+    expect(exceptions.body.data.summary).toHaveProperty('open_overdue');
+
     const inventoryMetrics = await request(app).get('/api/v1/inventory/metrics')
       .set(authHeaders(warehouseUser))
       .query({ warehouse_id: warehouseId });
