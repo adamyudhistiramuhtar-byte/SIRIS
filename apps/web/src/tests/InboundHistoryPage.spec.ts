@@ -113,9 +113,11 @@ describe('format tampilan', () => {
   });
 });
 
+const fixtureHistory = buildInboundHistory(expected, commitments);
+
 describe('InboundHistoryPage', () => {
   it('menampilkan judul UC-07, label UJI, dan tanpa aksi mengubah data', () => {
-    const wrapper = mount(InboundHistoryPage);
+    const wrapper = mount(InboundHistoryPage, { props: { history: fixtureHistory } });
     expect(wrapper.text()).toContain('UC-07');
     expect(wrapper.text()).toContain('Riwayat Inbound');
     expect(wrapper.text()).toContain('Data simulasi (UJI), hanya lihat');
@@ -124,7 +126,7 @@ describe('InboundHistoryPage', () => {
   });
 
   it('memilih inbound pertama dan menampilkan tanggal kebutuhan terpisah dari janji saat ini', () => {
-    const wrapper = mount(InboundHistoryPage);
+    const wrapper = mount(InboundHistoryPage, { props: { history: fixtureHistory } });
     expect(wrapper.get('[data-testid="requested-date"]').text()).toBe('10 Nov 2026');
     expect(wrapper.get('[data-testid="current-promise"]').text()).toBe('13 Nov 2026');
     const rows = wrapper.findAll('tbody tr');
@@ -138,7 +140,7 @@ describe('InboundHistoryPage', () => {
   });
 
   it('inbound tanpa janji menampilkan keadaan kosong, bukan tanggal karangan', async () => {
-    const wrapper = mount(InboundHistoryPage);
+    const wrapper = mount(InboundHistoryPage, { props: { history: fixtureHistory } });
     await wrapper.get('select').setValue('UJI-IN-002');
     expect(wrapper.text()).toContain('Belum ada janji supplier untuk inbound ini.');
     expect(wrapper.get('[data-testid="current-promise"]').text()).toBe('Belum ada janji');

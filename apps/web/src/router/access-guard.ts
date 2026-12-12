@@ -11,6 +11,10 @@ export const FORBIDDEN_ROUTE_NAME = 'forbidden';
  * Ini hanya penyaring tampilan; backend tetap otoritas akses.
  */
 function evaluate(to: RouteLocationNormalized, session: SessionStore) {
+  if (to.name === 'login') return undefined;
+  if (!session.state.accountId || !session.state.role) {
+    return { name: 'login', query: { redirect: to.fullPath }, replace: true };
+  }
   const ucId = to.meta.ucId as string | undefined;
   if (!ucId) return undefined;
   if (canViewPage(session.state.role, ucId, session.state.mode)) return undefined;

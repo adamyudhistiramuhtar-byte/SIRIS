@@ -26,7 +26,7 @@ describe('Health Endpoint Tests', () => {
   });
 
   it('Harus menghormati header X-Correlation-ID yang dikirimkan klien', async () => {
-    const customCorrelationId = 'test-client-correlation-id-12345';
+    const customCorrelationId = '90000000-0000-4000-8000-000000000001';
     const res = await request(app)
       .get('/health')
       .set('X-Correlation-ID', customCorrelationId);
@@ -34,5 +34,13 @@ describe('Health Endpoint Tests', () => {
     expect(res.status).toBe(200);
     expect(res.headers['x-correlation-id']).toBe(customCorrelationId);
     expect(res.body.meta.correlation_id).toBe(customCorrelationId);
+  });
+
+  it('mengganti correlation ID bukan UUID dengan ID server yang valid', async () => {
+    const res = await request(app).get('/health').set('X-Correlation-ID', 'untrusted-id');
+    expect(res.status).toBe(200);
+    expect(res.headers['x-correlation-id']).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(res.body.meta.correlation_id).toBe(res.headers['x-correlation-id']);
+    expect(res.headers['x-correlation-id']).not.toBe('untrusted-id');
   });
 });

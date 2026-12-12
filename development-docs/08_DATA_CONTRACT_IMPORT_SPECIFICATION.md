@@ -241,6 +241,17 @@ UJI-A: system_quantity=10, physical_quantity=0, is_counted=true → variance=-10
 
 Rincian baseline final belum tersedia; lihat register sumber dan keputusan terbuka pada DOC-00.
 
+## Catatan implementasi (9 Desember 2026, PM-004)
+
+- CHECK constraint `import_batches.status` pada migrasi `001` tetap
+  `STAGED|VALIDATED|COMMITTED|CANCELLED` dan tidak diubah.
+- Implementasi branch: setelah validasi DB menyimpan `VALIDATED`; lapisan
+  domain/API memetakannya ke `PREVIEW_READY` melalui
+  `apps/api/src/modules/imports/batch-status.ts`.
+- Hasil validasi `VALID` dipetakan ke `PREVIEW_READY`; `INVALID` tetap `INVALID`.
+- State `VALIDATING`/`EXPIRED` tetap PROPOSED pada DOC-08 dan tidak ditambahkan
+  ke CHECK constraint database.
+
 ## Riwayat revisi
 
 | Versi | Tanggal | Perubahan | Persetujuan |

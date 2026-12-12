@@ -1,7 +1,20 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { ApiErrorResponse } from '@siris/contracts';
 import { AppError } from '../errors/app-error.js';
-import { env } from '../config/env.js';
+
+/**
+ * Log aman untuk error tak terduga. Pesan mentah, SQL, properti error, dan
+ * stack tidak dicatat karena dapat memuat nilai sensitif atau storage key.
+ * `LOG_LEVEL=debug` tidak mengubah batas kerahasiaan ini.
+ */
+function logUnexpectedError(correlationId: string): void {
+  const safeCorrelationId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    correlationId,
+  )
+    ? correlationId
+    : 'CORRELATION_UNAVAILABLE';
+  console.error(`[${safeCorrelationId}] Unhandled Error: INTERNAL_SERVER_ERROR`);
+}
 
 export function errorHandler(
   err: Error,
@@ -38,9 +51,7 @@ export function errorHandler(
   }
 
   // Error tidak terduga (Internal Server Error)
-  if (env.LOG_LEVEL === 'debug' || env.NODE_ENV !== 'test') {
-    console.error(`[${correlationId}] Unhandled Error:`, err);
-  }
+  logUnexpectedError(correlationId);
 
   const payload: ApiErrorResponse = {
     error: {

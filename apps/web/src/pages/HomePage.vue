@@ -32,10 +32,11 @@ const allQuickTasks = [
     path: '/inbound/exceptions',
     icon: Clock,
     badge: 'UC-04',
+    available: false,
   },
   {
     title: 'Rekonsiliasi Fisik vs Sistem',
-    description: 'Bandingkan data stok sistem dengan hasil hitung fisik.',
+    description: 'Muat pratinjau perbandingan stok sistem dan hasil hitung fisik (hanya lihat).',
     path: '/inventory/reconcile',
     icon: Layers,
     badge: 'UC-12',
@@ -45,22 +46,26 @@ const allQuickTasks = [
 // Pintasan hanya tampil untuk halaman yang diizinkan bagi role dan mode saat ini (SRS-36 §6.2).
 const quickTasks = computed(() =>
   allQuickTasks.filter((task) =>
-    canViewPage(sessionStore.state.role, task.badge, sessionStore.state.mode),
+    task.available !== false &&
+      canViewPage(sessionStore.state.role, task.badge, sessionStore.state.mode),
   ),
 );
 </script>
 
 <template>
   <div class="space-y-6">
-    <!-- Status Banner Fondasi Sprint 1 -->
-    <div class="p-4 rounded-lg bg-blue-50 border border-blue-200 flex items-start gap-3">
-      <CheckCircle2 class="w-5 h-5 text-siris-primary shrink-0 mt-0.5" />
+    <!-- Status lingkungan UJI -->
+    <div class="p-4 rounded-lg bg-siris-info-bg border border-siris-info flex items-start gap-3">
+      <CheckCircle2
+        class="w-5 h-5 text-siris-primary shrink-0 mt-0.5"
+        aria-hidden="true"
+      />
       <div>
         <h2 class="text-sm font-semibold text-siris-primary">
-          Status Fondasi S1-02 Aktif
+          Lingkungan UJI Aktif
         </h2>
         <p class="text-xs text-siris-muted mt-0.5">
-          Fondasi monorepo (Vue 3, Express.js, TypeScript, shared contracts) telah siap. Modul aplikasi beroperasi dalam lingkungan pengujian berlabel UJI.
+          Aplikasi beroperasi dalam lingkungan pengujian berlabel UJI. Seluruh angka dan berkas adalah data simulasi, bukan data operasional mitra.
         </p>
       </div>
     </div>
@@ -68,23 +73,24 @@ const quickTasks = computed(() =>
     <!-- Quick Tasks Section: disembunyikan bila tidak ada pintasan yang diizinkan bagi role ini -->
     <div v-if="quickTasks.length > 0">
       <h2 class="text-sm font-bold uppercase tracking-wider text-siris-muted mb-3">
-        Alur Kerja Utama (Sprint 1)
+        Alur Kerja Utama
       </h2>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <router-link
           v-for="task in quickTasks"
           :key="task.path"
           :to="task.path"
-          class="p-4 rounded-lg bg-white border border-siris-border hover:border-siris-primary hover:shadow-sm transition-all group flex flex-col justify-between"
+          class="p-4 rounded-lg bg-siris-card border border-siris-border hover:border-siris-primary hover:shadow-sm transition-all group flex flex-col justify-between"
         >
           <div>
             <div class="flex items-center justify-between">
-              <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-siris-muted border border-siris-border">
+              <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold bg-siris-canvas text-siris-muted border border-siris-border">
                 {{ task.badge }}
               </span>
               <component
                 :is="task.icon"
                 class="w-5 h-5 text-siris-muted group-hover:text-siris-primary transition-colors"
+                aria-hidden="true"
               />
             </div>
             <h3 class="text-sm font-semibold text-siris-ink group-hover:text-siris-primary transition-colors mt-2">
@@ -94,16 +100,19 @@ const quickTasks = computed(() =>
               {{ task.description }}
             </p>
           </div>
-          <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-medium text-siris-primary">
+          <div class="mt-4 pt-3 border-t border-siris-border flex items-center justify-between text-xs font-medium text-siris-primary">
             <span>Buka tugas</span>
-            <ArrowRight class="w-3.5 h-3.5 transform group-hover:translate-x-1 transition-transform" />
+            <ArrowRight
+              class="w-3.5 h-3.5 transform group-hover:translate-x-1 transition-transform"
+              aria-hidden="true"
+            />
           </div>
         </router-link>
       </div>
     </div>
 
     <!-- Technical Scope & Constraints Info -->
-    <div class="p-4 rounded-lg bg-white border border-siris-border space-y-2">
+    <div class="p-4 rounded-lg bg-siris-card border border-siris-border space-y-2">
       <h2 class="text-xs font-bold uppercase tracking-wider text-siris-muted">
         Batasan & Integritas Operasional
       </h2>
