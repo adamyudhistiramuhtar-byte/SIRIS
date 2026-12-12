@@ -2,7 +2,13 @@
 
 Ditujukan kepada: **Dwi** sebagai pemilik skema. Disusun oleh Adam, 11 Desember 2026. Paket ini **belum** meminta approval tanpa bukti; seluruh bukti yang tersedia tercantum di bawah, dan bukti yang tidak tersedia diberi label eksplisit.
 
-Fase 9 berhenti di sini untuk urusan SQL: tidak ada file migrasi baru yang ditulis, tidak ada migrasi yang dijalankan pada databaseexisting, dan tidak ada ledger yang diubah.
+Pada fase 9 awal, pekerjaan SQL dihentikan: tidak ada file migrasi baru yang ditulis, tidak ada migrasi yang dijalankan pada database existing, dan tidak ada ledger yang diubah. Pembaruan §6 kemudian menambahkan guard forward-only `014`/`015`; §7 mencatat keputusan lineage yang masih terbuka.
+
+> **Catatan status pembacaan.** §1–§5 adalah snapshot 11 Desember 2026 dan
+> dipertahankan sebagai riwayat. Angka `001`–`011` serta kandidat nama
+> `012`–`015` pada §1.7 **bukan status aktif**; §6 dan §7 menggantikannya
+> dengan kanonik `001`–`015` dan guard yang sudah terpasang. Jika ada
+> perbedaan, §7 adalah acuan terbaru.
 
 ## 1. Bukti yang disyaratkan
 
@@ -147,3 +153,88 @@ bersama, staging, atau production. Guard tidak menyelesaikan konflik lineage
 6. **CI**: setujui/tolak `postgres:16.6` dan larangan skip tes migrasi.
 
 Status paket: `DB001_SCHEMA_OWNER_APPROVAL_PENDING`, `RE_REVIEW_PENDING`.
+
+## 7. Approval request terfokus — lineage PR #71
+
+Tanggal verifikasi: 12 Desember 2026. Kode PR #77: `49673ab`. Database yang
+dipakai hanya database disposable; `siris_uji` tidak disentuh.
+
+### 7.1 Perbedaan skema aktual
+
+Dibandingkan dari katalog PostgreSQL pada dua database disposable: kanonik
+`001`–`015` dan PR #71 `001`–`008`.
+
+| Area | Kanonik PR #77 `001`–`015` | PR #71 `001`–`008` |
+|---|---|---|
+| `audit_events.id` | default `uuid_generate_v4()` | tanpa default |
+| `audit_events.mode` | `text`, nullable, CHECK `ACTUAL/UJI` | `varchar(16)`, nullable, CHECK sama |
+| `audit_events.action` | `text`, CHECK panjang 1–64 | `varchar(64)`, CHECK 8 nilai tetap |
+| `audit_events.outcome` | `text` | `varchar(16)` |
+| `audit_events` lineage | `run_id`, `evidence_id`; tanpa `source_row_id` | `source_row_id`; tanpa `run_id`/`evidence_id` |
+| `audit_events.reason_code` | ada, CHECK allowlist 15 nilai | tidak ada |
+| FK audit | `batch_id` tanpa FK setelah `009` | `fk_srs49_batch_scope` komposit + `fk_srs49_source_row` |
+| Trigger audit | `trg_audit_events_append_only`, row-level, UPDATE/DELETE | `srs49_audit_immutable`, statement-level, UPDATE/DELETE/TRUNCATE |
+| Index audit | `idx_audit_events_*` | `ix_srs49_audit_*` |
+| `cutoff_contexts.cutoff_time` | `NOT NULL` | nullable |
+| Guard cutoff | belum ada | `ck_srs38_uji_simulated`, `ck_srs38_actual_time_present` |
+| `import_batches.source_hash` | `CHAR(64)` | `VARCHAR(64)` |
+| `staging_rows.component` | `VARCHAR(64) NOT NULL DEFAULT 'file'` | `VARCHAR(32)` nullable |
+| `import_source_files` | tidak ada | ada, dengan unique/constraint `srs50` |
+| Idempotency commit | scope actor+action+key; status `COMPLETED` | mensyaratkan UNIQUE global dan status `SUCCEEDED` |
+
+Kesimpulan: PR #71 `004`–`008` dan `proposed/012` **tidak kompatibel** dengan
+kanonik. Tidak ada urutan penggabungan otomatis yang aman.
+
+### 7.2 Bukti skenario disposable
+
+| Skenario | Hasil aktual | Kesimpulan |
+|---|---|---|
+| S1: kanonik `001`–`015` fresh | 15/15 APPLIED; rerun idempoten; CI 660 tests; destructive 37/37; PG 6/6 | Baseline kanonik valid |
+| S3: PR #71 `001`–`008` lalu kanonik `001`–`015` | Semua kanonik sampai `013` APPLIED; `014` FAIL `AUDIT_GUARD_CANONICAL_COLUMNS_MISSING: action, evidence_id, mode, outcome, run_id` | Tidak ada lagi silent shape-winner |
+| S5: gabungan terurut nama file | FAIL pada PR #71 `006`: `column "contract_version" of relation "import_batches" already exists` | Prefiks dobel tetap ambigu |
+
+`014` sekarang menggagalkan drift secara tegas; namun critical acceptance
+"combined lineage passes" **belum terpenuhi**. Guard bukan rekonsiliasi.
+
+### 7.3 Opsi yang diminta schema owner
+
+**Opsi A — rekomendasi:** pertahankan kanonik `001`–`015` sebagai satu-satunya
+rantai; tolak PR #71 SQL apa adanya; tulis ulang fiturnya sebagai migrasi
+forward-only setelah `015`.
+
+Kandidat urutan logis (nomor final tetap milik Dwi):
+
+1. audit append-only TRUNCATE hardening;
+2. cutoff nullable + guard UJI/ACTUAL, hanya jika PM menyetujui aturan cutoff;
+3. `import_source_files` aditif dengan tipe mengikuti kanonik;
+4. idempotency commit forward-only tanpa UNIQUE global, dengan
+   `request_hash`/`batch_id` dan status yang disepakati;
+5. adapter repository PR #71 diubah agar memakai `reason_code` dan tanpa
+   `source_row_id`; ini perubahan aplikasi, bukan skema.
+
+**Opsi B:** ubah kanonik `001`–`015` agar mengikuti bentuk PR #71. Ditolak:
+melanggar forward-only, menghapus `run_id`/`evidence_id`/`reason_code`, dan
+mengembalikan UNIQUE global yang sudah dihapus `010`.
+
+**Opsi C:** tunda seluruh fitur PR #71 sampai Sprint 5. Tidak ada perubahan
+skema; PR #71 tetap terbuka dan tidak di-merge.
+
+### 7.4 Risiko dan status eksekusi
+
+- Risiko Opsi A: butuh port aplikasi PR #71 dan migrasi baru; belum ada
+  persetujuan untuk cutoff nullable.
+- Risiko Opsi B: data/contract regressions dan melanggar aturan migrasi.
+- Risiko Opsi C: pekerjaan PR #71 menua terhadap `develop`.
+- Eksekusi SQL **BLOCKED** sampai Dwi memilih opsi dan menetapkan nomor final.
+- PR #77 **tidak boleh di-merge** sampai blocker ini ditutup.
+
+### 7.5 Keputusan yang ditandatangani
+
+1. Pilih A, B, atau C.
+2. Setujui/tolak `001`–`015` sebagai kanonik immutable.
+3. Tetapkan nomor final untuk fitur PR #71 dan status `proposed/016`.
+4. Setujui/tolak cutoff nullable + guard UJI/ACTUAL.
+5. Setujui/tolak `import_source_files` aditif.
+6. Setujui/tolak idempotency commit tanpa UNIQUE global dan status finalnya.
+
+Schema owner: ____________________  Tanggal: ____________
