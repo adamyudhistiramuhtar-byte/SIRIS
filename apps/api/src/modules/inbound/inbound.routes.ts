@@ -118,6 +118,12 @@ export function createInboundRouter(dependencies: InboundRouterDependencies) {
                   e.received_quantity, e.uom, e.is_closing
            FROM receiving_events e
            JOIN inbound_references r ON r.id = e.inbound_id
+           UNION ALL
+           SELECT r.id AS inbound_id, r.source_ref, NULL::text AS event_ref, 'EXPECTED' AS event_type,
+                  NULL::date AS promised_date, r.requested_date::timestamptz AS occurred_at,
+                  r.source_row_id, NULL::numeric AS received_quantity, NULL::text AS uom,
+                  NULL::boolean AS is_closing
+           FROM inbound_references r
          ) x
          JOIN inbound_references r ON r.id = x.inbound_id
          JOIN materials m ON m.id = r.material_id

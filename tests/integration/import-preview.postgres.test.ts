@@ -150,9 +150,10 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
       expect(validation.status, JSON.stringify(validation.body)).toBe(200);
       expect(validation.body.data).toMatchObject({
         batch_id: batchId, kind: 'EXPECTED', status: 'VALID', state: 'PREVIEW_READY', row_count: 2,
-        commit_enabled: false, reference_revision: null, reference_revision_status: 'SOURCE REQUIRED', audit_event_status: 'RECORDED',
+        commit_enabled: true, reference_revision: null, reference_revision_status: 'SOURCE REQUIRED', audit_event_status: 'RECORDED',
       });
       expect(validation.body.data.fingerprint).toMatch(/^[0-9a-f]{64}$/);
+      const fingerprint = validation.body.data.fingerprint as string;
       const validatedBatch = await getDbPool().query('SELECT status FROM import_batches WHERE id=$1', [batchId]);
       expect(validatedBatch.rows[0]?.status).toBe('VALIDATED');
 
@@ -164,7 +165,7 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
         fingerprint: validation.body.data.fingerprint,
         normalized_rows: validation.body.data.normalized_rows,
         issues: validation.body.data.issues,
-        commit_enabled: false,
+        commit_enabled: true,
       });
       const validatedAudit = await getDbPool().query(
         `SELECT action, outcome, context_safe->>'error_count' AS error_count
@@ -256,9 +257,21 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
         .set('Cookie', purchasing.cookie);
       expect(expired.status).toBe(410);
 
-      const commitRoute = await request(app).post(`/api/v1/imports/${batchId}/commit`)
-        .set(csrfHeaders(purchasing)).send({});
-      expect(commitRoute.status).toBe(404);
+      const commitWithoutKey = await request(app).post(`/api/v1/imports/${batchId}/commit`)
+        .set(csrfHeaders(purchasing)).send({ preview_fingerprint: fingerprint });
+      expect(commitWithoutKey.status).toBe(400);
+      expect(commitWithoutKey.body.error.code).toBe('INVALID_IDEMPOTENCY_KEY');
+      const commitWrongOwner = await request(app).post(`/api/v1/imports/${batchId}/commit`)
+        .set(csrfHeaders(management))
+        .set('Idempotency-Key', randomUUID())
+        .send({ preview_fingerprint: fingerprint });
+      expect(commitWrongOwner.status).toBe(404);
+      const commitExpired = await request(app).post(`/api/v1/imports/${batchId}/commit`)
+        .set(csrfHeaders(purchasing))
+        .set('Idempotency-Key', randomUUID())
+        .send({ preview_fingerprint: fingerprint });
+      expect(commitExpired.status).toBe(410);
+      expect(commitExpired.body.error.code).toBe('PREVIEW_EXPIRED');
 
       const cancellationReason = 'Dibatalkan oleh pengguna melalui layar impor UJI.';
       const wrongOwnerCancel = await request(app).post(`/api/v1/imports/${batchId}/cancellation`)

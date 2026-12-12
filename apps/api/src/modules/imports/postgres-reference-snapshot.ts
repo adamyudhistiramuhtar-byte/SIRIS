@@ -27,6 +27,24 @@ export async function readUjiReferenceSnapshot(
     'SELECT id, status FROM cutoff_contexts WHERE warehouse_id = $1 AND mode = $2 ORDER BY id',
     [context.warehouseId, context.mode],
   );
+  const expected = await client.query<{ source_ref: string; material_code: string; uom: string }>(
+    `SELECT r.source_ref, m.code AS material_code, r.uom
+     FROM inbound_references r
+     JOIN materials m ON m.id = r.material_id
+     WHERE r.warehouse_id = $1 AND r.mode = $2
+     ORDER BY r.source_ref`,
+    [context.warehouseId, context.mode],
+  );
+  const commitments = await client.query<{
+    inbound_source_ref: string; event_ref: string; event_type: 'INITIAL' | 'CHANGE'; event_at: Date;
+  }>(
+    `SELECT r.source_ref AS inbound_source_ref, c.event_ref, c.event_type, c.event_at
+     FROM commitment_events c
+     JOIN inbound_references r ON r.id = c.inbound_id
+     WHERE r.warehouse_id = $1 AND r.mode = $2
+     ORDER BY r.source_ref, c.event_at, c.event_ref`,
+    [context.warehouseId, context.mode],
+  );
 
   // Materials/suppliers are mode-scoped global masters in migrations 001–004;
   // the schema has no warehouse column. Warehouse authorization is enforced
@@ -34,8 +52,19 @@ export async function readUjiReferenceSnapshot(
   const snapshotContent = {
     materials: materials.rows.map(({ code }) => ({ code, uom: '' })),
     suppliers: suppliers.rows.map(({ code }) => ({ code })),
-    expected: [] as ReferenceSnapshot['expected'],
-    commitments: [] as ReferenceSnapshot['commitments'],
+    expected: expected.rows.map((row) => ({
+      sourceRef: row.source_ref,
+      committed: true,
+      materialCode: row.material_code,
+      uom: row.uom,
+    })),
+    commitments: commitments.rows.map((row) => ({
+      inboundSourceRef: row.inbound_source_ref,
+      eventRef: row.event_ref,
+      eventType: row.event_type,
+      eventAt: row.event_at.toISOString(),
+      committed: true,
+    })),
     cutoffs: cutoffs.rows.map(({ id, status }): { id: string; status: CutoffReference['status'] } => ({
       id,
       status: status === 'SIMULATED' || status === 'VERIFIED' ? status : 'UNVERIFIED',
@@ -46,8 +75,8 @@ export async function readUjiReferenceSnapshot(
     version,
     materials: snapshotContent.materials.map((item) => ({ ...item, mode: 'UJI', warehouseId: context.warehouseId })),
     suppliers: snapshotContent.suppliers.map((item) => ({ ...item, mode: 'UJI', warehouseId: context.warehouseId })),
-    expected: snapshotContent.expected,
-    commitments: snapshotContent.commitments,
+    expected: snapshotContent.expected.map((item) => ({ ...item, mode: 'UJI', warehouseId: context.warehouseId })),
+    commitments: snapshotContent.commitments.map((item) => ({ ...item, mode: 'UJI', warehouseId: context.warehouseId })),
     cutoffs: snapshotContent.cutoffs.map((item) => ({ ...item, mode: 'UJI', warehouseId: context.warehouseId })),
   };
 }
