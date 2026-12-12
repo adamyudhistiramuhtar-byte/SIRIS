@@ -4,7 +4,7 @@ import { BadRequestError, ForbiddenError } from '../../errors/app-error.js';
 import { isUseCaseRoleAllowed } from '../../auth/auth.middleware.js';
 import { authMiddleware } from '../../auth/auth.routes.js';
 import { getDbPool } from '../../shared/db/pool.js';
-import { AUDIT_ACTIONS, AUDIT_OUTCOMES, AUDIT_REASON_CODES } from '../../audit/audit.repository.js';
+import { AUDIT_ACTIONS, AUDIT_OUTCOMES, AUDIT_REASON_CODES, appendAuditEvent } from '../../audit/audit.repository.js';
 
 const querySchema = z.object({
   warehouse_id: z.string().uuid(),
@@ -71,6 +71,54 @@ export function createAuditRouter() {
           })),
           has_more: hasMore,
           next_offset: hasMore ? parsed.data.offset + parsed.data.limit : null,
+        },
+        meta: { correlation_id: req.correlationId },
+      });
+    } catch (error) { next(error); }
+  });
+
+  router.get('/audit/lineage', authMiddleware(), async (req, res, next) => {
+    try {
+      const parsed = z.object({
+        warehouse_id: z.string().uuid(),
+        batch_id: z.string().uuid(),
+      }).strict().safeParse(req.query);
+      if (!parsed.success) throw new BadRequestError('Filter lineage audit tidak valid.', 'INVALID_AUDIT_LINEAGE_QUERY');
+      const session = req.authContext;
+      if (!session) throw new ForbiddenError();
+      if (!isUseCaseRoleAllowed('UC-15', session.actor.role)) throw new ForbiddenError();
+      if (!session.actor.warehouses.some((warehouse) => warehouse.id === parsed.data.warehouse_id)) {
+        throw new ForbiddenError('Gudang berada di luar assignment sesi.');
+      }
+      const pool = getDbPool();
+      const batch = await pool.query<Record<string, unknown>>(
+        `SELECT id::text AS batch_id, kind, warehouse_id::text, mode, status,
+                source_hash, source_adapter_version, contract_version, source_reference,
+                preview_fingerprint, created_by::text AS created_by
+         FROM import_batches WHERE id=$1 AND warehouse_id=$2 AND mode='UJI'`,
+        [parsed.data.batch_id, parsed.data.warehouse_id],
+      );
+      const batchRow = batch.rows[0];
+      if (!batchRow) throw new BadRequestError('Batch tidak ditemukan pada scope gudang.', 'INVALID_BATCH_ID');
+      const events = await pool.query(
+        `SELECT id::text AS event_id, action, outcome, correlation_id, reason_code, created_at
+         FROM audit_events WHERE batch_id=$1 AND warehouse_id=$2 AND mode='UJI'
+         ORDER BY created_at DESC LIMIT 100`,
+        [parsed.data.batch_id, parsed.data.warehouse_id],
+      );
+      await appendAuditEvent(pool as never, {
+        actorId: session.actor.accountId, warehouseId: parsed.data.warehouse_id, mode: 'UJI',
+        batchId: parsed.data.batch_id, action: 'audit.lineage.read', outcome: 'SUCCESS',
+        correlationId: req.correlationId,
+        contextSafe: { batch_id: parsed.data.batch_id, event_count: events.rows.length },
+      });
+      res.json({
+        data: {
+          batch: batchRow,
+          events: events.rows.map((event) => ({
+            ...event, created_at: new Date(event.created_at as string).toISOString(),
+          })),
+          data_status: 'UJI', source_status: 'DB_DOMAIN',
         },
         meta: { correlation_id: req.correlationId },
       });
