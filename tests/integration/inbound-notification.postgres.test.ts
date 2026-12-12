@@ -17,7 +17,7 @@ describe.skipIf(!enabled)('SRS-21 GET /inbound/notifications dari evaluasi excep
       [`WHN-${tag}`, `Gudang notifikasi ${tag}`, 'Uji SRS-21'],
     );
     const warehouseId = warehouse.rows[0].id;
-    const user = await pool.query<{ id: string }>("SELECT id::text AS id FROM users WHERE username='uji_warehouse'");
+    const user = await pool.query<{ id: string }>("SELECT id::text AS id FROM users WHERE username=$1", [process.env.SIRIS_UJI_WAREHOUSE_USERNAME]);
     await pool.query('INSERT INTO user_warehouses(user_id,warehouse_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [user.rows[0].id, warehouseId]);
     const material = await pool.query<{ id: string }>("SELECT id::text AS id FROM materials WHERE mode='UJI' ORDER BY code LIMIT 1");
     const supplier = await pool.query<{ id: string }>("SELECT id::text AS id FROM suppliers WHERE mode='UJI' ORDER BY code LIMIT 1");

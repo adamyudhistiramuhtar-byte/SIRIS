@@ -87,8 +87,12 @@ async function login(): Promise<{ cookie: string; csrf: string }> {
 describe.skipIf(!enabled)('Unggah CSV/XLSX UJI dengan validasi tipe, ukuran, dan kolom (PostgreSQL)', () => {
   it('menerima CSV EXPECTED dan menyimpan staging pada database', async () => {
     const pool = getDbPool();
-    const warehouse = await pool.query<{ id: string }>("SELECT id::text AS id FROM warehouses WHERE code='WH-01' AND mode IS NULL LIMIT 1")
-      .catch(() => pool.query<{ id: string }>("SELECT id::text AS id FROM warehouses ORDER BY created_at LIMIT 1"));
+    const warehouse = await pool.query<{ id: string }>(
+      `SELECT w.id::text AS id FROM warehouses w
+       JOIN user_warehouses uw ON uw.warehouse_id=w.id
+       JOIN users u ON u.id=uw.user_id
+       WHERE u.username=$1 ORDER BY w.created_at LIMIT 1`, [process.env.SIRIS_UJI_PURCHASING_USERNAME],
+    );
     const warehouseId = warehouse.rows[0].id;
     const { cookie, csrf } = await login();
     const metadata = {
@@ -115,7 +119,12 @@ describe.skipIf(!enabled)('Unggah CSV/XLSX UJI dengan validasi tipe, ukuran, dan
   it('menolak ekstensi tidak dikenal dan kolom wajib yang hilang', async () => {
     const { cookie, csrf } = await login();
     const pool = getDbPool();
-    const warehouse = await pool.query<{ id: string }>("SELECT id::text AS id FROM warehouses ORDER BY created_at LIMIT 1");
+    const warehouse = await pool.query<{ id: string }>(
+      `SELECT w.id::text AS id FROM warehouses w
+       JOIN user_warehouses uw ON uw.warehouse_id=w.id
+       JOIN users u ON u.id=uw.user_id
+       WHERE u.username=$1 ORDER BY w.created_at LIMIT 1`, [process.env.SIRIS_UJI_PURCHASING_USERNAME],
+    );
     const metadata = {
       kind: 'EXPECTED', warehouse_id: warehouse.rows[0].id, mode: 'UJI', contract_version: 'proposed-0.1',
       source_name: 'uji.txt', source_reference: 'UJI-TXT-001',
@@ -139,7 +148,12 @@ describe.skipIf(!enabled)('Unggah CSV/XLSX UJI dengan validasi tipe, ukuran, dan
   it('menolak berkas yang melebihi batas ukuran operasional UJI', async () => {
     const { cookie, csrf } = await login();
     const pool = getDbPool();
-    const warehouse = await pool.query<{ id: string }>("SELECT id::text AS id FROM warehouses ORDER BY created_at LIMIT 1");
+    const warehouse = await pool.query<{ id: string }>(
+      `SELECT w.id::text AS id FROM warehouses w
+       JOIN user_warehouses uw ON uw.warehouse_id=w.id
+       JOIN users u ON u.id=uw.user_id
+       WHERE u.username=$1 ORDER BY w.created_at LIMIT 1`, [process.env.SIRIS_UJI_PURCHASING_USERNAME],
+    );
     const metadata = {
       kind: 'EXPECTED', warehouse_id: warehouse.rows[0].id, mode: 'UJI', contract_version: 'proposed-0.1',
       source_name: 'uji-besar.csv', source_reference: 'UJI-BESAR-001',

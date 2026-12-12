@@ -13,7 +13,7 @@ describe.skipIf(!enabled)('UC-12 GET /inventory/reconciliation dari tabel domain
   it('membaca stock_lines dan count_lines yang tersimpan, bukan fixture UJI', async () => {
     const pool = getDbPool();
     const tag = randomUUID().slice(0, 8);
-    const actor = await pool.query<{ id: string }>("SELECT id::text AS id FROM users WHERE username='uji_warehouse'");
+    const actor = await pool.query<{ id: string }>("SELECT id::text AS id FROM users WHERE username=$1", [process.env.SIRIS_UJI_WAREHOUSE_USERNAME]);
     const warehouse = await pool.query<{ id: string }>(
       `INSERT INTO warehouses(code, name, description, is_active)
        VALUES ($1, $2, $3, TRUE) RETURNING id::text AS id`,

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../../apps/api/src/app.js';
@@ -10,7 +11,23 @@ const app = createApp();
 describe.skipIf(!enabled)('SRS-22 GET /materials/work-orders dari tabel dan seed UJI', () => {
   it('membaca referensi material WO UJI dengan role dan gudang yang sah', async () => {
     const pool = getDbPool();
-    const warehouse = await pool.query<{ id: string }>("SELECT id::text AS id FROM warehouses WHERE code='WH-01' LIMIT 1");
+    const tag = randomUUID().slice(0, 8);
+    const user = await pool.query<{ id: string }>("SELECT id::text AS id FROM users WHERE username=$1", [process.env.SIRIS_UJI_PURCHASING_USERNAME]);
+    const warehouse = await pool.query<{ id: string }>(
+      "INSERT INTO warehouses(code,name,description,is_active) VALUES ($1,$2,$3,TRUE) RETURNING id::text AS id",
+      [`WHW-${tag}`, `Gudang WO ${tag}`, 'Isolasi uji SRS-22'],
+    );
+    await pool.query("INSERT INTO user_warehouses(user_id,warehouse_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [user.rows[0].id, warehouse.rows[0].id]);
+    await pool.query(
+      `INSERT INTO materials(id,code,mode,name) VALUES ($1,'UJI-MAT-01','UJI','Material UJI 01')
+       ON CONFLICT (mode,code) DO NOTHING`, [randomUUID()],
+    );
+    const material = await pool.query<{ id: string }>("SELECT id::text AS id FROM materials WHERE mode='UJI' AND code='UJI-MAT-01'");
+    await pool.query(
+      `INSERT INTO work_order_materials(warehouse_id,work_order_ref,material_id,required_quantity,uom,data_status)
+       VALUES ($1,'UJI-WO-001',$2,'4.000000','KG','UJI') ON CONFLICT DO NOTHING`,
+      [warehouse.rows[0].id, material.rows[0].id],
+    );
     const login = await request(app).post('/api/v1/auth/login').set('Origin', env.ALLOWED_ORIGIN)
       .send({ username: process.env.SIRIS_UJI_PURCHASING_USERNAME, password: process.env.SIRIS_UJI_PURCHASING_PASSWORD });
     expect(login.status, JSON.stringify(login.body)).toBe(200);

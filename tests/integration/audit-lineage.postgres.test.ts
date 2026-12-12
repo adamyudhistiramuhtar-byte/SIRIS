@@ -11,8 +11,12 @@ const app = createApp();
 describe.skipIf(!enabled)('SRS-49 audit lineage dari tabel domain (PostgreSQL)', () => {
   it('mengembalikan lineage batch beserta event audit yang sah pada scope gudang', async () => {
     const pool = getDbPool();
-    const warehouse = await pool.query<{ id: string }>("SELECT id::text AS id FROM warehouses WHERE code='WH-01' LIMIT 1");
-    const actor = await pool.query<{ id: string }>("SELECT id::text AS id FROM users WHERE username='uji_purchasing'");
+    const actor = await pool.query<{ id: string }>("SELECT id::text AS id FROM users WHERE username=$1", [process.env.SIRIS_UJI_WAREHOUSE_USERNAME]);
+    const warehouse = await pool.query<{ id: string }>(
+      `SELECT w.id::text AS id FROM warehouses w
+       JOIN user_warehouses uw ON uw.warehouse_id=w.id
+       WHERE uw.user_id=$1 ORDER BY w.created_at LIMIT 1`, [actor.rows[0].id],
+    );
     const warehouseId = warehouse.rows[0].id;
     const batch = await pool.query<{ id: string }>(
       `INSERT INTO import_batches

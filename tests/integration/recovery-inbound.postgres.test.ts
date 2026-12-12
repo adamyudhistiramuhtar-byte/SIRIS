@@ -21,7 +21,15 @@ async function login() {
 async function stagedBatch() {
   const pool = getDbPool();
   const { cookie, csrf } = await login();
-  const warehouse = await pool.query<{ id: string }>("SELECT id::text AS id FROM warehouses ORDER BY created_at LIMIT 1");
+  const tag = randomUUID().slice(0, 8);
+  const warehouse = await pool.query<{ id: string }>(
+    "INSERT INTO warehouses(code,name,description,is_active) VALUES ($1,$2,$3,TRUE) RETURNING id::text AS id",
+    [`WHR-${tag}`, `Gudang recovery ${tag}`, 'Isolasi uji SRS-17'],
+  );
+  const user = await pool.query<{ id: string }>(
+    "SELECT id::text AS id FROM users WHERE username=$1", [process.env.SIRIS_UJI_PURCHASING_USERNAME],
+  );
+  await pool.query("INSERT INTO user_warehouses(user_id,warehouse_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [user.rows[0].id, warehouse.rows[0].id]);
   const key = randomUUID();
   const metadata = {
     kind: 'EXPECTED', warehouse_id: warehouse.rows[0].id, mode: 'UJI', contract_version: 'proposed-0.1',
@@ -67,7 +75,7 @@ describe.skipIf(!enabled)('SRS-17 recovery inbound (PostgreSQL)', () => {
   it('menolak mutasi UNKNOWN dan aksi yang tidak diizinkan', async () => {
     const pool = getDbPool();
     const { cookie, csrf, batchId } = await stagedBatch();
-    const actor = await pool.query<{ id: string }>("SELECT id::text AS id FROM users WHERE username='uji_purchasing'");
+    const actor = await pool.query<{ id: string }>("SELECT id::text AS id FROM users WHERE username=$1", [process.env.SIRIS_UJI_PURCHASING_USERNAME]);
     await pool.query(
       `INSERT INTO idempotency_records (idempotency_key, actor_id, action_type, status, response_payload, expires_at)
        VALUES ($1, $2, 'import.stage', 'IN_PROGRESS', $3::jsonb, CURRENT_TIMESTAMP + interval '1 day')`,
