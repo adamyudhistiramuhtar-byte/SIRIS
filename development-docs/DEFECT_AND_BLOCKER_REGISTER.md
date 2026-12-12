@@ -102,6 +102,24 @@ jalur data ACTUAL aktif, tidak ada operasi destruktif).
 - Fokus/aria tabel dan dialog.
 - Konsistensi istilah DOC-07/08.
 
+## Pembaruan 12 Desember 2026 — F0 s/d F3
+
+- **F0 baseline (selesai):** `npm ci`, typecheck, lint, test, build hijau pada
+  `feature/adam-sprint4-vertical-integration` setelah PR #80/#81 dan guard tes
+  migrasi di-merge. Suite penuh terakhir: 521 lulus, 15 di-skip.
+- **DB-001 (sebagian):** migrasi forward-only `012` (tabel domain) dan `013`
+  (rekonsiliasi + evidence) ditambahkan; `proposed/013` diganti nama menjadi
+  `proposed/014` agar tidak memakai nomor root. `001`–`011` tidak diubah.
+- **DOM-001 (sebagian):** 5 writer default aktif untuk UJI, route commit dan
+  idempotency `import.commit` ditambahkan. Verifikasi PostgreSQL **NOT RUN**.
+- **API-001 (sebagian):** `GET /inbound/history` tersedia dengan scope
+  warehouse/mode UJI, cursor, dan test route. Verifikasi DB **NOT RUN**.
+- **API-002 (sebagian):** API-13/14/15 tersedia dan menyimpan run/line; test
+  kontrak route tersedia. Verifikasi DB **NOT RUN**.
+- **Blocker tetap:** tidak ada akses GitHub API (`gh`/token) untuk menutup PR,
+  memberi komentar, atau memperbarui Jira; tidak ada kredensial PostgreSQL
+  untuk verifikasi runtime; review independen PR #77 (GOV-001) tetap terbuka.
+
 ## Sudah diselesaikan
 
 - **ENV-001 (resolved):** dua test SRS-44 gagal karena runtime superuser. Diperbaiki via provisioning

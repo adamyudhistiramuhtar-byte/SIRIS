@@ -304,3 +304,63 @@ repository/unit tidak boleh disamakan dengan bukti runtime PostgreSQL.
   diisi bila sumber tidak mengirim.
 - Tes suite penuh: 46 file lulus + 2 di-skip; 471 lulus, 14 di-skip. Typecheck
   API/Web PASS, ESLint PASS, `npm run build` PASS. PostgreSQL tetap NOT RUN.
+
+## Siklus 12 Desember 2026 — F0 s/d F3 (deadline code complete)
+
+Keputusan PM pada prompt 12 Desember 2026 dicatat di `PM_DECISION_REGISTER.md`:
+PMD-11 dan PMD-12 dibalik, kontrak PROPOSED DOC-09 final untuk sprint ini,
+PMD-07/08 diterapkan sekarang, sumber yang belum ada memakai fixture UJI
+`CANDIDATE`, ACTUAL nonaktif, dan baseline 16 UC / 29 FR / 14 NFR tidak berubah.
+
+### F0 — baseline dan integrasi PR
+
+- `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, dan `npm run build`
+  dijalankan pada `feature/adam-sprint4-vertical-integration`.
+- PR #80 (logout sesi kedaluwarsa + UUID v4) dan PR #81 (bukti re-review Phase 9)
+  di-merge ke basis; guard tes migrasi dan perbaikan baseline ikut di-merge.
+- Tes migrasi destruktif kini di-skip tanpa opt-in eksplisit, tetapi tetap
+  fail-closed bila opt-in aktif dengan target tidak aman. `npm test` default
+  tidak lagi gagal saat PostgreSQL tidak tersedia.
+- PR #77 (head basis) dapat di-merge ke `develop` secara teknis (0 behind, 79
+  ahead, merge-tree bersih), tetapi **belum di-merge**: review independen masih
+  terbuka (GOV-001).
+
+### F1 — inti data
+
+- Migrasi forward-only `012_uji_domain_commit_tables.sql` membuat
+  `inbound_references`, `commitment_events`, `receiving_events`,
+  `stock_snapshots`, `stock_lines`, `stock_support_rows`, `count_sessions`,
+  `count_lines` sesuai DOC-07.
+- `domain-writers.ts` mengaktifkan lima writer UJI
+  (`EXPECTED/COMMITMENT/RECEIVING/STOCK/COUNT`) dengan validasi referensi,
+  duplikat, INITIAL/CHANGE, closing penerimaan (OD-06), dan grain material/UOM.
+- `domain-commit.ts` kini menulis audit `import.commit` SUCCESS, mengubah status
+  batch menjadi `COMMITTED`, dan memakai idempotency `import.commit` berbasis
+  advisory lock + `idempotency_records` (replay identik, konflik payload 409).
+- Route `POST /imports/{batchId}/commit` ditambahkan dengan `Idempotency-Key`
+  wajib UUID v4 dan body `preview_fingerprint`/`acknowledged_warnings`.
+
+### F2 — inbound
+
+- `GET /inbound/history` (API-09) ditambahkan: scope warehouse/mode UJI,
+  filter tanggal, cursor, limit, dan role UC-07. Data dibaca dari
+  `commitment_events` + `receiving_events`.
+- Test route tersedia (`inbound-routes.test.ts`).
+
+### F3 — stok dan rekonsiliasi tersimpan
+
+- Migrasi `013_uji_reconciliation_evidence_tables.sql` membuat
+  `reconciliation_runs`, `reconciliation_lines`, dan `evidence`.
+- API-13 `POST /inventory/reconciliations` menyimpan run/line atomik dengan
+  idempotency `reconciliation.create`; API-14/15 membaca run dan riwayat dengan
+  scope warehouse/mode UJI.
+- `proposed/013` diganti nama menjadi `proposed/014` agar penomoran proposed
+  tetap di atas root.
+
+### Verifikasi yang dijalankan
+
+- `npm run typecheck` PASS; `npm run lint` PASS; `npm run build` PASS.
+- `npm test`: 48 file lulus + 2 skipped; **521 tes lulus, 15 di-skip**.
+- `npm run check:repo`: 0 temuan.
+- PostgreSQL/destructive migration tests, UAT, staging, dan review independen
+  **NOT RUN/BELUM ADA BUKTI**; tidak ada klaim QA/UAT/rilis.

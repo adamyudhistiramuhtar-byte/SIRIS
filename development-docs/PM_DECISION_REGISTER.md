@@ -120,6 +120,25 @@ yang sama menyatakan kode-kode ini sengaja **tanpa `reason_code`** karena tidak
 ada padanan di allowlist #22. Review independen dari schema owner #22 masih
 diperlukan sebelum allowlist diubah; tidak ada kode baru yang saya tambahkan.
 
+## Keputusan PM 12 Desember 2026 (deadline code complete)
+
+Keputusan pada prompt PM tanggal 12 Desember 2026 menjadi baseline kerja dan
+tidak ditanyakan ulang:
+
+| ID | Keputusan | Status implementasi |
+|---|---|---|
+| PMD-11 (dibalik) | Aktifkan 5 domain writer + route commit, mode UJI. | `IMPLEMENTED_PENDING_PG`: writer `EXPECTED/COMMITMENT/RECEIVING/STOCK/COUNT` di `domain-writers.ts`, route `POST /imports/{batchId}/commit`, migrasi `012`. |
+| PMD-12 (dibalik) | UC-11 dan UC-13 dikerjakan hari ini. | `IMPLEMENTED_PENDING_PG`: migrasi `013` (run/line rekonsiliasi + evidence), API-13/14/15; unggah evidence belum dibuat. |
+| Kontrak PROPOSED DOC-09 | Dianggap final untuk sprint ini. | `DECIDED`; implementasi mengikuti DOC-09 API-04/09/13/14/15. |
+| PMD-07/08 | Diterapkan sekarang. | `IMPLEMENTED_PENDING_PG`: cutoff STOCK/COUNT memakai `CUTOFF_UNVERIFIED`; duplikat COUNT ditolak `STATE_CONFLICT`. |
+| Sumber belum ada (mis. WO) | Fixture UJI berlabel `CANDIDATE`. | `DECIDED`; UC-06 tetap `SOURCE_REQUIRED` tanpa data karangan. |
+| ACTUAL | Tetap nonaktif. | `DECIDED`; seluruh route baru menolak ACTUAL `422 MODE_NOT_ENABLED`. |
+| Baseline requirement | 16 UC / 29 FR / 14 NFR tidak berubah. | `DECIDED`; tidak ada requirement baru. |
+
+Batas verifikasi: seluruh status di atas **belum** diverifikasi PostgreSQL pada
+sesi ini (`SIRIS_RUN_DESTRUCTIVE_MIGRATION_TESTS`/DB tidak tersedia). Bukti yang
+ada adalah unit test, typecheck, lint, dan build.
+
 ## Catatan siklus implementasi 10 Desember 2026
 
 Tidak ada keputusan PM baru yang ditetapkan pada siklus ini. Pekerjaan yang
