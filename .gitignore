@@ -65,6 +65,8 @@ dumps/
 *.zip
 *.tar
 *.tar.gz
+# Arsip pemulihan Git lokal (mis. `git bundle`) tidak untuk dipublikasikan.
+*.bundle
 # Lokal/temporary.
 .DS_Store
 Thumbs.db

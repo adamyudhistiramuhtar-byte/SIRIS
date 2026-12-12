@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ApiClient, ApiClientError } from '../shared/api/client.js';
+import { ApiClient, ApiClientError, setUnauthorizedHandler } from '../shared/api/client.js';
 
 describe('ApiClient Unit Tests', () => {
   let client: ApiClient;
@@ -22,7 +22,7 @@ describe('ApiClient Unit Tests', () => {
       json: async () => mockResponse,
     });
 
-    const res = await client.get<{ status: string; service: string }>('/health');
+    const res = await client.get<{ status: string; service: string }>('/health', { responseFormat: 'envelope' });
 
     expect(global.fetch).toHaveBeenCalledWith('/api/v1/health', expect.objectContaining({ method: 'GET' }));
     expect(res.data.status).toBe('ok');
@@ -59,5 +59,43 @@ describe('ApiClient Unit Tests', () => {
       expect(apiErr.message).toBe('Data tidak ditemukan');
     }
   });
-});
 
+  it('memanggil handler sesi kedaluwarsa pada 401 non-autentikasi', async () => {
+    const handler = vi.fn();
+    setUnauthorizedHandler(handler);
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false, status: 401,
+      json: async () => ({ error: { code: 'UNAUTHORIZED', message: 'Sesi berakhir', correlation_id: 'c-401' } }),
+      headers: { get: () => 'c-401' },
+    });
+    await expect(client.get('/imports')).rejects.toThrow(ApiClientError);
+    expect(handler).toHaveBeenCalledTimes(1);
+    setUnauthorizedHandler(null);
+  });
+
+  it('tidak memanggil handler pada 401 endpoint autentikasi', async () => {
+    const handler = vi.fn();
+    setUnauthorizedHandler(handler);
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false, status: 401,
+      json: async () => ({ error: { code: 'UNAUTHORIZED', message: 'Sesi berakhir', correlation_id: 'c-401' } }),
+      headers: { get: () => 'c-401' },
+    });
+    await expect(client.get('/auth/session', { responseFormat: 'envelope' })).rejects.toThrow(ApiClientError);
+    expect(handler).not.toHaveBeenCalled();
+    setUnauthorizedHandler(null);
+  });
+
+  it('tidak memanggil handler pada 403', async () => {
+    const handler = vi.fn();
+    setUnauthorizedHandler(handler);
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false, status: 403,
+      json: async () => ({ error: { code: 'FORBIDDEN', message: 'Ditolak', correlation_id: 'c-403' } }),
+      headers: { get: () => 'c-403' },
+    });
+    await expect(client.get('/imports')).rejects.toThrow(ApiClientError);
+    expect(handler).not.toHaveBeenCalled();
+    setUnauthorizedHandler(null);
+  });
+});

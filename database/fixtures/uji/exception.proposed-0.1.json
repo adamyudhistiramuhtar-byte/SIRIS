@@ -1,0 +1,314 @@
+{
+  "_keterangan": "Fixture sintetis berlabel UJI untuk evaluasi exception inbound proposed-0.1 (SRS-20). Bukan data mitra. Dibangun dari skenario DOC-13 PVT-08 dan PVT-23.",
+  "contract_version": "proposed-0.1",
+  "contract_status": "PROPOSED",
+  "kind": "INBOUND_EXCEPTION",
+  "raw_header_status": "SOURCE REQUIRED",
+  "open_decisions": [
+    "OD-06: basis tanggal delay, validitas penutup, koreksi receiving, eligibility dan rumus metrik final masih OPEN."
+  ],
+  "metadata": {
+    "warehouse_id": "00000000-0000-4000-8000-000000000001",
+    "mode": "UJI"
+  },
+  "reference_date": "2026-11-14",
+  "inbounds": [
+    {
+      "inbound_id": "00000000-0000-4000-8000-000000000101",
+      "source_ref": "UJI-IN-EXC-001",
+      "requested_date": "2026-11-10",
+      "expected_quantity": "10.000000",
+      "uom": "KG",
+      "commitment_events": [
+        {
+          "event_ref": "UJI-COM-EXC-001",
+          "event_type": "INITIAL",
+          "promised_date": "2026-11-11",
+          "event_at": "2026-11-09T08:00:00+07:00"
+        }
+      ],
+      "receiving_events": [
+        {
+          "event_ref": "UJI-RCV-EXC-001",
+          "received_quantity": "4.000000",
+          "received_at": "2026-11-11T09:00:00+07:00",
+          "is_closing": false,
+          "closing_reference": null
+        },
+        {
+          "event_ref": "UJI-RCV-EXC-002",
+          "received_quantity": "6.000000",
+          "received_at": "2026-11-11T15:00:00+07:00",
+          "is_closing": true,
+          "closing_reference": "UJI-CLOSE-EXC-001"
+        }
+      ],
+      "expected": {
+        "is_final": true,
+        "final_exceptions": [],
+        "open_overdue": false
+      }
+    },
+    {
+      "inbound_id": "00000000-0000-4000-8000-000000000102",
+      "source_ref": "UJI-IN-EXC-002",
+      "requested_date": "2026-11-10",
+      "expected_quantity": "10.000000",
+      "uom": "KG",
+      "commitment_events": [
+        {
+          "event_ref": "UJI-COM-EXC-002",
+          "event_type": "INITIAL",
+          "promised_date": "2026-11-11",
+          "event_at": "2026-11-09T08:00:00+07:00"
+        }
+      ],
+      "receiving_events": [
+        {
+          "event_ref": "UJI-RCV-EXC-003",
+          "received_quantity": "10.000000",
+          "received_at": "2026-11-15T10:00:00+07:00",
+          "is_closing": true,
+          "closing_reference": "UJI-CLOSE-EXC-002"
+        }
+      ],
+      "expected": {
+        "is_final": true,
+        "final_exceptions": ["delivery delay"],
+        "open_overdue": false
+      }
+    },
+    {
+      "inbound_id": "00000000-0000-4000-8000-000000000103",
+      "source_ref": "UJI-IN-EXC-003",
+      "requested_date": "2026-11-10",
+      "expected_quantity": "10.000000",
+      "uom": "KG",
+      "commitment_events": [
+        {
+          "event_ref": "UJI-COM-EXC-003",
+          "event_type": "INITIAL",
+          "promised_date": "2026-11-12",
+          "event_at": "2026-11-09T08:00:00+07:00"
+        }
+      ],
+      "receiving_events": [
+        {
+          "event_ref": "UJI-RCV-EXC-004",
+          "received_quantity": "3.000000",
+          "received_at": "2026-11-11T09:00:00+07:00",
+          "is_closing": false,
+          "closing_reference": null
+        },
+        {
+          "event_ref": "UJI-RCV-EXC-005",
+          "received_quantity": "5.000000",
+          "received_at": "2026-11-12T09:00:00+07:00",
+          "is_closing": true,
+          "closing_reference": "UJI-CLOSE-EXC-003"
+        }
+      ],
+      "expected": {
+        "is_final": true,
+        "final_exceptions": ["quantity mismatch"],
+        "open_overdue": false
+      }
+    },
+    {
+      "inbound_id": "00000000-0000-4000-8000-000000000104",
+      "source_ref": "UJI-IN-EXC-004",
+      "requested_date": "2026-11-10",
+      "expected_quantity": "10.000000",
+      "uom": "KG",
+      "commitment_events": [
+        {
+          "event_ref": "UJI-COM-EXC-004",
+          "event_type": "INITIAL",
+          "promised_date": "2026-11-11",
+          "event_at": "2026-11-09T08:00:00+07:00"
+        }
+      ],
+      "receiving_events": [
+        {
+          "event_ref": "UJI-RCV-EXC-006",
+          "received_quantity": "12.000000",
+          "received_at": "2026-11-20T10:00:00+07:00",
+          "is_closing": true,
+          "closing_reference": "UJI-CLOSE-EXC-004"
+        }
+      ],
+      "expected": {
+        "is_final": true,
+        "final_exceptions": ["delivery delay", "quantity mismatch"],
+        "open_overdue": false
+      }
+    },
+    {
+      "inbound_id": "00000000-0000-4000-8000-000000000105",
+      "source_ref": "UJI-IN-EXC-005",
+      "requested_date": "2026-11-10",
+      "expected_quantity": "10.000000",
+      "uom": "KG",
+      "commitment_events": [
+        {
+          "event_ref": "UJI-COM-EXC-005",
+          "event_type": "INITIAL",
+          "promised_date": "2026-11-11",
+          "event_at": "2026-11-09T08:00:00+07:00"
+        },
+        {
+          "event_ref": "UJI-COM-EXC-006",
+          "event_type": "CHANGE",
+          "promised_date": "2026-11-13",
+          "event_at": "2026-11-10T08:00:00+07:00"
+        }
+      ],
+      "receiving_events": [
+        {
+          "event_ref": "UJI-RCV-EXC-007",
+          "received_quantity": "4.000000",
+          "received_at": "2026-11-12T09:00:00+07:00",
+          "is_closing": false,
+          "closing_reference": null
+        }
+      ],
+      "expected": {
+        "is_final": false,
+        "final_exceptions": [],
+        "open_overdue": true
+      }
+    },
+    {
+      "inbound_id": "00000000-0000-4000-8000-000000000106",
+      "source_ref": "UJI-IN-EXC-006",
+      "requested_date": "2026-11-10",
+      "expected_quantity": "10.000000",
+      "uom": "KG",
+      "commitment_events": [
+        {
+          "event_ref": "UJI-COM-EXC-007",
+          "event_type": "INITIAL",
+          "promised_date": "2026-11-11",
+          "event_at": "2026-11-09T08:00:00+07:00"
+        }
+      ],
+      "receiving_events": [
+        {
+          "event_ref": "UJI-RCV-EXC-008",
+          "received_quantity": "10.000000",
+          "received_at": "2026-11-12T10:00:00+07:00",
+          "is_closing": true,
+          "closing_reference": ""
+        }
+      ],
+      "expected": {
+        "is_final": false,
+        "final_exceptions": [],
+        "open_overdue": true
+      }
+    },
+    {
+      "inbound_id": "00000000-0000-4000-8000-000000000107",
+      "source_ref": "UJI-IN-EXC-007",
+      "requested_date": "2026-11-20",
+      "expected_quantity": "10.000000",
+      "uom": "KG",
+      "commitment_events": [
+        {
+          "event_ref": "UJI-COM-EXC-008",
+          "event_type": "INITIAL",
+          "promised_date": "2026-11-21",
+          "event_at": "2026-11-09T08:00:00+07:00"
+        }
+      ],
+      "receiving_events": [],
+      "expected": {
+        "is_final": false,
+        "final_exceptions": [],
+        "open_overdue": false
+      }
+    },
+    {
+      "inbound_id": "00000000-0000-4000-8000-000000000108",
+      "source_ref": "UJI-IN-EXC-008",
+      "requested_date": "2026-11-10",
+      "expected_quantity": "10.000000",
+      "uom": "KG",
+      "commitment_events": [
+        {
+          "event_ref": "UJI-COM-EXC-009",
+          "event_type": "INITIAL",
+          "promised_date": "2026-11-11",
+          "event_at": "2026-11-09T08:00:00+07:00"
+        },
+        {
+          "event_ref": "UJI-COM-EXC-010",
+          "event_type": "CHANGE",
+          "promised_date": "2026-11-20",
+          "event_at": "2026-11-10T08:00:00+07:00"
+        }
+      ],
+      "receiving_events": [
+        {
+          "event_ref": "UJI-RCV-EXC-009",
+          "received_quantity": "10.000000",
+          "received_at": "2026-11-15T10:00:00+07:00",
+          "is_closing": true,
+          "closing_reference": "UJI-CLOSE-EXC-005"
+        }
+      ],
+      "expected": {
+        "is_final": true,
+        "final_exceptions": [],
+        "open_overdue": false
+      }
+    },
+    {
+      "inbound_id": "00000000-0000-4000-8000-000000000109",
+      "source_ref": "UJI-IN-EXC-009",
+      "requested_date": "2026-11-10",
+      "expected_quantity": "10.000000",
+      "uom": "KG",
+      "commitment_events": [
+        {
+          "event_ref": "UJI-COM-EXC-011",
+          "event_type": "INITIAL",
+          "promised_date": "2026-11-11",
+          "event_at": "2026-11-09T08:00:00+07:00"
+        }
+      ],
+      "receiving_events": [
+        {
+          "event_ref": "UJI-RCV-EXC-010",
+          "received_quantity": "10.000000",
+          "received_at": "2026-11-11T09:00:00+07:00",
+          "is_closing": false,
+          "closing_reference": null
+        }
+      ],
+      "expected": {
+        "is_final": false,
+        "final_exceptions": [],
+        "open_overdue": true
+      }
+    }
+  ],
+  "expected_summary": {
+    "total": 9,
+    "final": 5,
+    "open": 4,
+    "delivery_delay": [
+      "00000000-0000-4000-8000-000000000102",
+      "00000000-0000-4000-8000-000000000104"
+    ],
+    "quantity_mismatch": [
+      "00000000-0000-4000-8000-000000000103",
+      "00000000-0000-4000-8000-000000000104"
+    ],
+    "open_overdue": [
+      "00000000-0000-4000-8000-000000000105",
+      "00000000-0000-4000-8000-000000000106",
+      "00000000-0000-4000-8000-000000000109"
+    ]
+  }
+}
