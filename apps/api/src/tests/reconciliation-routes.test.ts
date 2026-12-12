@@ -31,10 +31,41 @@ function authenticateAs(role: UserRole, warehouseIds: readonly string[]): Reques
   };
 }
 
+const SNAPSHOT_ID = '00000000-0000-4000-8000-000000000021';
+const COUNT_ID = '00000000-0000-4000-8000-000000000022';
+const CUTOFF_ID = '00000000-0000-4000-8000-000000000002';
+
+function fakePool(withDomainRows = true) {
+  return {
+    query: async (sql: string) => {
+      if (sql.includes('FROM stock_snapshots')) {
+        return { rows: withDomainRows ? [{ id: SNAPSHOT_ID, cutoff_id: CUTOFF_ID }] : [] };
+      }
+      if (sql.includes('FROM count_sessions')) {
+        return { rows: withDomainRows ? [{ id: COUNT_ID, cutoff_id: CUTOFF_ID }] : [] };
+      }
+      if (sql.includes('FROM stock_lines')) {
+        return { rows: withDomainRows ? [
+          { id: 'stock-line-1', material_id: MATERIALS.get('UJI-MAT-01'), uom: 'KG', system_quantity: '10.000000' },
+          { id: 'stock-line-2', material_id: MATERIALS.get('UJI-MAT-02'), uom: 'L', system_quantity: '7.250000' },
+        ] : [] };
+      }
+      if (sql.includes('FROM count_lines')) {
+        return { rows: withDomainRows ? [
+          { id: 'count-line-1', material_id: MATERIALS.get('UJI-MAT-01'), uom: 'KG', is_counted: true, physical_quantity: '0.000000' },
+          { id: 'count-line-2', material_id: MATERIALS.get('UJI-MAT-02'), uom: 'L', is_counted: false, physical_quantity: null },
+        ] : [] };
+      }
+      return { rows: [] };
+    },
+  };
+}
+
 function buildApp(
   role: UserRole,
-  resolveMaterialIds: (codes: readonly string[]) => Promise<Map<string, string>> = async () => MATERIALS,
+  _resolveMaterialIds: (codes: readonly string[]) => Promise<Map<string, string>> = async () => MATERIALS,
   warehouseIds: readonly string[] = [WAREHOUSE],
+  withDomainRows = true,
 ): Application {
   const app = express();
   app.use(correlationIdMiddleware);
@@ -42,15 +73,15 @@ function buildApp(
   app.use('/api/v1', createReconciliationRouter({
     authenticate: authenticateAs(role, warehouseIds),
     csrf: (_req, _res, next) => next(),
-    resolveMaterialIds,
-    getPool: () => ({ connect: async () => { throw new Error('DB tidak dipakai pada tes ini'); } }) as never,
+    resolveMaterialIds: _resolveMaterialIds,
+    getPool: () => fakePool(withDomainRows) as never,
   }));
   app.use(errorHandler);
   return app;
 }
 
 describe('UC-12 GET /api/v1/inventory/reconciliation', () => {
-  it('membandingkan snapshot STOCK dengan sesi COUNT dari fixture UJI', async () => {
+  it('membandingkan baris domain STOCK dan COUNT dari tabel, bukan fixture', async () => {
     const response = await request(buildApp('WAREHOUSE'))
       .get('/api/v1/inventory/reconciliation')
       .query({ warehouse_id: WAREHOUSE });
@@ -60,8 +91,8 @@ describe('UC-12 GET /api/v1/inventory/reconciliation', () => {
     expect(data).toMatchObject({
       ok: true,
       data_status: 'UJI',
-      contract_status: 'PROPOSED',
-      source_status: 'UJI_FIXTURE',
+      contract_status: 'CANDIDATE',
+      source_status: 'UJI_DOMAIN',
       rule_version: 'uji-engine/proposed-0.1',
     });
     expect(data.lines).toHaveLength(2);
@@ -77,14 +108,16 @@ describe('UC-12 GET /api/v1/inventory/reconciliation', () => {
     });
   });
 
-  it('menolak fail-closed ketika kode material tidak ada pada master UJI', async () => {
-    const response = await request(buildApp('WAREHOUSE', async () => new Map()))
+  it('fail-closed: tidak menyajikan data fixture ketika belum ada baris domain', async () => {
+    const response = await request(buildApp('WAREHOUSE', undefined, [WAREHOUSE], false))
       .get('/api/v1/inventory/reconciliation')
       .query({ warehouse_id: WAREHOUSE });
 
-    expect(response.status).toBe(422);
-    expect(response.body.error.code).toBe('SOURCE_REQUIRED');
-    expect(response.body.error.details[0].code).toBe('MISSING_REFERENCE');
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+    expect(response.body.data).toMatchObject({
+      ok: true, source_status: 'UJI_DOMAIN', contract_status: 'CANDIDATE', lines: [],
+    });
+    expect(response.body.data.cutoff_id).toBeNull();
   });
 
   it('menolak role yang tidak berhak atas UC-12', async () => {

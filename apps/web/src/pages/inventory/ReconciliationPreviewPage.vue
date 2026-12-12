@@ -27,7 +27,7 @@ interface ReconciliationFail {
 interface ReconciliationResponse {
   data_status: 'UJI';
   contract_status: 'PROPOSED';
-  source_status: 'UJI_FIXTURE';
+  source_status: 'UJI_FIXTURE' | 'UJI_DOMAIN';
   warehouse_id: string;
   cutoff_id: string;
   open_decisions: string[];

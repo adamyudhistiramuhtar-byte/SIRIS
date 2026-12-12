@@ -6,6 +6,7 @@ export const CANONICAL_AUDIT_ACTIONS = [
   'import.commit',
   'import.cancel',
   'reconciliation.create',
+  'reconciliation.preview',
   'evidence.create',
 ] as const;
 export const LEGACY_AUDIT_ACTIONS = ['IMPORT_STAGED', 'IMPORT_VALIDATED', 'IMPORT_COMMITTED', 'IMPORT_CANCELLED'] as const;

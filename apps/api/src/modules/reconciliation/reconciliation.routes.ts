@@ -10,8 +10,6 @@ import {
   type ReconciliationInput,
   type StockLineInput,
 } from './reconciliation-engine.js';
-import { buildReconciliationPreviewInput } from './reconciliation-preview.js';
-import { readCountFixture, readStockFixture } from '../metrics/uji-fixture.js';
 
 export interface ReconciliationRouterDependencies {
   authenticate: RequestHandler;
@@ -89,38 +87,89 @@ export function createReconciliationRouter(dependencies: ReconciliationRouterDep
       if (!parsed.success) throw new BadRequestError('Filter rekonsiliasi tidak valid.', 'INVALID_RECONCILIATION_QUERY');
       authorize(req, parsed.data.warehouse_id, 'UC-12');
 
-      const stock = readStockFixture();
-      const count = readCountFixture();
-      const codes = [...new Set([
-        ...stock.rows.map((row) => row.normalized.material_code),
-        ...count.rows.map((row) => row.normalized.material_code),
-      ])];
-      const materialIds = await dependencies.resolveMaterialIds(codes);
-      const built = buildReconciliationPreviewInput(
-        stock,
-        count,
-        parsed.data.warehouse_id,
-        (code) => materialIds.get(code) ?? null,
+      const pool = dependencies.getPool();
+      const snapshot = await pool.query<{ id: string; cutoff_id: string }>(
+        `SELECT s.id::text AS id, s.cutoff_id::text AS cutoff_id
+         FROM stock_snapshots s
+         JOIN import_batches b ON b.id = s.batch_id
+         WHERE b.warehouse_id = $1 AND b.mode = 'UJI' AND b.status = 'COMMITTED' AND b.kind = 'STOCK'
+         ORDER BY s.created_at DESC LIMIT 1`,
+        [parsed.data.warehouse_id],
       );
-      if (!built.ok) {
-        throw new AppError(422, 'SOURCE_REQUIRED', 'Referensi material UJI belum tersedia untuk rekonsiliasi.', [
-          {
-            code: built.code,
-            field: 'material_code',
-            message: `Kode material ${built.material_code} tidak ada pada master UJI.`,
+      const stockRow = snapshot.rows[0];
+      const session = stockRow ? await pool.query<{ id: string; cutoff_id: string }>(
+        `SELECT s.id::text AS id, s.cutoff_id::text AS cutoff_id
+         FROM count_sessions s
+         JOIN import_batches b ON b.id = s.batch_id
+         WHERE b.warehouse_id = $1 AND b.cutoff_id = $2 AND b.mode = 'UJI'
+           AND b.status = 'COMMITTED' AND b.kind = 'COUNT'
+         ORDER BY s.created_at DESC LIMIT 1`,
+        [parsed.data.warehouse_id, stockRow.cutoff_id],
+      ) : null;
+      const countRow = session?.rows[0];
+
+      let result: ReturnType<typeof reconcile> = {
+        ok: true,
+        rule_version: 'uji-engine/proposed-0.1',
+        lines: [],
+      };
+      if (stockRow && countRow && stockRow.cutoff_id === countRow.cutoff_id) {
+        const stockLines = await pool.query<{
+          id: string; material_id: string; uom: string; system_quantity: string;
+        }>(
+          `SELECT id::text AS id, material_id::text AS material_id, uom,
+                  system_quantity::text AS system_quantity
+           FROM stock_lines WHERE snapshot_id = $1 ORDER BY material_id, uom`,
+          [stockRow.id],
+        );
+        const countLines = await pool.query<{
+          id: string; material_id: string; uom: string; is_counted: boolean; physical_quantity: string | null;
+        }>(
+          `SELECT id::text AS id, material_id::text AS material_id, uom, is_counted,
+                  physical_quantity::text AS physical_quantity
+           FROM count_lines WHERE session_id = $1 ORDER BY material_id, uom`,
+          [countRow.id],
+        );
+        const input: ReconciliationInput = {
+          stock: {
+            context: { warehouse_id: parsed.data.warehouse_id, mode: 'UJI', cutoff_id: stockRow.cutoff_id },
+            lines: stockLines.rows.map((line): StockLineInput => ({
+              id: line.id, material_id: line.material_id, uom: line.uom,
+              system_quantity: line.system_quantity,
+            })),
           },
-        ]);
+          count: {
+            context: { warehouse_id: parsed.data.warehouse_id, mode: 'UJI', cutoff_id: countRow.cutoff_id },
+            lines: countLines.rows.map((line): CountLineInput => ({
+              id: line.id, material_id: line.material_id, uom: line.uom,
+              is_counted: line.is_counted, physical_quantity: line.physical_quantity,
+            })),
+          },
+        };
+        const built = reconcile(input);
+        if (!built.ok) throw new AppError(422, built.code, 'Rekonsiliasi UJI ditolak oleh aturan konteks/grain.');
+        result = built;
       }
 
-      const result = reconcile(built.input);
+      const actorId = req.authContext?.actor.accountId ?? 'unknown';
+      await appendAuditEvent(pool as never, {
+        actorId,
+        warehouseId: parsed.data.warehouse_id,
+        mode: 'UJI',
+        batchId: null,
+        action: 'reconciliation.preview',
+        outcome: 'SUCCESS',
+        correlationId: req.correlationId,
+        contextSafe: { warehouse_id: parsed.data.warehouse_id, source_status: 'UJI_DOMAIN' },
+      });
       res.json({
         data: {
           ...result,
           data_status: 'UJI',
-          contract_status: 'PROPOSED',
-          source_status: 'UJI_FIXTURE',
+          contract_status: 'CANDIDATE',
+          source_status: 'UJI_DOMAIN',
           warehouse_id: parsed.data.warehouse_id,
-          cutoff_id: stock.metadata.cutoff_id,
+          cutoff_id: stockRow?.cutoff_id ?? null,
           open_decisions: [
             'D-05: fingerprint/reuse run dan penyimpanan reconciliation_lines belum diputuskan.',
             'D-06: pemilihan latest run dan riwayat (UC-13) belum diputuskan; tampilan ini hanya satu run on-demand.',
