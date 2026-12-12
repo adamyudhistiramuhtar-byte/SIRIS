@@ -2,7 +2,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import AppShell from '../layouts/AppShell.vue';
 import HomePage from '../pages/HomePage.vue';
 import LoginPage from '../pages/LoginPage.vue';
-import IntegrationStatusPage from '../pages/IntegrationStatusPage.vue';
+import ApiBackedListPage from '../pages/ApiBackedListPage.vue';
 import UjiInboundImportPage from '../pages/inbound/UjiInboundImportPage.vue';
 import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
 import SupplierMetricsPage from '../pages/inbound/SupplierMetricsPage.vue';
@@ -104,11 +104,12 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inbound/notices',
         name: 'inbound-notices',
-        component: IntegrationStatusPage,
+        component: ApiBackedListPage,
         meta: {
           title: 'Pemberitahuan Inbound',
           description: 'Prioritas pemantauan inbound dan peringatan keterlambatan',
           ucId: 'UC-05',
+          apiPath: '/inbound/notifications',
           sprint: 'Sprint 2',
           role: 'Purchasing, Warehouse',
         },
@@ -116,11 +117,12 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'materials/work-orders',
         name: 'materials-work-orders',
-        component: IntegrationStatusPage,
+        component: ApiBackedListPage,
         meta: {
           title: 'Referensi Material WO',
           description: 'Pembacaan referensi kebutuhan material work order',
           ucId: 'UC-06',
+          apiPath: '/materials/work-orders',
           sprint: 'Sprint 2',
           role: 'Purchasing, Production',
         },
@@ -203,11 +205,12 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/history',
         name: 'inventory-history',
-        component: IntegrationStatusPage,
+        component: ApiBackedListPage,
         meta: {
           title: 'Riwayat Selisih Stok',
           description: 'Penelusuran riwayat rekonsiliasi dan hasil selisih',
           ucId: 'UC-13',
+          apiPath: '/inventory/reconciliations',
           sprint: 'Sprint 2',
           role: 'Warehouse, Management',
         },
