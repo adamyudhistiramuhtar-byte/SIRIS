@@ -34,10 +34,113 @@ interface ReconciliationResponse {
 }
 type Response = (ReconciliationOk | ReconciliationFail) & ReconciliationResponse;
 
+interface SnapshotOption { id: string; cutoff_id: string; created_at: string }
+interface CountSessionOption { id: string; cutoff_id: string; created_at: string; line_count: number }
+interface RunSummary {
+  id: string; stock_snapshot_id: string; count_session_id: string;
+  rule_version: string; created_at: string;
+}
+interface RunLine { material_id: string; status: string; variance: string | null }
+interface RunDetail extends RunSummary { run_id: string; lines: RunLine[] }
+
 const warehouseId = computed(() => sessionStore.state.activeWarehouseId);
 const data = ref<Response | null>(null);
 const loading = ref(false);
 const error = ref('');
+const snapshots = ref<SnapshotOption[]>([]);
+const countSessions = ref<CountSessionOption[]>([]);
+const selectedSnapshotId = ref('');
+const selectedCountId = ref('');
+const optionsLoading = ref(false);
+const creating = ref(false);
+const createMessage = ref('');
+const historyLoading = ref(false);
+const history = ref<RunSummary[]>([]);
+const selectedRun = ref<RunDetail | null>(null);
+const historyMessage = ref('');
+const canRun = computed(() => canPerformAction(sessionStore.state.role, 'UC-12', 'run_reconciliation', sessionStore.state.mode));
+const canHistory = computed(() => canPerformAction(sessionStore.state.role, 'UC-13', 'view', sessionStore.state.mode));
+
+async function loadOptions() {
+  if (!canRun.value || !warehouseId.value || optionsLoading.value) return;
+  optionsLoading.value = true;
+  createMessage.value = '';
+  try {
+    const [snapshotResponse, countResponse] = await Promise.all([
+      apiClient.get<{ items: SnapshotOption[] }>('/inventory/snapshots', {
+        params: { warehouse_id: warehouseId.value, mode: 'UJI' }, responseFormat: 'envelope',
+      }),
+      apiClient.get<{ items: CountSessionOption[] }>('/inventory/count-sessions', {
+        params: { warehouse_id: warehouseId.value, mode: 'UJI' }, responseFormat: 'envelope',
+      }),
+    ]);
+    snapshots.value = snapshotResponse.data.items;
+    countSessions.value = countResponse.data.items;
+    selectedSnapshotId.value = snapshots.value[0]?.id ?? '';
+    selectedCountId.value = countSessions.value[0]?.id ?? '';
+  } catch (cause) {
+    createMessage.value = messageFor(cause);
+  } finally {
+    optionsLoading.value = false;
+  }
+}
+
+async function createRun() {
+  if (!canRun.value || !warehouseId.value || creating.value) return;
+  if (!selectedSnapshotId.value || !selectedCountId.value) {
+    createMessage.value = 'Pilih satu snapshot stok dan satu sesi hitung pada cutoff yang sama.';
+    return;
+  }
+  creating.value = true;
+  createMessage.value = '';
+  try {
+    const response = await apiClient.post<{ run_id: string; replayed?: boolean }>('/inventory/reconciliations', {
+      stock_snapshot_id: selectedSnapshotId.value,
+      count_session_id: selectedCountId.value,
+    }, {
+      headers: { 'Idempotency-Key': crypto.randomUUID() },
+      responseFormat: 'envelope',
+    });
+    createMessage.value = response.data.replayed
+      ? `Run rekonsiliasi ${response.data.run_id} sudah tersimpan (replay).`
+      : `Run rekonsiliasi ${response.data.run_id} tersimpan.`;
+    await loadHistory();
+  } catch (cause) {
+    createMessage.value = messageFor(cause);
+  } finally {
+    creating.value = false;
+  }
+}
+
+async function loadHistory() {
+  if (!canHistory.value || !warehouseId.value || historyLoading.value) return;
+  historyLoading.value = true;
+  historyMessage.value = '';
+  try {
+    const response = await apiClient.get<{ items: RunSummary[] }>('/inventory/reconciliations', {
+      params: { warehouse_id: warehouseId.value, mode: 'UJI', limit: 20 }, responseFormat: 'envelope',
+    });
+    history.value = response.data.items;
+    selectedRun.value = null;
+  } catch (cause) {
+    historyMessage.value = messageFor(cause);
+  } finally {
+    historyLoading.value = false;
+  }
+}
+
+async function openRun(runId: string) {
+  if (!canHistory.value) return;
+  historyMessage.value = '';
+  try {
+    const response = await apiClient.get<RunDetail>(`/inventory/reconciliations/${runId}`, {
+      params: { limit: 200 }, responseFormat: 'envelope',
+    });
+    selectedRun.value = response.data;
+  } catch (cause) {
+    historyMessage.value = messageFor(cause);
+  }
+}
 
 const lines = computed<ReconciliationLine[]>(() => (data.value && data.value.ok ? data.value.lines : []));
 const summary = computed(() => {
@@ -285,6 +388,198 @@ async function loadPreview() {
           </ul>
         </section>
       </template>
+    </section>
+
+    <section class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
+      <header>
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">UC-12</span>
+          <span class="rounded border border-siris-border-strong bg-siris-canvas px-2 py-0.5 text-xs font-semibold text-siris-ink">Eksekusi tersimpan (UJI)</span>
+        </div>
+        <h2 class="mt-3 text-xl font-semibold text-siris-ink">
+          Buat Rekonsiliasi Tersimpan
+        </h2>
+        <p class="mt-1 text-sm text-siris-muted">
+          Menjalankan rekonsiliasi atas satu snapshot stok dan satu sesi hitung pada cutoff yang sama,
+          lalu menyimpan run, lines, dan jejak audit. Gunakan Idempotency-Key baru untuk setiap eksekusi.
+        </p>
+      </header>
+      <div
+        v-if="!canRun"
+        role="status"
+        class="rounded border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
+      >
+        Role ini tidak berhak menjalankan rekonsiliasi.
+      </div>
+      <template v-else>
+        <button
+          type="button"
+          class="inline-flex min-h-11 items-center gap-2 rounded border border-siris-border px-4 text-sm font-semibold disabled:opacity-50"
+          :disabled="optionsLoading"
+          @click="loadOptions"
+        >
+          {{ optionsLoading ? 'Memuat opsi…' : 'Muat snapshot dan sesi hitung' }}
+        </button>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="text-sm">
+            <span class="font-medium text-siris-ink">Snapshot stok</span>
+            <select
+              v-model="selectedSnapshotId"
+              class="mt-1 w-full rounded border border-siris-border bg-siris-canvas px-3 py-2"
+            >
+              <option value="">
+                Pilih snapshot
+              </option>
+              <option
+                v-for="item in snapshots"
+                :key="item.id"
+                :value="item.id"
+              >
+                {{ item.id }} · cutoff {{ item.cutoff_id }}
+              </option>
+            </select>
+          </label>
+          <label class="text-sm">
+            <span class="font-medium text-siris-ink">Sesi hitung</span>
+            <select
+              v-model="selectedCountId"
+              class="mt-1 w-full rounded border border-siris-border bg-siris-canvas px-3 py-2"
+            >
+              <option value="">
+                Pilih sesi hitung
+              </option>
+              <option
+                v-for="item in countSessions"
+                :key="item.id"
+                :value="item.id"
+              >
+                {{ item.id }} · {{ item.line_count }} baris · cutoff {{ item.cutoff_id }}
+              </option>
+            </select>
+          </label>
+        </div>
+        <button
+          type="button"
+          class="inline-flex min-h-11 items-center gap-2 rounded bg-siris-primary px-4 py-2 text-sm font-semibold text-[var(--button-primary-fg)] disabled:opacity-50"
+          :disabled="creating"
+          @click="createRun"
+        >
+          {{ creating ? 'Menyimpan…' : 'Jalankan dan simpan rekonsiliasi' }}
+        </button>
+        <p
+          v-if="createMessage"
+          role="status"
+          class="rounded border border-siris-border bg-siris-canvas p-3 text-sm text-siris-ink"
+        >
+          {{ createMessage }}
+        </p>
+      </template>
+    </section>
+
+    <section class="space-y-4 rounded-lg border border-siris-border bg-siris-card p-5 sm:p-6">
+      <header>
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">UC-13</span>
+          <span class="rounded border border-siris-border-strong bg-siris-canvas px-2 py-0.5 text-xs font-semibold text-siris-ink">Riwayat (UJI)</span>
+        </div>
+        <h2 class="mt-3 text-xl font-semibold text-siris-ink">
+          Riwayat Rekonsiliasi
+        </h2>
+        <p class="mt-1 text-sm text-siris-muted">
+          Menampilkan run rekonsiliasi tersimpan untuk gudang sesi, tanpa menghapus histori.
+        </p>
+      </header>
+      <button
+        type="button"
+        class="inline-flex min-h-11 items-center gap-2 rounded border border-siris-border px-4 text-sm font-semibold disabled:opacity-50"
+        :disabled="!canHistory || historyLoading"
+        @click="loadHistory"
+      >
+        {{ historyLoading ? 'Memuat riwayat…' : 'Muat riwayat rekonsiliasi' }}
+      </button>
+      <p
+        v-if="historyMessage"
+        role="alert"
+        class="rounded border border-siris-danger bg-siris-danger-bg p-3 text-sm text-siris-danger"
+      >
+        {{ historyMessage }}
+      </p>
+      <div
+        v-if="history.length === 0"
+        class="rounded border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
+      >
+        Belum ada run rekonsiliasi tersimpan pada gudang ini.
+      </div>
+      <ul
+        v-else
+        class="divide-y divide-siris-border rounded border border-siris-border"
+      >
+        <li
+          v-for="run in history"
+          :key="run.id"
+          class="flex flex-wrap items-center justify-between gap-3 p-3 text-sm"
+        >
+          <span class="font-mono text-xs">{{ run.id }}</span>
+          <span>{{ new Date(run.created_at).toLocaleString() }}</span>
+          <span>{{ run.rule_version }}</span>
+          <button
+            type="button"
+            class="rounded border border-siris-border px-3 py-1 text-xs font-semibold"
+            @click="openRun(run.id)"
+          >
+            Lihat lines
+          </button>
+        </li>
+      </ul>
+      <div
+        v-if="selectedRun"
+        class="overflow-x-auto rounded border border-siris-border"
+      >
+        <table class="min-w-full text-left text-sm">
+          <caption class="sr-only">
+            Lines run rekonsiliasi tersimpan
+          </caption>
+          <thead class="bg-siris-canvas text-xs uppercase text-siris-muted">
+            <tr>
+              <th
+                scope="col"
+                class="px-3 py-2"
+              >
+                Material
+              </th>
+              <th
+                scope="col"
+                class="px-3 py-2"
+              >
+                Status
+              </th>
+              <th
+                scope="col"
+                class="px-3 py-2"
+              >
+                Variance
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="line in selectedRun.lines"
+              :key="line.material_id"
+              class="border-t border-siris-border"
+            >
+              <td class="px-3 py-2 font-mono text-xs">
+                {{ line.material_id }}
+              </td>
+              <td class="px-3 py-2 font-semibold">
+                {{ line.status }}
+              </td>
+              <td class="px-3 py-2">
+                {{ line.variance ?? '—' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
   </div>
 </template>

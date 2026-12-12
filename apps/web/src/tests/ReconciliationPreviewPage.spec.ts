@@ -58,4 +58,44 @@ describe('ReconciliationPreviewPage', () => {
     expect(wrapper.text()).toContain('AMBIGUOUS_PAIR');
     expect(wrapper.text()).toContain('Tidak ada angka yang ditampilkan');
   });
+  it('memuat opsi, menyimpan run, dan menampilkan riwayat tersimpan', async () => {
+    sessionStore.setAccount({
+      accountId: 'uji-warehouse', displayName: 'Warehouse UJI', role: 'WAREHOUSE',
+      warehouses: [{ id: warehouseId, code: 'WH-UJI', name: 'Gudang UJI' }], activeWarehouseId: warehouseId, mode: 'UJI',
+    });
+    const snapshotId = '20000000-0000-4000-8000-000000000001';
+    const countId = '30000000-0000-4000-8000-000000000001';
+    const runId = '40000000-0000-4000-8000-000000000001';
+    vi.spyOn(apiClient, 'get').mockImplementation(async (path: string) => {
+      if (path === '/inventory/snapshots') return { data: { items: [{ id: snapshotId, cutoff_id: 'cutoff-1', created_at: new Date().toISOString() }] } } as never;
+      if (path === '/inventory/count-sessions') return { data: { items: [{ id: countId, cutoff_id: 'cutoff-1', line_count: 2, created_at: new Date().toISOString() }] } } as never;
+      if (path === '/inventory/reconciliations') return { data: { items: [{
+        id: runId, stock_snapshot_id: snapshotId, count_session_id: countId,
+        rule_version: 'uji-engine/proposed-0.1', created_at: new Date().toISOString(),
+      }] } } as never;
+      return { data: {
+        run_id: runId, stock_snapshot_id: snapshotId, count_session_id: countId,
+        rule_version: 'uji-engine/proposed-0.1', created_at: new Date().toISOString(),
+        lines: [{ material_id: 'mat-01', status: 'DISCREPANCY', variance: '-10.000000' }],
+      } } as never;
+    });
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { run_id: runId } } as never);
+
+    const wrapper = mount(ReconciliationPreviewPage);
+    const loadOptionsButton = wrapper.findAll('button').find((button) => button.text().includes('Muat snapshot dan sesi hitung'));
+    await loadOptionsButton?.trigger('click');
+    await flushPromises();
+    const createButton = wrapper.findAll('button').find((button) => button.text().includes('Jalankan dan simpan rekonsiliasi'));
+    await createButton?.trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledWith('/inventory/reconciliations', {
+      stock_snapshot_id: snapshotId, count_session_id: countId,
+    }, expect.objectContaining({
+      headers: expect.objectContaining({ 'Idempotency-Key': expect.any(String) }),
+      responseFormat: 'envelope',
+    }));
+    expect(wrapper.text()).toContain('tersimpan');
+    expect(wrapper.text()).toContain(runId);
+  });
 });

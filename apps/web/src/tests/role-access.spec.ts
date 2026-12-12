@@ -42,17 +42,15 @@ describe('Matriks halaman UJI per role (SRS-36 §6.2)', () => {
     expect(canViewPage('PURCHASING', undefined, 'UJI')).toBe(false);
   });
 
-  it('UC-11 dan UC-12 hanya lihat', () => {
-    expect(isViewOnlyPage('UC-11')).toBe(true);
-    expect(isViewOnlyPage('UC-12')).toBe(true);
+  it('PMD-12 membuka aksi UC-11/UC-12 hanya untuk role yang berhak', () => {
+    expect(isViewOnlyPage('UC-11')).toBe(false);
+    expect(isViewOnlyPage('UC-12')).toBe(false);
     expect(isViewOnlyPage('UC-09')).toBe(false);
-  });
-
-  it('aksi halaman yang belum disetujui selalu ditolak', () => {
     for (const role of USER_ROLES) {
-      expect(canPerformAction(role, 'UC-12', 'run_reconciliation', 'UJI')).toBe(false);
-      expect(canPerformAction(role, 'UC-11', 'upload_evidence', 'UJI')).toBe(false);
-      expect(canPerformAction(role, 'UC-11', 'download_evidence', 'UJI')).toBe(false);
+      const allowed = role === 'WAREHOUSE';
+      expect(canPerformAction(role, 'UC-12', 'run_reconciliation', 'UJI')).toBe(allowed);
+      expect(canPerformAction(role, 'UC-11', 'upload_evidence', 'UJI')).toBe(allowed);
+      expect(canPerformAction(role, 'UC-11', 'download_evidence', 'UJI')).toBe(allowed);
     }
   });
 

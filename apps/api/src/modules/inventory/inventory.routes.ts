@@ -118,5 +118,34 @@ export function createInventoryRouter(dependencies: InventoryRouterDependencies)
     } catch (error) { next(error); }
   });
 
+
+  router.get('/inventory/count-sessions', dependencies.authenticate, async (req, res, next) => {
+    try {
+      const parsed = snapshotQuery.safeParse(req.query);
+      if (!parsed.success) throw new BadRequestError('Filter sesi hitung tidak valid.', 'INVALID_COUNT_SESSION_QUERY');
+      const { warehouse_id: warehouseId, mode, limit } = parsed.data;
+      authorize(req, warehouseId, mode);
+      const rows = await dependencies.getPool().query(
+        `SELECT cs.id::text AS id, cs.batch_id::text AS batch_id, cs.cutoff_id::text AS cutoff_id,
+                cs.created_at, count(cl.id)::int AS line_count
+         FROM count_sessions cs
+         JOIN import_batches b ON b.id=cs.batch_id
+         LEFT JOIN count_lines cl ON cl.session_id=cs.id
+         WHERE b.warehouse_id=$1 AND b.mode=$2
+         GROUP BY cs.id
+         ORDER BY cs.created_at DESC, cs.id DESC
+         LIMIT $3`,
+        [warehouseId, mode, limit],
+      );
+      res.json({
+        data: {
+          items: rows.rows.map((row) => ({ ...row, created_at: new Date(row.created_at).toISOString() })),
+          data_status: 'UJI', contract_status: 'PROPOSED',
+        },
+        meta: { correlation_id: req.correlationId },
+      });
+    } catch (error) { next(error); }
+  });
+
   return router;
 }

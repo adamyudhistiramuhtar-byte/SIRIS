@@ -74,10 +74,10 @@ export const PAGE_ACCESS: Record<UserRole, readonly PageUcId[]> = {
 };
 
 /**
- * Halaman dengan izin "A (view saja)" (§6.2 catatan, PM butir D).
- * Upload/download evidence (UC-11) dan eksekusi rekonsiliasi (UC-12) belum disetujui.
+ * PMD-12 (dibalik 12 Desember 2026): UC-11 dan UC-13 dibuka untuk mode UJI,
+ * sehingga halaman UC-11/UC-12 tidak lagi hanya-lihat. Backend tetap memeriksa ulang.
  */
-export const VIEW_ONLY_PAGES: readonly PageUcId[] = ['UC-11', 'UC-12'];
+export const VIEW_ONLY_PAGES: readonly PageUcId[] = [];
 
 /**
  * Aksi yang sudah disetujui untuk mode UJI. `commit` aktif sesuai PMD-11
@@ -126,6 +126,12 @@ export function canPerformAction(
   if (action === 'view') return true;
   if (isViewOnlyPage(ucId)) return false;
   if (IMPORT_ACTIONS.includes(action) && IMPORT_UCS.includes(ucId as PageUcId)) {
+    return (PAGE_ACCESS[role] as readonly string[]).includes(ucId);
+  }
+  if (action === 'run_reconciliation' && ucId === 'UC-12') {
+    return (PAGE_ACCESS[role] as readonly string[]).includes(ucId);
+  }
+  if ((action === 'upload_evidence' || action === 'download_evidence') && ucId === 'UC-11') {
     return (PAGE_ACCESS[role] as readonly string[]).includes(ucId);
   }
   return false;
