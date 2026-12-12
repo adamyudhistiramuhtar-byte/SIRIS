@@ -53,6 +53,22 @@ describe('Guard tes migrasi destruktif', () => {
     }, 'UNSAFE_MIGRATION_DATABASE');
   });
 
+  it('menolak target tidak aman tanpa menampilkan kredensial', () => {
+    const unsafeUrl = ['postgresql://', 'secret_user:secret_password@', '127.0.0.1:5432/siris_uji'].join('');
+    try {
+      resolveDestructiveMigrationTarget({
+        ...baseEnv,
+        DATABASE_MIGRATION_URL: unsafeUrl,
+      }, { pid: 4242 });
+      throw new Error('resolveDestructiveMigrationTarget seharusnya menolak target ini');
+    } catch (error) {
+      expect(error).toBeInstanceOf(MigrationGuardError);
+      expect((error as MigrationGuardError).code).toBe('UNSAFE_MIGRATION_DATABASE');
+      expect((error as Error).message).not.toContain('secret_user');
+      expect((error as Error).message).not.toContain('secret_password');
+    }
+  });
+
   it('menolak host non-loopback', () => {
     expectGuardCode({
       ...baseEnv,
