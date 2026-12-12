@@ -5,7 +5,7 @@ import type { InboundExceptionInput } from '../modules/exception/inbound-excepti
 const input: InboundExceptionInput = {
   inbound_id: 'i-1', requested_date: '2026-11-10', expected_quantity: '10.000000', as_of: '2026-11-20',
   commitment_events: [{ event_ref: 'c-1', event_type: 'INITIAL', promised_date: '2026-11-11', event_at: '2026-11-10T08:00:00+07:00' }],
-  receiving_events: [{ event_ref: 'r-1', received_quantity: '4.000000', uom: 'KG', received_at: '2026-11-15T09:00:00+07:00', is_closing: true, closing_reference: 'RCV-1' }],
+  receiving_events: [{ event_ref: 'r-1', received_quantity: '4.000000', received_at: '2026-11-15T09:00:00+07:00', is_closing: true, closing_reference: 'RCV-1' }],
 };
 
 describe('SRS-21 turunan notifikasi dari evaluasi exception', () => {

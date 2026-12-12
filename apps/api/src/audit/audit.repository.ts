@@ -7,6 +7,7 @@ export const CANONICAL_AUDIT_ACTIONS = [
   'import.cancel',
   'import.recovery',
   'notification.read',
+  'work_order.read',
   'reconciliation.create',
   'reconciliation.preview',
   'evidence.create',

@@ -7,6 +7,7 @@ import { createMetricsRouter } from '../modules/metrics/metrics.routes.js';
 import { createReconciliationRouter } from '../modules/reconciliation/reconciliation.routes.js';
 import { createInboundRouter } from '../modules/inbound/inbound.routes.js';
 import { createInboundNotificationRouter } from '../modules/notification/inbound-notification.routes.js';
+import { createWorkOrderRouter } from '../modules/work-order/work-order.routes.js';
 import { createInventoryRouter } from '../modules/inventory/inventory.routes.js';
 import { getDbPool } from '../shared/db/pool.js';
 import { createEvidenceRouter } from '../modules/evidence/evidence.routes.js';
@@ -34,6 +35,7 @@ v1Router.use(auditRouter);
 v1Router.use(createMetricsRouter({ authenticate: authMiddleware() }));
 v1Router.use(createInboundRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
   v1Router.use(createInboundNotificationRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
+  v1Router.use(createWorkOrderRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
 v1Router.use(createInboundExceptionRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
 v1Router.use(createInventoryRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
 v1Router.use(createEvidenceRouter({
