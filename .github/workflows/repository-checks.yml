@@ -66,7 +66,7 @@ jobs:
       SIRIS_UJI_PRODUCTION_PASSWORD: uji_ci_password_03
       SIRIS_UJI_MANAGEMENT_USERNAME: uji_ci_management
       SIRIS_UJI_MANAGEMENT_PASSWORD: uji_ci_password_04
-      PRIVATE_STORAGE_ROOT: ${{ runner.temp }}/siris-evidence
+      PRIVATE_STORAGE_ROOT: ${{ github.workspace }}/../siris-evidence
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
