@@ -9,7 +9,7 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => {
   const time = Date.parse(v); return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === v;
 });
 const instant = z.string().datetime({ offset: true });
-const schemas = {
+export const normalizedRowSchemas = {
   EXPECTED: z.object({ source_ref: text, material_code: text, supplier_code: text, uom: text,
     requested_date: date, expected_quantity: nonnegative }).strict(),
   COMMITMENT: z.object({ inbound_source_ref: text, event_ref: text, event_type: z.enum(['INITIAL', 'CHANGE']),
@@ -61,7 +61,7 @@ export class FixtureSourceAdapter implements SourceAdapter {
       const rows = file.rows.map((row) => {
         if (seen.has(row.row_number) || (row.component && row.component !== component)) throw new Error();
         seen.add(row.row_number);
-        return { row_number: row.row_number, component, raw: row, normalized: schemas[this.kind].parse(row.normalized) };
+        return { row_number: row.row_number, component, raw: row, normalized: normalizedRowSchemas[this.kind].parse(row.normalized) };
       });
       return {
         kind: file.kind,

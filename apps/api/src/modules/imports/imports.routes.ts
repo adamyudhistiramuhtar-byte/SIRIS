@@ -11,7 +11,8 @@ import { AppError, BadRequestError, ConflictError, ForbiddenError } from '../../
 import { appendAuditEvent, recordAuditEvent, AUDIT_REASON_CODES, type AuditAction, type AuditOutcome, type AuditReasonCode } from '../../audit/audit.repository.js';
 import { env } from '../../config/env.js';
 import { getDbPool } from '../../shared/db/pool.js';
-import { FixtureSourceAdapter } from './fixture-source-adapter.js';
+import { FixtureSourceAdapter, type ParsedFixturePackage } from './fixture-source-adapter.js';
+import { TabularSourceAdapter } from './tabular-source-adapter.js';
 import { PostgresImportStagingRepository, computeImportStageFingerprint, sourceHash } from './import-staging.repository.js';
 import { PostgresImportPreviewService } from './import-preview.service.js';
 import { commitDomainBatch } from './domain-commit.js';
@@ -106,7 +107,7 @@ function actorFor(req: Request, metadata: Pick<StageMetadata, 'kind' | 'warehous
 
 function errorForFormidable(error: unknown): AppError {
   const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
-  if (code === 'maxFileSizeExceeded' || code === 'maxTotalFileSizeExceeded') {
+  if (code.startsWith('max') || /file too large|maxFileSize|maxTotalFileSize/i.test(String(error instanceof Error ? error.message : ''))) {
     return new AppError(413, 'UPLOAD_LIMIT_EXCEEDED', 'Ukuran file melampaui batas operasional UJI yang dikonfigurasi.');
   }
   return new BadRequestError('Format multipart tidak valid.', 'INVALID_MULTIPART');
@@ -196,12 +197,26 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       if (file.size <= 0 || file.size > dependencies.maxBytes) throw new AppError(413, 'UPLOAD_LIMIT_EXCEEDED', 'Ukuran file tidak diizinkan.');
       const bytes = await readFile(file.filepath);
       const component = metadata.kind === 'STOCK' ? 'balance' : 'file';
-      const adapter = new FixtureSourceAdapter(metadata.kind);
-      const parsed = adapter.parsePackage(bytes, component);
-      if (parsed.contract_version !== metadata.contract_version || parsed.kind !== metadata.kind) {
-        throw new BadRequestError('Versi atau jenis fixture tidak sama dengan metadata permintaan.', 'CONTRACT_MISMATCH');
+      const fileName = basename(file.originalFilename ?? 'uji-import');
+      const lowerName = fileName.toLowerCase();
+      let parsed: ParsedFixturePackage;
+      if (lowerName.endsWith('.csv') || lowerName.endsWith('.xlsx')) {
+        parsed = new TabularSourceAdapter(metadata.kind).parse(
+          bytes, component, fileName, metadata.contract_version,
+          { kind: metadata.kind, warehouse_id: metadata.warehouse_id, mode: metadata.mode,
+            source_name: metadata.source_name, source_reference: metadata.source_reference,
+            contract_version: metadata.contract_version, ...(metadata.source_timezone ? { source_timezone: metadata.source_timezone } : {}),
+            ...(metadata.cutoff_id ? { cutoff_id: metadata.cutoff_id } : {}) },
+        );
+      } else if (lowerName.endsWith('.json')) {
+        parsed = new FixtureSourceAdapter(metadata.kind).parsePackage(bytes, component);
+        assertMetadataMatchesFixture(metadata, parsed.metadata);
+      } else {
+        throw new BadRequestError('Jenis file tidak didukung. Gunakan CSV UTF-8, XLSX, atau JSON fixture UJI.', 'INVALID_FILE_TYPE');
       }
-      assertMetadataMatchesFixture(metadata, parsed.metadata);
+      if (parsed.contract_version !== metadata.contract_version || parsed.kind !== metadata.kind) {
+        throw new BadRequestError('Versi atau jenis berkas tidak sama dengan metadata permintaan.', 'CONTRACT_MISMATCH');
+      }
       const repository = new PostgresImportStagingRepository(dependencies.getPool());
       const idempotencyKeyHeader = req.get('idempotency-key');
       const idempotencyKey = idempotencyKeyHeader?.trim() ? idempotencyKeyHeader.trim() : null;
@@ -209,7 +224,7 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
         throw new BadRequestError('Idempotency key tidak valid.', 'INVALID_IDEMPOTENCY_KEY');
       }
       const staged = await repository.createBatch({
-        actor, metadata, rows: parsed.rows, fileName: basename(file.originalFilename ?? 'uji-fixture.json'),
+        actor, metadata, rows: parsed.rows, fileName,
         fileSize: file.size, sourceAdapterVersion: parsed.source_adapter_version,
         sourceMetadata: parsed.metadata, sourceHash: sourceHash(bytes), correlationId: req.correlationId ?? randomUUID(),
         idempotencyKey,
