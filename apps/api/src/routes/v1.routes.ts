@@ -8,6 +8,10 @@ import { createReconciliationRouter } from '../modules/reconciliation/reconcilia
 import { createInboundRouter } from '../modules/inbound/inbound.routes.js';
 import { createInventoryRouter } from '../modules/inventory/inventory.routes.js';
 import { getDbPool } from '../shared/db/pool.js';
+import { createEvidenceRouter } from '../modules/evidence/evidence.routes.js';
+import { PrivateEvidenceStorage } from '../modules/evidence/private-evidence-storage.js';
+import { env } from '../config/env.js';
+import { isAbsolute, resolve } from 'node:path';
 
 async function resolveUjiMaterialIds(codes: readonly string[]): Promise<Map<string, string>> {
   if (codes.length === 0) return new Map();
@@ -28,6 +32,19 @@ v1Router.use(auditRouter);
 v1Router.use(createMetricsRouter({ authenticate: authMiddleware() }));
 v1Router.use(createInboundRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
 v1Router.use(createInventoryRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
+v1Router.use(createEvidenceRouter({
+  getPool: getDbPool,
+  storage: env.PRIVATE_STORAGE_ROOT
+    ? new PrivateEvidenceStorage(
+        isAbsolute(env.PRIVATE_STORAGE_ROOT)
+          ? env.PRIVATE_STORAGE_ROOT
+          : resolve(process.cwd(), env.PRIVATE_STORAGE_ROOT),
+        () => undefined,
+      )
+    : null,
+  authenticate: authMiddleware(),
+  csrf: authCsrfMiddleware(),
+}));
 v1Router.use(createReconciliationRouter({
   authenticate: authMiddleware(),
   csrf: authCsrfMiddleware(),

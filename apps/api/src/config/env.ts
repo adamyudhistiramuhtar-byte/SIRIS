@@ -52,6 +52,8 @@ const envSchema = z.object({
   // operational safeguards; DOC-08 import limits/expiry remain PROPOSED.
   SIRIS_UJI_IMPORT_MAX_BYTES: z.string().default('0').transform(Number).pipe(z.number().int().min(0).max(100_000_000)),
   SIRIS_UJI_PREVIEW_TTL_SECONDS: z.string().default('0').transform(Number).pipe(z.number().int().min(0).max(86_400)),
+  // Direktori absolut penyimpanan privat (evidence UJI). Kosong menonaktifkan mutasi evidence.
+  PRIVATE_STORAGE_ROOT: z.string().default(''),
   ALLOWED_ORIGIN: z.string().default('http://localhost:5173'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   APP_TIMEZONE: z.string().default('Asia/Jakarta'),

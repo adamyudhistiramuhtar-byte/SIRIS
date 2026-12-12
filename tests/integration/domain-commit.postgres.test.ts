@@ -139,7 +139,6 @@ describe.skipIf(!enabled)('SRS-19/20/22/26/29 PostgreSQL domain commit dan rekon
       [`WHS-${runTag.slice(-8)}`, `Gudang scope ${runTag}`, 'Isolasi uji scope G1'],
     );
     const scopeWarehouseId = scopeWarehouse.rows[0].id;
-    const purchasingUsername = process.env.SIRIS_UJI_PURCHASING_USERNAME ?? '';
     const warehouseUsername = process.env.SIRIS_UJI_WAREHOUSE_USERNAME ?? '';
     await pool.query(
       `INSERT INTO user_warehouses(user_id,warehouse_id)
@@ -303,6 +302,89 @@ describe.skipIf(!enabled)('SRS-19/20/22/26/29 PostgreSQL domain commit dan rekon
       .send({ preview_fingerprint: expected.fingerprint });
     expect(scopeCommit.status).toBe(404);
   }, 120_000);
+
+  it.skipIf(!process.env.PRIVATE_STORAGE_ROOT)('SRS-28 evidence privat: unggah, baca metadata, unduh, idempotensi, batas file, audit', async () => {
+    const runTag = `${Date.now()}-${randomUUID().slice(0, 8)}`;
+    const pool = getDbPool();
+    const warehouse = await pool.query<{ id: string }>(
+      `INSERT INTO warehouses(code,name,description,is_active)
+       VALUES($1,$2,$3,TRUE) RETURNING id::text AS id`,
+      [`WHE-${runTag.slice(-8)}`, `Gudang evidence ${runTag}`, 'Isolasi uji evidence G2'],
+    );
+    const warehouseId = warehouse.rows[0].id;
+    const warehouseUsername = process.env.SIRIS_UJI_WAREHOUSE_USERNAME ?? '';
+    await pool.query(
+      `INSERT INTO user_warehouses(user_id,warehouse_id) SELECT id,$1 FROM users WHERE username=$2`,
+      [warehouseId, warehouseUsername],
+    );
+    const warehouseClient = await login('WAREHOUSE');
+    const purchasing = await login('PURCHASING');
+    const cutoffId = randomUUID();
+    await pool.query(
+      `INSERT INTO cutoff_contexts(id,warehouse_id,cutoff_date,cutoff_time,mode,status)
+       VALUES($1,$2,'2026-12-12','23:59:00','UJI','SIMULATED')`,
+      [cutoffId, warehouseId],
+    );
+    await uploadValidateCommit(warehouseClient, 'STOCK', warehouseId, runTag, { cutoffId });
+    const stockLine = await pool.query<{ id: string }>(
+      `SELECT l.id::text AS id FROM stock_lines l JOIN stock_snapshots s ON s.id=l.snapshot_id
+       JOIN import_batches b ON b.id=s.batch_id WHERE b.warehouse_id=$1 ORDER BY l.created_at DESC LIMIT 1`,
+      [warehouseId],
+    );
+    const stockLineId = stockLine.rows[0].id;
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+    const key = randomUUID();
+    const uploadEvidence = (bytes: Buffer) => request(app).post('/api/v1/evidence')
+      .set(csrfHeaders(warehouseClient))
+      .set('Idempotency-Key', key)
+      .field('stock_line_id', stockLineId)
+      .attach('file', bytes, { filename: 'UJI-bukti.png', contentType: 'image/png' });
+
+    const created = await uploadEvidence(png);
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const evidenceId = created.body.data.evidence_id as string;
+    expect(created.body.data).toMatchObject({ stock_line_id: stockLineId, media_type: 'image/png', size_bytes: png.length });
+
+    const meta = await request(app).get(`/api/v1/evidence/${evidenceId}`).set(authHeaders(warehouseClient));
+    expect(meta.status).toBe(200);
+    expect(meta.body.data).toMatchObject({ evidence_id: evidenceId, stock_line_id: stockLineId });
+
+    const content = await request(app).get(`/api/v1/evidence/${evidenceId}/content`).set(authHeaders(warehouseClient));
+    expect(content.status, JSON.stringify(content.body)).toBe(200);
+    expect(content.headers['content-type']).toBe('image/png');
+    expect(Buffer.compare(content.body, png)).toBe(0);
+
+    const replay = await uploadEvidence(png);
+    expect(replay.status).toBe(201);
+    expect(replay.body.data.evidence_id).toBe(evidenceId);
+
+    const conflict = await uploadEvidence(Buffer.concat([png, Buffer.from([0])]));
+    expect(conflict.status).toBe(409);
+    expect(conflict.body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+
+    const denied = await request(app).post('/api/v1/evidence')
+      .set(csrfHeaders(purchasing))
+      .set('Idempotency-Key', randomUUID())
+      .field('stock_line_id', stockLineId)
+      .attach('file', png, { filename: 'UJI-bukti.png', contentType: 'image/png' });
+    expect(denied.status).toBe(403);
+
+    const tooLarge = await request(app).post('/api/v1/evidence')
+      .set(csrfHeaders(warehouseClient))
+      .set('Idempotency-Key', randomUUID())
+      .field('stock_line_id', stockLineId)
+      .attach('file', Buffer.alloc(5_242_881, 1), { filename: 'UJI-besar.png', contentType: 'image/png' });
+    expect(tooLarge.status).toBe(413);
+
+    const stored = await pool.query<{ count: string; hash: string; size: string }>(
+      'SELECT count(*)::text AS count, min(file_hash) AS hash, min(size_bytes)::text AS size FROM evidence WHERE id=$1',
+      [evidenceId],
+    );
+    expect(stored.rows[0].count).toBe('1');
+    expect(stored.rows[0]).toMatchObject({ size: String(png.length) });
+    const audit = await pool.query("SELECT outcome FROM audit_events WHERE action='evidence.create' AND context_safe->>'evidence_id'=$1", [evidenceId]);
+    expect(audit.rows[0]).toMatchObject({ outcome: 'SUCCESS' });
+  });
 
   it('replay commit mengembalikan hasil sama tanpa menggandakan baris domain', async () => {
     const runTag = `${Date.now()}-${randomUUID().slice(0, 8)}`;
