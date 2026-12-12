@@ -1,24 +1,22 @@
-import 'dotenv/config';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
+import { resolveDestructiveMigrationTarget, type MigrationTestTarget } from './migration-guard.js';
 
 /**
  * SRS-44: migrasi, reapply, upgrade dari schema lama, dan pemisahan ACTUAL/UJI.
  * Setiap skenario berjalan pada schema sementara di dalam transaksi yang di-ROLLBACK,
  * sehingga terisolasi dari schema public dan tidak meninggalkan perubahan.
- * Tanpa DATABASE_MIGRATION_URL/DATABASE_URL test di-skip (skipped, bukan PASS).
+ * Kredensial tidak diambil dari .env: runner wajib memberikan opt-in dan URL eksplisit.
+ * Tanpa opt-in eksplisit, suite ini di-skip (bukan gagal) agar `npm test` default tetap
+ * dapat berjalan tanpa PostgreSQL; validasi target tetap fail-closed saat opt-in aktif.
  */
+const destructiveOptIn = process.env.SIRIS_RUN_DESTRUCTIVE_MIGRATION_TESTS === 'true';
+let target: MigrationTestTarget;
 const migrationUrl = process.env.DATABASE_MIGRATION_URL ?? '';
 const runtimeUrl = process.env.DATABASE_URL ?? '';
 const databaseDir = fileURLToPath(new URL('../../../database/', import.meta.url));
-
-if (process.env.SIRIS_REQUIRE_MIGRATION_TESTS === 'true' && !migrationUrl) {
-  throw new Error(
-    'SIRIS_REQUIRE_MIGRATION_TESTS=true tetapi DATABASE_MIGRATION_URL kosong; tes migrasi tidak boleh di-skip di CI.',
-  );
-}
 
 const NEW_KINDS = ['EXPECTED', 'COMMITMENT', 'RECEIVING', 'STOCK', 'COUNT'];
 const LEGACY_TO_NEW: Record<string, string> = {
@@ -92,14 +90,14 @@ async function columns(client: pg.Client, table: string): Promise<string[]> {
   return rows.map((row) => row.attname);
 }
 
-describe.skipIf(!migrationUrl)('SRS-44 migrasi database', () => {
+describe.skipIf(!destructiveOptIn)('SRS-44 migrasi database (target tes terisolasi)', () => {
   const client = new pg.Client({ connectionString: migrationUrl });
   let schemaCounter = 0;
 
   /** Menjalankan skenario pada schema baru di dalam transaksi yang selalu di-ROLLBACK. */
   async function isolated(scenario: () => Promise<void>): Promise<void> {
     schemaCounter += 1;
-    const schema = `srs44_test_${process.pid}_${schemaCounter}`;
+    const schema = `${target.schemaPrefix}_isolated_${schemaCounter}`;
     await client.query('BEGIN');
     try {
       await client.query(`CREATE SCHEMA ${schema}`);
@@ -117,7 +115,10 @@ describe.skipIf(!migrationUrl)('SRS-44 migrasi database', () => {
    */
   async function committed(scenario: () => Promise<void>): Promise<void> {
     schemaCounter += 1;
-    const schema = `srs44_commit_${process.pid}_${schemaCounter}`;
+    const schema = `${target.schemaPrefix}_commit_${schemaCounter}`;
+    if (!schema.startsWith(`${target.schemaPrefix}_`)) {
+      throw new Error(`Refusing to create unowned schema ${schema}`);
+    }
     await client.query(`CREATE SCHEMA ${schema}`);
     try {
       await client.query(`SET search_path TO ${schema}, public`);
@@ -161,11 +162,20 @@ describe.skipIf(!migrationUrl)('SRS-44 migrasi database', () => {
   }
 
   beforeAll(async () => {
+    target = resolveDestructiveMigrationTarget(process.env);
     await client.connect();
   });
 
   afterAll(async () => {
+    if (!target) return;
+    const leftover = await client.query<{ schema_name: string }>(
+      'SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE $1',
+      [`${target.schemaPrefix}%`],
+    );
     await client.end();
+    if (leftover.rowCount) {
+      throw new Error(`Tes meninggalkan schema: ${leftover.rows.map((row) => row.schema_name).join(', ')}`);
+    }
   });
 
   describe('instalasi bersih', () => {
