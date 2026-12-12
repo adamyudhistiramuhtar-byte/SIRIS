@@ -5,6 +5,7 @@ import type { UserRole } from '@siris/contracts';
 import { correlationIdMiddleware } from '../middleware/correlation-id.js';
 import { errorHandler } from '../middleware/error-handler.js';
 import { createMetricsRouter } from '../modules/metrics/metrics.routes.js';
+import { readInventoryMetricsFixture, readSupplierMetricsFixture } from '../modules/metrics/uji-fixture.js';
 
 const WAREHOUSE = '00000000-0000-4000-8000-000000000001';
 
@@ -30,7 +31,25 @@ function buildApp(role: UserRole, warehouseIds: readonly string[] = [WAREHOUSE])
   const app = express();
   app.use(correlationIdMiddleware);
   app.use(express.json());
-  app.use('/api/v1', createMetricsRouter({ authenticate: authenticateAs(role, warehouseIds) }));
+  app.use('/api/v1', createMetricsRouter({
+    authenticate: authenticateAs(role, warehouseIds),
+    loadSupplierSource: async () => {
+      const fixture = readSupplierMetricsFixture();
+      return {
+        source: {
+          data_status: fixture.data_status, inbound: fixture.inbound,
+          commitments: fixture.commitments, receipts: fixture.receipts,
+        },
+        fixture_version: fixture.fixture_version,
+        oracle_version: fixture.oracle_version,
+        source_status: 'DB_DOMAIN',
+      };
+    },
+    loadInventoryRuns: async () => {
+      const fixture = readInventoryMetricsFixture();
+      return { runs: fixture.runs, source_status: 'DB_DOMAIN' };
+    },
+  }));
   app.use(errorHandler);
   return app;
 }
@@ -46,7 +65,7 @@ describe('UC-08 GET /api/v1/inbound/metrics', () => {
     expect(data).toMatchObject({
       contract_status: 'CANDIDATE',
       data_status: 'UJI',
-      source_status: 'UJI_FIXTURE',
+      source_status: 'DB_DOMAIN',
       fixture_version: 'uji-0.1',
     });
     expect(data.metrics.otd_r).toMatchObject({ value: 75, numerator: 3, denominator: 4 });
@@ -93,7 +112,7 @@ describe('UC-14 GET /api/v1/inventory/metrics', () => {
       ok: true,
       data_status: 'UJI',
       contract_status: 'PROPOSED',
-      source_status: 'UJI_FIXTURE',
+      source_status: 'DB_DOMAIN',
     });
     expect(data.runs).toHaveLength(2);
     expect(data.runs[0].items).toHaveLength(5);

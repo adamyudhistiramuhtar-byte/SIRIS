@@ -42,8 +42,8 @@ interface SupplierMetricsResponse {
   };
   s_fill: SupplierFillResult[];
   open_decisions: string[];
-  source_status: 'UJI_FIXTURE';
-  fixture_warehouse_id: string;
+  source_status: 'UJI_FIXTURE' | 'DB_DOMAIN';
+  fixture_warehouse_id?: string;
 }
 
 const warehouseId = computed(() => sessionStore.state.activeWarehouseId);
@@ -123,7 +123,7 @@ onMounted(() => { void load(); });
             Metrik Supplier
           </h2>
           <p class="mt-1 max-w-3xl text-sm text-siris-muted">
-            Enam indikator keandalan inbound dihitung server-side dari fixture UJI berversi. Nilai
+            Enam indikator keandalan inbound dihitung server-side dari tabel domain UJI tersimpan. Nilai
             masih CANDIDATE karena keputusan eligibility (OD-06/CF-06) belum ditutup dan bukan data ACTUAL.
           </p>
         </div>

@@ -139,6 +139,7 @@ describe.skipIf(!enabled)('SRS-19/20/22/26/29 PostgreSQL domain commit dan rekon
       [`WHS-${runTag.slice(-8)}`, `Gudang scope ${runTag}`, 'Isolasi uji scope G1'],
     );
     const scopeWarehouseId = scopeWarehouse.rows[0].id;
+    const purchasingUsername = process.env.SIRIS_UJI_PURCHASING_USERNAME ?? '';
     const warehouseUsername = process.env.SIRIS_UJI_WAREHOUSE_USERNAME ?? '';
     await pool.query(
       `INSERT INTO user_warehouses(user_id,warehouse_id)
@@ -286,6 +287,25 @@ describe.skipIf(!enabled)('SRS-19/20/22/26/29 PostgreSQL domain commit dan rekon
       .set(authHeaders(warehouseUser));
     expect(detail.status, JSON.stringify(detail.body)).toBe(200);
     expect(detail.body.data.lines.length).toBe(2);
+
+    const supplierMetrics = await request(app).get('/api/v1/inbound/metrics')
+      .set(authHeaders(purchasing))
+      .query({ warehouse_id: warehouseId });
+    expect(supplierMetrics.status, JSON.stringify(supplierMetrics.body)).toBe(200);
+    expect(supplierMetrics.body.data).toMatchObject({
+      source_status: 'DB_DOMAIN', data_status: 'UJI', fixture_version: 'domain-postgres-0.1',
+    });
+    expect(supplierMetrics.body.data.metrics.otd_r.denominator).toBeGreaterThan(0);
+    expect(Array.isArray(supplierMetrics.body.data.s_fill)).toBe(true);
+
+    const inventoryMetrics = await request(app).get('/api/v1/inventory/metrics')
+      .set(authHeaders(warehouseUser))
+      .query({ warehouse_id: warehouseId });
+    expect(inventoryMetrics.status, JSON.stringify(inventoryMetrics.body)).toBe(200);
+    expect(inventoryMetrics.body.data).toMatchObject({ source_status: 'DB_DOMAIN', data_status: 'UJI' });
+    expect(inventoryMetrics.body.data.runs).toHaveLength(1);
+    expect(inventoryMetrics.body.data.runs[0]).toMatchObject({ run_id: runId });
+    expect(inventoryMetrics.body.data.runs[0].items.length + inventoryMetrics.body.data.runs[0].excluded.length).toBe(2);
 
     const scopeDenied = await request(app).get('/api/v1/inbound/history')
       .set(authHeaders(scopeUserAuth))

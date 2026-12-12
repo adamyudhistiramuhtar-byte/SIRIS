@@ -34,7 +34,7 @@ interface IVarFail {
 interface InventoryMetricsResponse {
   data_status: 'UJI';
   contract_status: 'PROPOSED';
-  source_status: 'UJI_FIXTURE';
+  source_status: 'UJI_FIXTURE' | 'DB_DOMAIN';
   warehouse_id: string;
   open_decisions: string[];
 }
@@ -96,7 +96,7 @@ onMounted(() => { void load(); });
           </h2>
           <p class="mt-1 max-w-3xl text-sm text-siris-muted">
             I-VAR (physical quantity − system quantity) dihitung server-side per pasangan valid dari
-            fixture UJI. Setiap run ditampilkan terpisah; pasangan nonvalid tidak pernah ditampilkan
+            run rekonsiliasi UJI tersimpan. Setiap run ditampilkan terpisah; pasangan nonvalid tidak pernah ditampilkan
             sebagai nol dan pemilihan latest run belum diputuskan.
           </p>
         </div>
