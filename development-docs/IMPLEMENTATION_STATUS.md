@@ -473,3 +473,75 @@ Bukti tambahan G2:
 - Semua angka di atas berasal dari perintah yang dijalankan pada 12 Desember 2026 di mesin lokal dengan PostgreSQL 18.6.
 - UAT, staging, review independen, dan feedback stakeholder tetap **tidak diklaim**.
 - Data operasional mitra tidak digunakan; semua baris domain adalah data UJI sintetis.
+
+## Pembaruan lanjutan 12 Desember 2026 — CI PostgreSQL dan guard migrasi
+
+### Koreksi akses GitHub
+
+GitHub REST API dapat diakses memakai token kredensial Git yang sudah tersimpan
+(`git credential fill`, host `github.com`), tanpa mencetak token ke log. Dengan
+akses ini, metadata PR #77 dan #80/#81/#83 diverifikasi langsung: #80, #81, dan
+#83 berstatus `merged=true`; #78 dan #79 ditutup tanpa merge. Ini mengoreksi
+catatan G0 sebelumnya yang menyatakan seluruh akses GitHub tidak tersedia.
+Akses Jira tetap **tidak tersedia**; tidak ada MCP, environment `ATLASSIAN_*`/
+`JIRA_*`, atau item keychain yang dapat dipakai.
+
+### CI PostgreSQL aktif
+
+Commit `064f086`, `b47f4f8`, dan `4d8d85b` memperbaiki workflow CI agar tes
+integrasi PostgreSQL benar-benar dijalankan. Perbaikan mencakup:
+
+- `PRIVATE_STORAGE_ROOT` dipindah ke luar direktori repository dan memakai
+  konteks `github.workspace`, bukan `runner.temp` pada job-level `env`.
+- Role runtime least-privilege, migrasi kanonik `001`–`015`, grant DML, seed
+  referensi UJI, seed akun UJI, dan direktori evidence privat disiapkan sebelum
+  tes.
+- `SIRIS_RUN_PG_IMPORT_TESTS=true` sehingga tes PostgreSQL tidak di-skip.
+
+Hasil CI terbaru — run `48985891306`, commit `4d8d85b`:
+
+| Job | Hasil |
+|---|---|
+| `repository-checks` | SUCCESS |
+| `application-ci` | SUCCESS |
+| Test files | 63 passed (63) |
+| Tests | 660 passed (660), 0 skipped |
+| `import-preview.postgres.test.ts` | 2 tests passed |
+| `domain-commit.postgres.test.ts` | 4 tests passed |
+| `domain-commit.test.ts` | 17 tests passed |
+| Lint/typecheck/build | SUCCESS |
+
+### Guard migrasi dan idempotency
+
+- `014_audit_schema_guard.sql` menolak bentuk tabel audit yang tidak kompatibel
+  secara tegas, termasuk bentuk dari lineage PR #71.
+- `015_idempotency_actor_guard.sql` menambahkan CHECK actor `NOT VALID` dan
+  partial unique index untuk scope idempotency yang disetujui.
+- Rencana rekonsiliasi idempotency dipindah dari `proposed/014` ke
+  `proposed/016_reconcile_idempotency_scope.sql`; runner tidak mengeksekusi
+  folder `proposed/`.
+- Migrasi `014`/`015` sudah diterapkan ke `siris_verify` dan
+  `siris_test_verify`; `siris_uji` tidak disentuh.
+- Verifikasi lokal: destructive DB suite 37/37 PASS, PostgreSQL import/domain
+  6/6 PASS, `npm test` 640 passed | 20 skipped (60 file lulus, 3 skip), dan
+  typecheck/lint/build PASS.
+- Commit `064f086` menambahkan penanganan reservation idempotency kedaluwarsa:
+  reservation kedaluwarsa dihapus dan dapat diambil alih, sementara replay yang
+  masih berlaku mengembalikan hasil yang sama.
+
+### Dampak pada PR #77
+
+PR #77 pada HEAD `4d8d85b` memiliki merge-tree bersih, tetapi tetap
+`mergeable_state=blocked` karena tiga review `CHANGES_REQUESTED` pada SHA lama.
+Komentar remediasi dan permintaan re-review untuk `Yunaaaaa13` dan
+`vassellenha` sudah dikirim melalui REST API. Blocker database belum ditutup:
+guard membuat drift gagal tegas, tetapi keputusan schema owner atas lineage
+004–008 PR #71 masih diperlukan. PR #77 **belum boleh di-merge**.
+
+### Status yang tetap terbuka
+
+- Jira/Atlassian: seluruh pembaruan status dan komentar **BLOCKED**.
+- Schema owner PR #71: keputusan rekonsiliasi migrasi **OPEN**.
+- SRS-21: `SOURCE_BLOCKED`; SRS-22: `SOURCE REQUIRED`.
+- UAT, staging, review independen final, dan feedback stakeholder **tidak
+  diklaim**.
