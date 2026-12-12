@@ -62,3 +62,35 @@ Review dianggap selesai hanya jika submission GitHub berstatus `APPROVED` pada S
 ## 5. Status akhir
 
 `RE_REVIEW_PENDING`, `DB001_PM_APPROVAL_PENDING`, `DB001_SCHEMA_OWNER_APPROVAL_PENDING`, `SPRINT4_PARTIAL_BLOCKED`. Sprint 4 tidak ditutup sampai approval actual, migrasi kanonik disetujui, CI PostgreSQL 16.6 lolos tanpa skip wajib, dan test integrasi/keamanan kritis lolos.
+
+## 6. Pembaruan 12 Desember 2026 — permintaan re-review aktual
+
+Bagian ini menggantikan SHA dan status pada §1, §4, dan §5.
+
+| Domain | Reviewer | PR/head | SHA yang diminta direview | Status |
+| --- | --- | --- | --- | --- |
+| Backend/API | Luthfi (`Yunaaaaa13`) | #77 | `c925349a72093901ac991f0b3135e66e3b0d4490` | `RE_REVIEW_REQUESTED` |
+| Frontend | Vassell (`vassellenha`) | #77 | `c925349a72093901ac991f0b3135e66e3b0d4490` | `RE_REVIEW_REQUESTED` |
+| Database/DB-001 | Dwi (`dwiraniameru-source`) | #77 | `c925349a72093901ac991f0b3135e66e3b0d4490` | `DECISION_PENDING` |
+| PR #71 non-SQL | Amel | #71 | tidak diubah | `OWNER_PENDING` |
+
+Perubahan sejak permintaan sebelumnya:
+
+- PR #80 dan #81 sudah **merged**; PR #83 juga merged. PR #78/#79 ditutup tanpa
+  merge. PR #82 masih draft dan memiliki pekerjaan unik yang tidak diport tanpa
+  keputusan.
+- PR #77 sekarang berisi guard migrasi `014_audit_schema_guard.sql`,
+  `015_idempotency_actor_guard.sql`, serta rencana `proposed/016`. Migrasi
+  `014`/`015` sudah diterapkan ke database disposable, bukan `siris_uji`.
+- CI PostgreSQL 16.6 kini benar-benar menjalankan tes integrasi, bukan skip.
+  Run `48986619380` pada HEAD `c925349`: `repository-checks` dan
+  `application-ci` SUCCESS; 63 file test, 660 test lulus, 0 skipped.
+- Permintaan re-review untuk Luthfi, Vassell, dan Dwi sudah dikirim ulang pada
+  `c925349` (`201 Created`). Komentar bukti ada di issuecomment `7653373020` dan
+  `7653421575`.
+- Ketiga review asal masih `CHANGES_REQUESTED` pada SHA lama; belum ada
+  submission `APPROVED` pada HEAD baru.
+
+Blocker yang tetap terbuka: keputusan schema owner atas lineage `004`–`008`
+PR #71, akses Jira, dan review independen. PR #77 belum boleh di-merge dan sprint
+belum ditutup.
