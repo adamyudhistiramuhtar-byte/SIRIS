@@ -80,12 +80,12 @@ export const PAGE_ACCESS: Record<UserRole, readonly PageUcId[]> = {
 export const VIEW_ONLY_PAGES: readonly PageUcId[] = ['UC-11', 'UC-12'];
 
 /**
- * Aksi yang sudah disetujui untuk mode UJI. `commit`, `run_reconciliation`,
- * `upload_evidence`, dan `download_evidence` sengaja tidak diberikan kepada role
- * mana pun karena belum ada keputusan/endpoint yang disetujui (PM butir D;
- * DOC-05; design.md §6.3). Backend tetap memeriksa ulang seluruh aksi.
+ * Aksi yang sudah disetujui untuk mode UJI. `commit` aktif sesuai PMD-11
+ * (12 Desember 2026). `run_reconciliation`, `upload_evidence`, dan
+ * `download_evidence` belum diberikan karena endpoint/izinnya belum disetujui.
+ * Backend tetap memeriksa ulang seluruh aksi.
  */
-const IMPORT_ACTIONS: readonly PageAction[] = ['import', 'validate', 'cancel'];
+const IMPORT_ACTIONS: readonly PageAction[] = ['import', 'validate', 'cancel', 'commit'];
 const IMPORT_UCS: readonly PageUcId[] = ['UC-01', 'UC-02', 'UC-03', 'UC-09', 'UC-10'];
 
 export function isUserRole(value: unknown): value is UserRole {

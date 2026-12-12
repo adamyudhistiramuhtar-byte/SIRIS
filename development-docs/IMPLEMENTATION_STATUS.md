@@ -375,11 +375,15 @@ PMD-07/08 diterapkan sekarang, sumber yang belum ada memakai fixture UJI
 - Halaman lain yang sudah terhubung API tidak diubah. Pemeriksaan
   `database/fixtures` pada `apps/web/src` non-test: tidak ada lagi impor
   fixture.
+- Tombol commit pada layar impor UJI aktif (PMD-11): mengirim
+  `preview_fingerprint`, `acknowledged_warnings`, dan `Idempotency-Key` UUID;
+  preview `VALID` kini menyatakan `commit_enabled: true`. Matriks akses UI
+  mengizinkan aksi `commit` untuk role pemilik kind impor.
 
 ### Verifikasi yang dijalankan
 
 - `npm run typecheck` PASS; `npm run lint` PASS; `npm run build` PASS.
-- `npm test`: 49 file lulus + 2 skipped; **526 tes lulus, 15 di-skip**.
+- `npm test`: 49 file lulus + 2 skipped; **527 tes lulus, 15 di-skip**.
 - `npm run check:repo`: 0 temuan.
 - PostgreSQL/destructive migration tests, UAT, staging, dan review independen
   **NOT RUN/BELUM ADA BUKTI**; tidak ada klaim QA/UAT/rilis.

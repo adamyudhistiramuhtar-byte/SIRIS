@@ -50,7 +50,6 @@ describe('Matriks halaman UJI per role (SRS-36 §6.2)', () => {
 
   it('aksi halaman yang belum disetujui selalu ditolak', () => {
     for (const role of USER_ROLES) {
-      expect(canPerformAction(role, 'UC-09', 'commit', 'UJI')).toBe(false);
       expect(canPerformAction(role, 'UC-12', 'run_reconciliation', 'UJI')).toBe(false);
       expect(canPerformAction(role, 'UC-11', 'upload_evidence', 'UJI')).toBe(false);
       expect(canPerformAction(role, 'UC-11', 'download_evidence', 'UJI')).toBe(false);
@@ -61,7 +60,9 @@ describe('Matriks halaman UJI per role (SRS-36 §6.2)', () => {
     expect(canPerformAction('WAREHOUSE', 'UC-09', 'import', 'UJI')).toBe(true);
     expect(canPerformAction('WAREHOUSE', 'UC-09', 'validate', 'UJI')).toBe(true);
     expect(canPerformAction('WAREHOUSE', 'UC-09', 'cancel', 'UJI')).toBe(true);
+    expect(canPerformAction('WAREHOUSE', 'UC-09', 'commit', 'UJI')).toBe(true);
     expect(canPerformAction('MANAGEMENT', 'UC-09', 'import', 'UJI')).toBe(false);
+    expect(canPerformAction('MANAGEMENT', 'UC-09', 'commit', 'UJI')).toBe(false);
     expect(canPerformAction('WAREHOUSE', 'UC-15', 'import', 'UJI')).toBe(false);
     expect(canPerformAction('WAREHOUSE', 'UC-09', 'view', 'ACTUAL')).toBe(false);
   });

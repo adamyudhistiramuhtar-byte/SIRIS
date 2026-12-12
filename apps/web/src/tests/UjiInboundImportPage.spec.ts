@@ -68,7 +68,7 @@ describe('UjiInboundImportPage', () => {
       error_count: 0, warning_count: 0, row_count: 1, issues: [],
       normalized_rows: [{ row_number: 1, normalized: { source_ref: 'UJI-IN-001', expected_quantity: '1.25' } }],
       preview_expires_at: '2026-12-09T12:30:00.000Z', reference_revision_status: 'SOURCE REQUIRED' as const,
-      audit_event_status: 'RECORDED' as const, commit_enabled: false as const,
+      audit_event_status: 'RECORDED' as const, fingerprint: 'f'.repeat(64), commit_enabled: false as const,
     };
     const post = vi.spyOn(apiClient, 'post')
       .mockResolvedValueOnce({ data: staged } as never)
@@ -199,6 +199,49 @@ describe('UjiInboundImportPage', () => {
     wrapper.unmount();
   });
 
+  it('mengirim commit dengan fingerprint preview dan menyetujui peringatan', async () => {
+    stageContext();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const stagedCommit = {
+      batch_id: 'batch-uji-commit', kind: 'EXPECTED' as const, warehouse_id: warehouseId,
+      mode: 'UJI' as const, status: 'STAGED' as const, source_hash: 'a'.repeat(64), row_count: 1,
+    };
+    const preview = {
+      batch_id: stagedCommit.batch_id, status: 'VALID' as const, status_contract_status: 'PROPOSED' as const,
+      error_count: 0, warning_count: 1, row_count: 1,
+      issues: [{ id: 'W-1', code: 'WARNING_UJI', severity: 'WARNING' as const, message: 'Periksa nilai.' }],
+      normalized_rows: [{ row_number: 1, normalized: { source_ref: 'UJI-IN-001' } }],
+      preview_expires_at: '2026-12-09T12:30:00.000Z', reference_revision_status: 'SOURCE REQUIRED' as const,
+      audit_event_status: 'RECORDED' as const, fingerprint: 'a'.repeat(64), commit_enabled: true,
+    };
+    const post = vi.spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({ data: stagedCommit } as never)
+      .mockResolvedValueOnce({ data: preview } as never)
+      .mockResolvedValueOnce({ data: { batch_id: stagedCommit.batch_id, state: 'COMMITTED', committed_count: 1 } } as never);
+    vi.spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({ data: { items: [] } } as never)
+      .mockResolvedValueOnce({ data: preview } as never);
+    const wrapper = mountPage();
+    await attachFixture(wrapper);
+    await stageButton(wrapper).trigger('click');
+    await flushPromises();
+    await wrapper.findAll('button').find((item) => item.text().includes('Validasi dan baca preview'))!.trigger('click');
+    await flushPromises();
+
+    const commitButton = wrapper.findAll('button').find((item) => item.text().includes('Commit batch UJI'));
+    expect(commitButton).toBeTruthy();
+    await commitButton!.trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenNthCalledWith(3, '/imports/batch-uji-commit/commit', {
+      preview_fingerprint: 'a'.repeat(64),
+      acknowledged_warnings: ['W-1'],
+    }, expect.objectContaining({ responseFormat: 'envelope' }));
+    expect(idempotencyKeyOf(post, 2)).toMatch(uuidV4);
+    expect(wrapper.text()).toContain('COMMITTED');
+    wrapper.unmount();
+  });
+
   it('retry memakai ulang kunci yang sama untuk submission logis yang sama', async () => {
     stageContext();
     const getRandomValues = vi.fn((bytes: Uint8Array) => {
@@ -295,7 +338,7 @@ describe('UjiInboundImportPage', () => {
       error_count: 0, warning_count: 0, row_count: 2, issues: [],
       normalized_rows: [{ row_number: 1, normalized: { source_ref: 'UJI-RESUME-001' } }],
       preview_expires_at: '2026-12-09T12:30:00.000Z', reference_revision_status: 'SOURCE REQUIRED' as const,
-      audit_event_status: 'RECORDED' as const, commit_enabled: false as const,
+      audit_event_status: 'RECORDED' as const, fingerprint: 'f'.repeat(64), commit_enabled: false as const,
     };
     const get = vi.spyOn(apiClient, 'get')
       .mockResolvedValueOnce({ data: { items: [{
@@ -336,7 +379,7 @@ describe('UjiInboundImportPage', () => {
       error_count: 0, warning_count: 0, row_count: 1, issues: [],
       normalized_rows: [{ row_number: 1, normalized: { material_code: 'UJI-MAT-01', uom: 'KG', system_quantity: '10.000000' } }],
       preview_expires_at: '2026-12-09T12:30:00.000Z', reference_revision_status: 'SOURCE REQUIRED' as const,
-      audit_event_status: 'RECORDED' as const, commit_enabled: false as const,
+      audit_event_status: 'RECORDED' as const, fingerprint: 'f'.repeat(64), commit_enabled: false as const,
     };
     vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { items: [] } } as never);
     vi.spyOn(apiClient, 'post')

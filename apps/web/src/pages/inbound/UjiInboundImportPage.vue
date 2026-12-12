@@ -25,7 +25,7 @@ type StagedBatch = {
   kind: ImportKind;
   warehouse_id: string;
   mode: 'UJI';
-  status: 'STAGED' | 'PREVIEW_READY' | 'INVALID' | 'CANCELLED';
+  status: 'STAGED' | 'PREVIEW_READY' | 'INVALID' | 'COMMITTED' | 'CANCELLED';
   source_hash: string;
   row_count: number;
 };
@@ -54,7 +54,8 @@ type PersistedPreview = {
   preview_expires_at: string;
   reference_revision_status: 'SOURCE REQUIRED';
   audit_event_status: 'RECORDED' | 'SOURCE REQUIRED';
-  commit_enabled: false;
+  fingerprint: string;
+  commit_enabled: boolean;
 };
 type ImportHistoryItem = {
   batch_id: string;
@@ -111,7 +112,7 @@ const batch = ref<StagedBatch | null>(null);
 const idempotencyKey = ref<string>('');
 const preview = ref<PersistedPreview | null>(null);
 const isLoading = ref(false);
-const busyAction = ref<'stage' | 'validate' | 'read' | 'cancel' | null>(null);
+const busyAction = ref<'stage' | 'validate' | 'read' | 'cancel' | 'commit' | null>(null);
 const errorMessage = ref('');
 const unknownPreparation = ref(false);
 const successMessage = ref('');
@@ -140,6 +141,17 @@ const canManageBatch = computed(() =>
 );
 const canCancelBatch = computed(
   () => canManageBatch.value && canPerformAction(session.value.role, ucForKind[props.kind], 'cancel', session.value.mode),
+);
+const canCommit = computed(() =>
+  Boolean(
+    batch.value &&
+      preview.value?.status === 'VALID' &&
+      preview.value.commit_enabled &&
+      preview.value.fingerprint &&
+      !isLoading.value &&
+      !unknownPreparation.value &&
+      canPerformAction(session.value.role, ucForKind[props.kind], 'commit', session.value.mode),
+  ),
 );
 const displayedIssues = computed(() => preview.value?.issues ?? []);
 const stockPreviewRows = computed<StockPreviewRow[]>(() => {
@@ -314,6 +326,41 @@ async function openStagedBatch(item: ImportHistoryItem) {
     );
     preview.value = response.data;
     successMessage.value = `Preview tersimpan batch ${item.batch_id} dibaca kembali.`;
+  } catch (error) {
+    errorMessage.value = requestError(error);
+  } finally {
+    isLoading.value = false;
+    busyAction.value = null;
+  }
+}
+
+async function commitBatch() {
+  if (!batch.value || !preview.value || !canCommit.value) return;
+  const warnings = preview.value.warning_count;
+  if (warnings > 0 && !window.confirm(`Preview memiliki ${warnings} peringatan. Lanjutkan commit batch UJI ${batch.value.batch_id}?`)) return;
+  const key = generateIdempotencyKey();
+  if (!key) {
+    errorMessage.value = 'Idempotency key tidak dapat dibuat dengan secure random; commit dibatalkan.';
+    return;
+  }
+  isLoading.value = true;
+  busyAction.value = 'commit';
+  errorMessage.value = '';
+  successMessage.value = '';
+  try {
+    const response = await apiClient.post<{ batch_id: string; state: 'COMMITTED'; committed_count: number }>(
+      `/imports/${encodeURIComponent(batch.value.batch_id)}/commit`,
+      {
+        preview_fingerprint: preview.value.fingerprint,
+        acknowledged_warnings: preview.value.issues
+          .filter((issue) => issue.severity === 'WARNING')
+          .map((issue) => issue.id),
+      },
+      { responseFormat: 'envelope', headers: { 'Idempotency-Key': key } },
+    );
+    batch.value = { ...batch.value, status: 'COMMITTED' };
+    successMessage.value = `Batch UJI ${response.data.batch_id} tercatat COMMITTED (${response.data.committed_count} baris domain).`;
+    void loadHistory();
   } catch (error) {
     errorMessage.value = requestError(error);
   } finally {
@@ -815,9 +862,29 @@ function formatValue(value: unknown): string {
           </tbody>
         </table>
       </div>
-      <p class="text-xs text-siris-muted">
-        Commit: {{ preview.commit_enabled ? 'tersedia' : 'dinonaktifkan' }}. History bisnis dan audit append-only belum tersedia melalui API ini.
-      </p>
+      <div class="flex flex-wrap items-center gap-3">
+        <button
+          v-if="canCommit"
+          type="button"
+          class="inline-flex min-h-11 items-center gap-2 rounded bg-siris-ink px-4 text-sm font-semibold text-white disabled:opacity-50"
+          :disabled="isLoading"
+          @click="commitBatch"
+        >
+          <LoaderCircle
+            v-if="busyAction === 'commit'"
+            class="h-4 w-4 animate-spin"
+          />
+          <CheckCircle2
+            v-else
+            class="h-4 w-4"
+          />
+          Commit batch UJI
+        </button>
+        <p class="text-xs text-siris-muted">
+          Commit: {{ preview.commit_enabled ? 'tersedia' : 'dinonaktifkan' }}. Commit menulis domain UJI,
+          mengubah status batch menjadi COMMITTED, dan mencatat audit append-only.
+        </p>
+      </div>
     </section>
   </div>
 </template>

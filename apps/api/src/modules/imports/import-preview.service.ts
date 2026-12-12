@@ -40,7 +40,7 @@ export interface PersistedPreview {
   reference_revision: null;
   reference_revision_status: 'SOURCE REQUIRED';
   audit_event_status: 'RECORDED' | 'SOURCE REQUIRED';
-  commit_enabled: false;
+  commit_enabled: boolean;
   preview_expires_at: string;
 }
 
@@ -100,7 +100,7 @@ function response(batch: PersistedBatch, result: ImportValidationResult, rows: r
     reference_revision: null,
     reference_revision_status: 'SOURCE REQUIRED',
     audit_event_status: auditEventStatus,
-    commit_enabled: false,
+    commit_enabled: result.status === 'VALID',
     preview_expires_at: batch.preview_expires_at ?? new Date(Date.now()).toISOString(),
   };
 }
