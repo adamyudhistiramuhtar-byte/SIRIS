@@ -108,6 +108,28 @@ export class ApiClient {
     });
   }
 
+  public async getBlob(path: string): Promise<Blob> {
+    let baseUrl: string;
+    try {
+      baseUrl = validateApiBaseUrl(this.baseUrl);
+    } catch {
+      throw clientError(0, 'INVALID_API_CONFIG', 'VITE_API_BASE_URL tidak valid.');
+    }
+    let decodedPath: string;
+    try {
+      decodedPath = decodeURIComponent(path.split(/[?#]/, 1)[0]);
+    } catch {
+      throw clientError(0, 'INVALID_PATH', 'Alamat permintaan tidak valid');
+    }
+    if (path.includes('#') || /%(?:2f|5c|25)/i.test(path) || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(decodedPath) || decodedPath.includes('\\') || decodedPath.split('/').some((part) => part === '..' || part === '.')) {
+      throw clientError(0, 'INVALID_PATH', 'Alamat permintaan tidak valid');
+    }
+    const suffix = path.startsWith('/') ? path : `/${path}`;
+    const response = await fetch(`${baseUrl === '/' ? '' : baseUrl}${suffix}`, { credentials: 'include' });
+    if (!response.ok) throw clientError(response.status, 'HTTP_ERROR', `Permintaan gagal (HTTP ${response.status}).`, response.headers.get('x-correlation-id') ?? 'unknown');
+    return response.blob();
+  }
+
   private async request<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
     let baseUrl: string;
     try {

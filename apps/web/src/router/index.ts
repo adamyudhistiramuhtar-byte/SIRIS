@@ -8,6 +8,7 @@ import InboundHistoryPage from '../pages/inbound/InboundHistoryPage.vue';
 import SupplierMetricsPage from '../pages/inbound/SupplierMetricsPage.vue';
 import InventoryMetricsPage from '../pages/inventory/InventoryMetricsPage.vue';
 import InboundExceptionsPage from '../pages/inbound/InboundExceptionsPage.vue';
+import EvidenceArchivePage from '../pages/inventory/EvidenceArchivePage.vue';
 import ReconciliationPreviewPage from '../pages/inventory/ReconciliationPreviewPage.vue';
 import AuditEventsPage from '../pages/AuditEventsPage.vue';
 import ForbiddenPage from '../pages/ForbiddenPage.vue';
@@ -178,7 +179,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'inventory/evidence',
         name: 'inventory-evidence',
-        component: IntegrationStatusPage,
+        component: EvidenceArchivePage,
         meta: {
           title: 'Arsip Bukti Kartu Stok',
           description: 'Pengunggahan bukti foto/dokumen kartu stok fisik',
