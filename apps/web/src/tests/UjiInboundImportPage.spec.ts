@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import UjiInboundImportPage from '../pages/inbound/UjiInboundImportPage.vue';
+import UjiUseCaseWorkspace from '../pages/UjiUseCaseWorkspace.vue';
 import { apiClient } from '../shared/api/client';
 import { sessionStore } from '../shared/session/session-context';
 import { router } from '../router';
@@ -19,7 +20,7 @@ describe('UjiInboundImportPage', () => {
   it('memasang halaman UJI pada route UC-01 yang sebenarnya', () => {
     const route = router.getRoutes().find((item) => item.name === 'inbound-import-reference');
     expect(route?.path).toBe('/inbound/import-reference');
-    expect(route?.components?.default).toBe(UjiInboundImportPage);
+    expect(route?.components?.default).toBe(UjiUseCaseWorkspace);
   });
 
   it.each([

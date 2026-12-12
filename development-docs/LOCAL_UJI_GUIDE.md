@@ -19,6 +19,7 @@ Salin `.env.example` menjadi `.env` lokal dan isi tanpa commit file tersebut:
 - `DATABASE_MIGRATION_URL`: role migrasi untuk perintah DDL.
 - `ALLOWED_ORIGIN=http://localhost:5173` untuk frontend lokal.
 - `SIRIS_UJI_AUTH_ENABLED=true` hanya pada environment UJI non-production.
+- `SIRIS_UJI_WORKBENCH_ENABLED=false` default; set `true` hanya pada environment UJI non-production untuk memasang endpoint internal `/api/v1/uji/*`. Pada `NODE_ENV=production`, endpoint tetap tidak dipasang walaupun flag bernilai `true`.
 - `SIRIS_SESSION_COOKIE_SECURE=false` hanya untuk HTTP localhost; gunakan HTTPS dan `true` di lingkungan TLS.
 - `SIRIS_SESSION_TTL_HOURS=8`.
 - Isi username dengan prefix `uji_` dan password minimal 12 karakter untuk keempat role. Gunakan password unik dan simpan di `.env` lokal.
@@ -48,6 +49,7 @@ Vite meneruskan `/api` ke API lokal. Pastikan `ALLOWED_ORIGIN` sama persis denga
 ## Batas kemampuan saat ini
 
 - Login, logout, pemulihan sesi, cookie session, dan middleware role/gudang tersedia sebagai fondasi kode. Keberhasilan runtime memerlukan PostgreSQL, migration, akun UJI, dan env opt-in di atas.
+- Endpoint internal `/api/v1/uji/*` menyediakan model use case UJI dan validasi business pada lima kind impor (EXPECTED, COMMITMENT, RECEIVING, STOCK, COUNT) serta event audit simulasi; route UJI di frontend memakai komponen `UjiUseCaseWorkspace` pada route dengan `meta.ucId`. Endpoint ini adalah simulasi UJI, bukan endpoint produksi.
 - Route bisnis UC-01 sampai UC-15 belum seluruhnya terintegrasi; halaman tanpa API menampilkan status integrasi belum tersedia. Halaman tersebut bukan simulasi alur bisnis.
 - UC-07 masih menampilkan fixture browser UJI yang terlabel; fixture bukan data backend.
 - UC-11 dan UC-12 tetap view-only.

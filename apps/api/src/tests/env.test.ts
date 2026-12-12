@@ -22,6 +22,14 @@ describe('Environment Configuration Validation Tests', () => {
     expect(loaded.API_PREFIX).toBe('/api/v1');
     expect(loaded.SIRIS_UJI_IMPORT_MAX_BYTES).toBe(0);
     expect(loaded.SIRIS_UJI_PREVIEW_TTL_SECONDS).toBe(0);
+    expect(loaded.SIRIS_UJI_WORKBENCH_ENABLED).toBe(false);
+  });
+
+  it('hanya mengaktifkan workbench bila flag UJI eksplisit bernilai true', () => {
+    expect(loadEnv({}).SIRIS_UJI_WORKBENCH_ENABLED).toBe(false);
+    expect(loadEnv({ SIRIS_UJI_WORKBENCH_ENABLED: 'true' }).SIRIS_UJI_WORKBENCH_ENABLED).toBe(true);
+    expect(loadEnv({ SIRIS_UJI_WORKBENCH_ENABLED: 'false' }).SIRIS_UJI_WORKBENCH_ENABLED).toBe(false);
+    expect(() => loadEnv({ SIRIS_UJI_WORKBENCH_ENABLED: 'yes' })).toThrow(/Environment validation failed/);
   });
 
   it('Harus menolak konfigurasi PORT yang tidak valid', () => {

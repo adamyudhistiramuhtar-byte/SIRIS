@@ -35,6 +35,11 @@ const envSchema = z.object({
     .pipe(z.number().min(1).max(65535))
     .default('3001'),
   DATABASE_URL: z.string().optional().default(''),
+  // Aktifkan hanya untuk workbench data sintetis lokal UJI. Nilai default aplikasi adalah false.
+  SIRIS_UJI_WORKBENCH_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
   SIRIS_UJI_AUTH_ENABLED: z
     .enum(['true', 'false'])
     .default('false')
