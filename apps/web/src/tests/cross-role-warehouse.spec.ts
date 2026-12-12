@@ -52,6 +52,8 @@ function parseMatrix(): Map<string, Record<Role, Cell>> {
 
 const MATRIX = parseMatrix();
 const PAGE_UCS = [...MATRIX.keys()].filter((uc) => uc !== 'UC-16');
+// PMD-12 (dibalik 12 Des 2026) membuka mutasi UC-11 dan eksekusi UC-12 pada mode UJI.
+const PMD_12_OPEN = new Set(['UC-11', 'UC-12']);
 
 const WH1 = { id: 'WH-01', code: 'WH-01', name: 'Gudang Bahan Baku' };
 const WH2 = { id: 'WH-02', code: 'WH-02', name: 'Gudang Barang Jadi' };
@@ -79,7 +81,7 @@ describe('Matriks halaman role x use case sama dengan SRS-36 §6.2', () => {
 
   it('penanda hanya-lihat sesuai dokumen (UC-11 dan UC-12 untuk WAREHOUSE)', () => {
     for (const uc of PAGE_UCS) {
-      const documented = ROLE_COLUMNS.some((r) => MATRIX.get(uc)![r].viewOnly);
+      const documented = ROLE_COLUMNS.some((r) => MATRIX.get(uc)![r].viewOnly) && !PMD_12_OPEN.has(uc);
       expect(isViewOnlyPage(uc), uc).toBe(documented);
     }
   });
@@ -105,7 +107,7 @@ describe('Route nyata aplikasi diblokir sesuai matriks (semua role x semua route
     expect(router.getRoutes().some((r) => r.path === '/imports/validation')).toBe(false);
   });
 
-  it('penanda viewOnly pada route sama dengan dokumen', () => {
+  it('penanda viewOnly pada route sama dengan dokumen dan PMD-12', () => {
     for (const route of routes) {
       expect(route.viewOnly, route.path).toBe(isViewOnlyPage(route.uc));
     }
