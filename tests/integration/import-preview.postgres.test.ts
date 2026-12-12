@@ -51,7 +51,9 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
     const bytes = await readFile(fileURLToPath(fixtureUrl));
     const fixture = JSON.parse(bytes.toString('utf8')) as { metadata: Record<string, unknown> };
     expect(purchasing.warehouseIds.length).toBeGreaterThan(0);
-    const requestMetadata = { ...fixture.metadata, warehouse_id: purchasing.warehouseIds[0] };
+    const sharedWarehouseId = purchasing.warehouseIds.find((id) => warehouse.warehouseIds.includes(id));
+    expect(sharedWarehouseId, 'purchasing dan warehouse harus berbagi satu gudang UJI').toBeTruthy();
+    const requestMetadata = { ...fixture.metadata, warehouse_id: sharedWarehouseId };
     let batchId: string | undefined;
 
     try {
@@ -106,7 +108,6 @@ describe.skipIf(!enabled)('UC-01 PostgreSQL staging dan persisted preview', () =
         contract_version: 'proposed-0.1', source_adapter_version: 'uji-fixture/proposed-0.1',
       });
       batchId = staged.body.data.batch_id as string;
-      expect(warehouse.warehouseIds).toContain(requestMetadata.warehouse_id);
       const warehouseAudit = await request(app).get(`/api/v1/audit/events?warehouse_id=${requestMetadata.warehouse_id}&batch_id=${batchId}&outcome=SUCCESS&correlation_id=${staged.body.data.correlation_id}`)
         .set('Cookie', warehouse.cookie);
       expect(warehouseAudit.status).toBe(200);

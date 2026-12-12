@@ -173,8 +173,8 @@ describe('Domain writers UJI', () => {
     const { client, calls } = fakeClient(({ sql, values }) => {
       if (is(sql, 'FROM staging_rows')) {
         return rows([
-          { id: 'sr-1', normalized: { material_code: 'M1', uom: 'KG', system_quantity: '10.000000' } },
-          { id: 'sr-2', normalized: { material_code: 'M2', uom: 'KG', system_quantity: '2.500000' } },
+          { id: 'sr-1', raw: { raw: { 'QTY AKHIR': '10', 'QTY TERSEDIA': '8' } }, normalized: { material_code: 'M1', uom: 'KG', system_quantity: '10.000000' } },
+          { id: 'sr-2', raw: { raw: { 'QTY AKHIR': '2.5' } }, normalized: { material_code: 'M2', uom: 'KG', system_quantity: '2.500000' } },
         ]);
       }
       if (is(sql, 'INSERT INTO stock_snapshots')) return rows([{ id: 'snap-1' }]);
@@ -183,6 +183,9 @@ describe('Domain writers UJI', () => {
     });
     await UJI_DOMAIN_COMMIT_WRITERS.STOCK.write(client, context('STOCK'));
     expect(calls.filter((call) => is(call.sql, 'INSERT INTO stock_lines'))).toHaveLength(2);
+    const support = calls.filter((call) => is(call.sql, 'INSERT INTO stock_support_rows'));
+    expect(support).toHaveLength(1);
+    expect(support[0]?.values).toEqual(['snap-1', 'QTY TERSEDIA', JSON.stringify({ value: '8' }), 'sr-1']);
   });
 
   it('COUNT menulis sesi dan menolak duplikat material/UOM', async () => {

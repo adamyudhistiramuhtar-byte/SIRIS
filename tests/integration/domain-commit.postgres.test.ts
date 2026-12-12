@@ -47,7 +47,7 @@ function authHeaders(client: AuthClient) {
   return { Cookie: client.cookie };
 }
 
-interface UploadedFixture { rows: Array<{ row_number: number; normalized: Record<string, unknown> }>; metadata: Record<string, unknown>; }
+interface UploadedFixture { rows: Array<{ row_number: number; normalized: Record<string, unknown>; raw?: Record<string, unknown> }>; metadata: Record<string, unknown>; }
 
 async function readFixture(kind: 'expected' | 'commitment' | 'receiving' | 'stock' | 'count'): Promise<UploadedFixture> {
   const bytes = await readFile(fileURLToPath(new URL(`${kind}.proposed-0.1.json`, fixtureRoot)));
@@ -178,7 +178,12 @@ describe.skipIf(!enabled)('SRS-19/20/22/26/29 PostgreSQL domain commit dan rekon
     const expected = await uploadValidateCommit(purchasing, 'EXPECTED', warehouseId, runTag);
     const commitment = await uploadValidateCommit(purchasing, 'COMMITMENT', warehouseId, runTag);
     const receiving = await uploadValidateCommit(warehouseUser, 'RECEIVING', warehouseId, runTag);
-    const stock = await uploadValidateCommit(warehouseUser, 'STOCK', warehouseId, runTag, { cutoffId });
+    const stock = await uploadValidateCommit(warehouseUser, 'STOCK', warehouseId, runTag, {
+      cutoffId,
+      mutateRows: (rows) => {
+        rows[0].raw = { ...(rows[0].raw ?? {}), 'QTY TERSEDIA': '8' };
+      },
+    });
     const count = await uploadValidateCommit(warehouseUser, 'COUNT', warehouseId, runTag, { cutoffId });
 
     const inboundRows = await pool.query<{ count: string }>(
@@ -203,6 +208,11 @@ describe.skipIf(!enabled)('SRS-19/20/22/26/29 PostgreSQL domain commit dan rekon
     );
     expect(stockRows.rows).toHaveLength(1);
     expect(stockRows.rows[0].lines).toBe('2');
+    const supportRows = await pool.query<{ count: string }>(
+      'SELECT count(*)::text AS count FROM stock_support_rows WHERE snapshot_id=$1',
+      [stockRows.rows[0].snapshot_id],
+    );
+    expect(supportRows.rows[0].count).toBe('1');
     const countRows = await pool.query<{ session_id: string; lines: string }>(
       `SELECT s.id::text AS session_id, count(l.id)::text AS lines
        FROM count_sessions s JOIN import_batches b ON b.id=s.batch_id
@@ -229,6 +239,17 @@ describe.skipIf(!enabled)('SRS-19/20/22/26/29 PostgreSQL domain commit dan rekon
     expect(eventTypes).toEqual(expect.arrayContaining(['INITIAL', 'CHANGE', 'RECEIVING']));
     expect(history.body.data.items.map((item: { source_ref: string }) => item.source_ref))
       .toEqual(expect.arrayContaining(['UJI-IN-001', 'UJI-IN-002']));
+
+    const snapshots = await request(app).get('/api/v1/inventory/snapshots')
+      .set(authHeaders(warehouseUser))
+      .query({ warehouse_id: warehouseId, mode: 'UJI' });
+    expect(snapshots.status, JSON.stringify(snapshots.body)).toBe(200);
+    expect(snapshots.body.data.items).toHaveLength(1);
+    expect(snapshots.body.data.items[0]).toMatchObject({
+      id: stockRows.rows[0].snapshot_id,
+      lines: expect.arrayContaining([expect.objectContaining({ material_code: 'UJI-MAT-01', uom: 'KG' })]),
+      support_rows: [expect.objectContaining({ component: 'QTY TERSEDIA', payload: { value: '8' } })],
+    });
 
     const stockSnapshotId = stockRows.rows[0].snapshot_id;
     const countSessionId = countRows.rows[0].session_id;

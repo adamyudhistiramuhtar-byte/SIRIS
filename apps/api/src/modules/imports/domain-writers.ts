@@ -212,6 +212,18 @@ async function writeStock(client: PoolClient, context: DomainCommitContext): Pro
        VALUES ($1, $2, $3, $4, $5)`,
       [snapshotId, materialId, uom, systemQuantity, row.id],
     );
+    const storedRaw = (row.raw && typeof row.raw === 'object' ? row.raw : {}) as Record<string, unknown>;
+    const raw = (storedRaw.raw && typeof storedRaw.raw === 'object' ? storedRaw.raw : storedRaw) as Record<string, unknown>;
+    const ignored = new Set(['row_number', 'component', 'normalized', 'QTY AKHIR']);
+    for (const [component, value] of Object.entries(raw)) {
+      if (ignored.has(component) || value === null || value === undefined) continue;
+      if (component.length === 0 || component.length > 64) continue;
+      await client.query(
+        `INSERT INTO stock_support_rows (snapshot_id, component, payload, source_row_id)
+         VALUES ($1, $2, $3::jsonb, $4)`,
+        [snapshotId, component, JSON.stringify({ value }), row.id],
+      );
+    }
   }
 }
 
