@@ -25,7 +25,7 @@ Hak `siris_app` atas tabel baru diberikan melalui `ALTER DEFAULT PRIVILEGES FOR 
 ```text
 database/
 ├── migrations/          # Skrip migrasi DDL berurutan (001_initial_schema.sql, dst.)
-├── seeds/               # Skrip data awal pengujian berlabel UJI (001_initial_seed.sql)
+├── seeds/               # Data referensi UJI; akun dibuat dari env lokal, bukan hash fixture
 ├── fixtures/            # Dataset JSON sintetis UJI untuk pengujian otomatis
 └── README.md            # Panduan konfigurasi dan inisialisasi database
 ```
@@ -40,7 +40,13 @@ Migrasi PostgreSQL menggunakan file SQL standar yang dieksekusi secara berurutan
    - `001_initial_schema.sql` — identitas, gudang, cutoff (ditahan, lihat F-03), staging dan idempotency awal. Isi sama dengan versi `develop`.
    - `002_reference_masters.sql` — `materials` dan `suppliers` terpisah menurut mode ACTUAL/UJI.
    - `003_import_batches_kind.sql` — upgrade `import_batches.import_type` ke `kind` (keputusan F-01). Atomik dan fail-closed: kondisi lama di-upgrade, kondisi sudah ter-upgrade tidak diubah, kondisi lain dihentikan tanpa perubahan. Kondisi lama/ter-upgrade hanya diterima bila kolomnya `VARCHAR(32) NOT NULL` dengan tepat satu CHECK satu-kolom yang tervalidasi dan definisinya sama dengan acuan; CHECK gabungan atau tambahan menghentikan migrasi. Tidak men-drop tabel.
-4. **Inventarisasi sebelum upgrade.** Proyek belum memiliki tabel pencatat versi migrasi (runner masih PROPOSED), sehingga sebelum menjalankan migrasi baru pada database yang sudah berisi, periksa kondisi schema dan data terlebih dahulu dengan role migrasi:
+   - `004_z_auth_sessions.sql` — tabel sesi server-side dengan token hash dan indeks sesi aktif.
+   - `005_uji_import_preview_persistence.sql` — metadata hash/fingerprint dan hasil preview persisten.
+   - `006_uji_source_metadata.sql` — memisahkan metadata fixture dari target gudang sesi.
+   - `007_uji_validation_version_width.sql` — menyimpan identitas versi validator lengkap.
+   - `008_uji_audit_events.sql` — event UJI append-only untuk staging, validasi, dan pembatalan impor.
+   - `009_audit_batch_reference.sql` — mempertahankan referensi UUID batch tanpa foreign key yang dapat memutasi audit saat data batch UJI dibersihkan.
+4. **Inventarisasi sebelum upgrade.** Runner menyimpan nama file yang telah diterapkan di `siris_schema_migrations`. Pada database yang sudah berisi sebelum runner digunakan, periksa ledger dan schema terlebih dahulu dengan role migrasi:
    ```sql
    -- Kolom jenis impor yang ada (import_type = schema lama, kind = schema baru)
    SELECT attname FROM pg_attribute
@@ -52,15 +58,15 @@ Migrasi PostgreSQL menggunakan file SQL standar yang dieksekusi secara berurutan
    WHERE conrelid = 'import_batches'::regclass AND contype = 'c';
    ```
    Lakukan backup sebelum upgrade pada database selain UJI lokal. Migrasi 003 juga mencetak inventaris sebelum dan sesudah upgrade sebagai NOTICE.
-5. **Migration runner** belum diputuskan (SRS40-ADR-03 PROPOSED). Eksekusi saat ini manual dengan role migrasi:
+5. **Migration runner lokal** tersedia melalui `npm run db:migrate`; ia memerlukan `DATABASE_MIGRATION_URL`, menjalankan file SQL berurutan, dan mencatatnya secara transaksional di `siris_schema_migrations`. Review hasil migrasi pertama sebelum dipakai pada database lama. Untuk eksekusi manual alternatif:
    ```bash
-   for f in database/migrations/*.sql database/seeds/*.sql; do
+   for f in database/migrations/*.sql; do
      psql "$DATABASE_MIGRATION_URL" -v ON_ERROR_STOP=1 -f "$f"
    done
    ```
    Tanpa `psql` lokal, jalankan di dalam container UJI (lihat bagian 6):
    ```bash
-   for f in database/migrations/*.sql database/seeds/*.sql; do
+   for f in database/migrations/*.sql; do
      docker exec -i siris-pg-uji psql -X -v ON_ERROR_STOP=1 -U siris_migrator -d siris_uji < "$f"
    done
    ```
@@ -70,7 +76,8 @@ Migrasi PostgreSQL menggunakan file SQL standar yang dieksekusi secara berurutan
 
 - Seluruh data seed berlabel **UJI** (Simulasi).
 - **DILARANG KERAS** memasukkan data transaksi operasional riil atau data mitra (PT Harina Chemicals Industry) ke dalam direktori seed atau repositori publik.
-- Seed dijalankan dengan role migrasi (`DATABASE_MIGRATION_URL`), bersama migrasi pada perintah di bagian 3.
+- `001_initial_seed.sql` hanya menyiapkan gudang sintetis. `002_reference_masters_uji.sql` menyiapkan referensi UJI dan perlu direview/dijalankan terpisah dengan role migrasi.
+- Akun login UJI tidak memiliki password atau hash bawaan di Git. Buat akun dari environment lokal dengan `SIRIS_UJI_AUTH_ENABLED=true`, `SIRIS_UJI_SEED_ENABLED=true`, username `uji_` dan password minimal 12 karakter, lalu jalankan `npm run db:seed:uji-users`. Role ditetapkan skrip server-side.
 - `002_reference_masters_uji.sql` hanya berisi material/supplier `mode = 'UJI'` dengan kode yang selaras dengan fixture kontrak SRS-37.
 
 ## 5. Status Ketersediaan Database Runtime

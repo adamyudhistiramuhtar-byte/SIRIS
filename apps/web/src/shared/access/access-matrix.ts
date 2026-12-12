@@ -7,8 +7,8 @@
  *   tidak pernah memberi akses halaman.
  * - Ini hanya penyaring tampilan (menu dan route). Backend tetap otoritas akses
  *   (PM butir C; DOC-05 L135).
- * - UC-16 adalah fungsi validasi internal bersama, bukan halaman atau menu,
- *   sehingga sengaja tidak ada di sini.
+ * - UC-16 adalah fungsi validasi internal bersama, bukan halaman atau menu
+ *   (design.md L232/L1529; MATRIK §6.2), sehingga tidak ada di matriks halaman.
  */
 import type { DataMode, UserRole } from '@siris/contracts';
 
@@ -28,6 +28,16 @@ export type PageUcId =
   | 'UC-13'
   | 'UC-14'
   | 'UC-15';
+
+export type PageAction =
+  | 'view'
+  | 'import'
+  | 'validate'
+  | 'cancel'
+  | 'commit'
+  | 'run_reconciliation'
+  | 'upload_evidence'
+  | 'download_evidence';
 
 export const USER_ROLES: readonly UserRole[] = [
   'PURCHASING',
@@ -64,10 +74,19 @@ export const PAGE_ACCESS: Record<UserRole, readonly PageUcId[]> = {
 };
 
 /**
- * Halaman dengan izin "A (view saja)" (§6.2 catatan, PM butir D).
- * Upload/download evidence (UC-11) dan eksekusi rekonsiliasi (UC-12) belum disetujui.
+ * PMD-12 (dibalik 12 Desember 2026): UC-11 dan UC-13 dibuka untuk mode UJI,
+ * sehingga halaman UC-11/UC-12 tidak lagi hanya-lihat. Backend tetap memeriksa ulang.
  */
-export const VIEW_ONLY_PAGES: readonly PageUcId[] = ['UC-11', 'UC-12'];
+export const VIEW_ONLY_PAGES: readonly PageUcId[] = [];
+
+/**
+ * Aksi yang sudah disetujui untuk mode UJI. `commit` aktif sesuai PMD-11
+ * (12 Desember 2026). `run_reconciliation`, `upload_evidence`, dan
+ * `download_evidence` belum diberikan karena endpoint/izinnya belum disetujui.
+ * Backend tetap memeriksa ulang seluruh aksi.
+ */
+const IMPORT_ACTIONS: readonly PageAction[] = ['import', 'validate', 'cancel', 'commit'];
+const IMPORT_UCS: readonly PageUcId[] = ['UC-01', 'UC-02', 'UC-03', 'UC-09', 'UC-10'];
 
 export function isUserRole(value: unknown): value is UserRole {
   return typeof value === 'string' && (USER_ROLES as readonly string[]).includes(value);
@@ -90,4 +109,30 @@ export function canViewPage(
 
 export function isViewOnlyPage(ucId: string | null | undefined): boolean {
   return !!ucId && (VIEW_ONLY_PAGES as readonly string[]).includes(ucId);
+}
+
+/**
+ * Centralized action authorization for UI rendering and pre-request guards.
+ * This never replaces backend authorization; it prevents actions that are not
+ * approved or not permitted from being rendered or invoked.
+ */
+export function canPerformAction(
+  role: UserRole | null | undefined,
+  ucId: PageUcId | string | null | undefined,
+  action: PageAction,
+  mode: DataMode,
+): boolean {
+  if (!ucId || !canViewPage(role, ucId, mode) || !role || !isUserRole(role)) return false;
+  if (action === 'view') return true;
+  if (isViewOnlyPage(ucId)) return false;
+  if (IMPORT_ACTIONS.includes(action) && IMPORT_UCS.includes(ucId as PageUcId)) {
+    return (PAGE_ACCESS[role] as readonly string[]).includes(ucId);
+  }
+  if (action === 'run_reconciliation' && ucId === 'UC-12') {
+    return (PAGE_ACCESS[role] as readonly string[]).includes(ucId);
+  }
+  if ((action === 'upload_evidence' || action === 'download_evidence') && ucId === 'UC-11') {
+    return (PAGE_ACCESS[role] as readonly string[]).includes(ucId);
+  }
+  return false;
 }

@@ -25,6 +25,18 @@ export function validateApiBaseUrl(value: string): string {
   }
 }
 
+let unauthorizedHandler: (() => void) | null = null;
+
+/**
+ * Daftarkan penanganan sesi kedaluwarsa global. Pemanggilan terjadi untuk
+ * respons 401 non-autentikasi agar halaman tidak tertahan pada state error.
+ * Implementasi pembersihan sesi dan navigasi tetap dimiliki lapisan aplikasi
+ * (lihat `main.ts`) supaya klien API tidak bergantung pada router.
+ */
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
 export class ApiClientError extends Error {
   public readonly code: string;
   public readonly statusCode: number;
@@ -66,6 +78,13 @@ function clientError(status: number, code: string, message: string, correlationI
   return new ApiClientError(status, { code, message, correlation_id: correlationId }, outcome);
 }
 
+function readCookie(name: string): string | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const prefix = `${name}=`;
+  const item = document.cookie.split(';').map((part) => part.trim()).find((part) => part.startsWith(prefix));
+  return item ? decodeURIComponent(item.slice(prefix.length)) : undefined;
+}
+
 export class ApiClient {
   private readonly baseUrl: string;
 
@@ -87,6 +106,28 @@ export class ApiClient {
       body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
       headers,
     });
+  }
+
+  public async getBlob(path: string): Promise<Blob> {
+    let baseUrl: string;
+    try {
+      baseUrl = validateApiBaseUrl(this.baseUrl);
+    } catch {
+      throw clientError(0, 'INVALID_API_CONFIG', 'VITE_API_BASE_URL tidak valid.');
+    }
+    let decodedPath: string;
+    try {
+      decodedPath = decodeURIComponent(path.split(/[?#]/, 1)[0]);
+    } catch {
+      throw clientError(0, 'INVALID_PATH', 'Alamat permintaan tidak valid');
+    }
+    if (path.includes('#') || /%(?:2f|5c|25)/i.test(path) || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(decodedPath) || decodedPath.includes('\\') || decodedPath.split('/').some((part) => part === '..' || part === '.')) {
+      throw clientError(0, 'INVALID_PATH', 'Alamat permintaan tidak valid');
+    }
+    const suffix = path.startsWith('/') ? path : `/${path}`;
+    const response = await fetch(`${baseUrl === '/' ? '' : baseUrl}${suffix}`, { credentials: 'include' });
+    if (!response.ok) throw clientError(response.status, 'HTTP_ERROR', `Permintaan gagal (HTTP ${response.status}).`, response.headers.get('x-correlation-id') ?? 'unknown');
+    return response.blob();
   }
 
   private async request<T>(path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
@@ -118,9 +159,12 @@ export class ApiClient {
     }
 
     const mutation = !['GET', 'HEAD'].includes((requestOptions.method ?? 'GET').toUpperCase());
+    const headers = new Headers(requestOptions.headers);
+    const csrf = mutation && !path.endsWith('/auth/login') ? readCookie('siris_csrf') : undefined;
+    if (csrf && !headers.has('X-CSRF-Token')) headers.set('X-CSRF-Token', csrf);
     let response: Response;
     try {
-      response = await fetch(url, requestOptions);
+      response = await fetch(url, { ...requestOptions, headers, credentials: 'include' });
     } catch (error) {
       const cancelled = requestOptions.signal?.aborted || (isRecord(error) && error.name === 'AbortError');
       if (mutation) throw clientError(0, 'UNKNOWN_OUTCOME', 'Hasil mutasi tidak diketahui. Periksa status sebelum mencoba kembali.');
@@ -145,6 +189,13 @@ export class ApiClient {
 
     if (!response.ok) {
       const outcome = uncertainHttpOutcome ? 'unknown' : 'failed';
+      if (response.status === 401 && !path.startsWith('/auth/')) {
+        try {
+          unauthorizedHandler?.();
+        } catch {
+          // Penanganan global tidak boleh menutupi error API yang sebenarnya.
+        }
+      }
       if (isRecord(payload) && isErrorPayload(payload.error)) throw new ApiClientError(response.status, payload.error, outcome);
       throw clientError(response.status, 'HTTP_ERROR', `Permintaan gagal (HTTP ${response.status}).`, correlationId, outcome);
     }

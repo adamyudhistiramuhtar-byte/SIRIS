@@ -2,7 +2,7 @@ name: Repository & Application CI
 
 "on":
   pull_request:
-    branches: [develop, main]
+    branches: [develop, main, feature/adam-sprint4-vertical-integration]
   push:
     branches: [develop, main]
   workflow_dispatch:
@@ -31,7 +31,42 @@ jobs:
   application-ci:
     name: application-ci
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: siris_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d siris_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGPASSWORD: postgres
+      DATABASE_URL: postgresql://siris_app@localhost:5432/siris_ci
+      DATABASE_MIGRATION_URL: postgresql://postgres@localhost:5432/siris_ci
+      SIRIS_REQUIRE_MIGRATION_TESTS: 'true'
+      SIRIS_RUN_DESTRUCTIVE_MIGRATION_TESTS: 'true'
+      SIRIS_RUN_PG_IMPORT_TESTS: 'true'
+      SIRIS_MIGRATION_TEST_RUN_ID: ${{ github.run_id }}
+      SIRIS_UJI_AUTH_ENABLED: 'true'
+      SIRIS_UJI_SEED_ENABLED: 'true'
+      SIRIS_UJI_IMPORT_MAX_BYTES: '5242880'
+      SIRIS_UJI_PREVIEW_TTL_SECONDS: '900'
+      SIRIS_UJI_PURCHASING_USERNAME: uji_ci_purchasing
+      SIRIS_UJI_PURCHASING_PASSWORD: uji_ci_password_01
+      SIRIS_UJI_WAREHOUSE_USERNAME: uji_ci_warehouse
+      SIRIS_UJI_WAREHOUSE_PASSWORD: uji_ci_password_02
+      SIRIS_UJI_PRODUCTION_USERNAME: uji_ci_production
+      SIRIS_UJI_PRODUCTION_PASSWORD: uji_ci_password_03
+      SIRIS_UJI_MANAGEMENT_USERNAME: uji_ci_management
+      SIRIS_UJI_MANAGEMENT_PASSWORD: uji_ci_password_04
+      PRIVATE_STORAGE_ROOT: ${{ github.workspace }}/../siris-evidence
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -45,6 +80,36 @@ jobs:
           cache: 'npm'
       - name: Install dependencies
         run: npm ci
+      - name: Prepare PostgreSQL extensions
+        run: |
+          psql -h localhost -U postgres -d siris_ci -v ON_ERROR_STOP=1 \
+            -c 'CREATE EXTENSION IF NOT EXISTS "uuid-ossp";'
+      - name: Create least-privilege runtime role
+        run: |
+          psql -h localhost -U postgres -d siris_ci -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE siris_app LOGIN PASSWORD 'postgres' NOSUPERUSER NOCREATEDB NOCREATEROLE;"
+      - name: Apply canonical migrations
+        run: npm run db:migrate
+      - name: Grant runtime DML privileges
+        run: |
+          psql -h localhost -U postgres -d siris_ci -v ON_ERROR_STOP=1 <<'SQL'
+          GRANT USAGE ON SCHEMA public TO siris_app;
+          GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO siris_app;
+          GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO siris_app;
+          SQL
+      - name: Seed UJI reference masters
+        run: |
+          psql -h localhost -U postgres -d siris_ci -v ON_ERROR_STOP=1 \
+            -f database/seeds/001_initial_seed.sql \
+            -f database/seeds/002_reference_masters_uji.sql
+      - name: Seed UJI accounts for PostgreSQL integration tests
+        env:
+          DATABASE_URL: postgresql://postgres@localhost:5432/siris_ci
+        run: npm run db:seed:uji-users
+      - name: Prepare private evidence storage
+        run: |
+          mkdir -p "$PRIVATE_STORAGE_ROOT"
+          chmod 700 "$PRIVATE_STORAGE_ROOT"
       - name: Lint
         run: npm run lint
       - name: Typecheck

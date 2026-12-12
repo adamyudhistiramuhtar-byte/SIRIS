@@ -52,6 +52,8 @@ function parseMatrix(): Map<string, Record<Role, Cell>> {
 
 const MATRIX = parseMatrix();
 const PAGE_UCS = [...MATRIX.keys()].filter((uc) => uc !== 'UC-16');
+// PMD-12 (dibalik 12 Des 2026) membuka mutasi UC-11 dan eksekusi UC-12 pada mode UJI.
+const PMD_12_OPEN = new Set(['UC-11', 'UC-12']);
 
 const WH1 = { id: 'WH-01', code: 'WH-01', name: 'Gudang Bahan Baku' };
 const WH2 = { id: 'WH-02', code: 'WH-02', name: 'Gudang Barang Jadi' };
@@ -64,7 +66,7 @@ afterEach(() => {
 });
 
 describe('Pembacaan dokumen baseline', () => {
-  it('matriks §6.2 terbaca lengkap: 16 use case, termasuk UC-16 sebagai non-halaman', () => {
+  it('matriks §6.2 terbaca lengkap: 16 use case; UC-16 tidak termasuk 15 halaman pada dokumen', () => {
     expect(MATRIX.size).toBe(16);
     expect(PAGE_UCS).toHaveLength(15);
   });
@@ -79,13 +81,9 @@ describe('Matriks halaman role x use case sama dengan SRS-36 §6.2', () => {
 
   it('penanda hanya-lihat sesuai dokumen (UC-11 dan UC-12 untuk WAREHOUSE)', () => {
     for (const uc of PAGE_UCS) {
-      const documented = ROLE_COLUMNS.some((r) => MATRIX.get(uc)![r].viewOnly);
+      const documented = ROLE_COLUMNS.some((r) => MATRIX.get(uc)![r].viewOnly) && !PMD_12_OPEN.has(uc);
       expect(isViewOnlyPage(uc), uc).toBe(documented);
     }
-  });
-
-  it('UC-16 tidak pernah menjadi halaman untuk role mana pun', () => {
-    for (const role of ROLE_COLUMNS) expect(canViewPage(role, 'UC-16', 'UJI')).toBe(false);
   });
 
   it('mode ACTUAL menolak semua kombinasi role x use case', () => {
@@ -103,12 +101,13 @@ describe('Route nyata aplikasi diblokir sesuai matriks (semua role x semua route
     .filter((r) => typeof r.meta?.ucId === 'string')
     .map((r) => ({ path: r.path, uc: r.meta.ucId as string, viewOnly: r.meta.viewOnly === true }));
 
-  it('setiap use case halaman punya tepat satu route, dan UC-16 tidak punya route', () => {
+  it('setiap use case halaman punya tepat satu route dan tidak ada route UC-16 mandiri', () => {
     expect(routes.map((r) => r.uc).sort()).toEqual([...PAGE_UCS].sort());
     expect(routes.some((r) => r.uc === 'UC-16')).toBe(false);
+    expect(router.getRoutes().some((r) => r.path === '/imports/validation')).toBe(false);
   });
 
-  it('penanda viewOnly pada route sama dengan dokumen', () => {
+  it('penanda viewOnly pada route sama dengan dokumen dan PMD-12', () => {
     for (const route of routes) {
       expect(route.viewOnly, route.path).toBe(isViewOnlyPage(route.uc));
     }
@@ -128,6 +127,13 @@ describe('Route nyata aplikasi diblokir sesuai matriks (semua role x semua route
         expect(router.currentRoute.value.fullPath).toBe('/akses-ditolak');
       }
     }
+  });
+
+  it('alamat yang tidak dikenal memakai halaman 404, bukan mengalihkan ke Beranda', async () => {
+    sessionStore.setRole('WAREHOUSE');
+    await router.push('/alamat-tidak-ada');
+    expect(router.currentRoute.value.name).toBe('not-found');
+    expect(router.currentRoute.value.path).toBe('/alamat-tidak-ada');
   });
 
   it('beralih role pada route terbuka mengalihkan ke akses ditolak bila role baru tidak berhak', async () => {

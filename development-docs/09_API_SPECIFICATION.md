@@ -4059,6 +4059,17 @@ Sorting yang dirancang: source_asc/source_desc mengikuti urutan sumber yang stab
 
 Rincian baseline final belum tersedia; lihat register sumber dan keputusan terbuka pada DOC-00.
 
+## Catatan implementasi (9 Desember 2026, PM-004/PM-005)
+
+- API-02/API-03: field `state` bernilai `PREVIEW_READY` atau `INVALID`. Field
+  legacy `status` (`VALID`/`INVALID`) tetap dikirim untuk kompatibilitas.
+- API-01 dan riwayat: nilai `status` API memakai `PREVIEW_READY` untuk DB
+  `VALIDATED`; mapping berada di `apps/api/src/modules/imports/batch-status.ts`.
+- API-05: `reason` wajib (1–500 karakter); pembatalan diizinkan dari
+  `STAGED`/`PREVIEW_READY`; `COMMITTED` menghasilkan 409 `BATCH_STATE_INVALID`;
+  non-owner 404; replay owner 200; race condition 409 `BATCH_STATE_CHANGED`.
+  Audit `DENIED` untuk penolakan keamanan tidak menyertakan referensi batch.
+
 ## Riwayat revisi
 
 | Versi | Tanggal | Perubahan | Persetujuan |
