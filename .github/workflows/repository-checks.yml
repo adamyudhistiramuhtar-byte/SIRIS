@@ -97,6 +97,11 @@ jobs:
           GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO siris_app;
           GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO siris_app;
           SQL
+      - name: Seed UJI reference masters
+        run: |
+          psql -h localhost -U postgres -d siris_ci -v ON_ERROR_STOP=1 \
+            -f database/seeds/001_initial_seed.sql \
+            -f database/seeds/002_reference_masters_uji.sql
       - name: Seed UJI accounts for PostgreSQL integration tests
         env:
           DATABASE_URL: postgresql://postgres@localhost:5432/siris_ci
