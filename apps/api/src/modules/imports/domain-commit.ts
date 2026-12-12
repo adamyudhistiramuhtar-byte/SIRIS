@@ -84,13 +84,28 @@ export async function commitDomainBatch(
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
       `import.commit:${input.actor.actor_id}:${input.idempotencyKey}`,
     ]);
-    const reservation = await client.query<{ status: string; response_payload: ReplayPayload | null }>(
-      `SELECT status, response_payload
+    type Reservation = {
+      status: string;
+      response_payload: ReplayPayload | null;
+      expired: boolean;
+    };
+    const reservation = await client.query<Reservation>(
+      `SELECT status, response_payload, expires_at <= CURRENT_TIMESTAMP AS expired
        FROM idempotency_records
        WHERE actor_id = $1 AND action_type = 'import.commit' AND idempotency_key = $2`,
       [input.actor.actor_id, input.idempotencyKey],
     );
-    const existing = reservation.rows[0];
+    let existing: Reservation | undefined = reservation.rows[0];
+    if (existing?.expired) {
+      // TTL habis: reservation lama tidak boleh memblokir operasi baru. Baris
+      // dihapus di transaksi yang sama agar unique scope dapat dipakai ulang.
+      await client.query(
+        `DELETE FROM idempotency_records
+         WHERE actor_id=$1 AND action_type='import.commit' AND idempotency_key=$2`,
+        [input.actor.actor_id, input.idempotencyKey],
+      );
+      existing = undefined;
+    }
     if (existing) {
       const payload = existing.response_payload;
       if (

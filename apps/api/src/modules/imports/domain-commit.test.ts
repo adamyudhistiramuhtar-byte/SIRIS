@@ -33,6 +33,7 @@ function createPool(options: {
   authorization?: boolean;
   expired?: boolean;
   hasWarnings?: boolean;
+  idempotency?: { status: string; response_payload: Record<string, unknown>; expired: boolean } | null;
 } = {}) {
   const queries: string[] = [];
   const auditValues: unknown[][] = [];
@@ -45,6 +46,11 @@ function createPool(options: {
       if (sql.includes('FROM import_batches')) {
         const batch = options.batch === undefined ? batchRow('EXPECTED') : options.batch;
         return batch ? { rowCount: 1, rows: [batch] } : { rowCount: 0, rows: [] };
+      }
+      if (sql.includes('FROM idempotency_records')) {
+        return options.idempotency
+          ? { rowCount: 1, rows: [options.idempotency] }
+          : { rowCount: 0, rows: [] };
       }
       if (sql.includes('<= CURRENT_TIMESTAMP AS expired')) {
         return { rowCount: 1, rows: [{ expired: options.expired ?? false }] };
@@ -130,6 +136,35 @@ describe('Domain commit orchestration (fail-closed)', () => {
     expect(calls).toEqual([]);
     expect(queries.some((sql) => sql.includes('FROM cutoff_contexts') && sql.includes('FOR SHARE'))).toBe(true);
     expect(queries).toContain('ROLLBACK');
+  });
+
+  it('memutar ulang commit dengan key dan fingerprint yang sama tanpa memanggil writer', async () => {
+    const { pool, auditValues } = createPool({
+      idempotency: {
+        status: 'COMPLETED',
+        response_payload: { batch_id: 'batch-1', fingerprint: 'fp-1', committed_count: 7 },
+        expired: false,
+      },
+    });
+    const calls: ImportKind[] = [];
+    const result = await commitDomainBatch(pool, input(), trackingWriters(calls));
+    expect(result).toMatchObject({ batch_id: 'batch-1', state: 'COMMITTED', committed_count: 7, replayed: true });
+    expect(calls).toEqual([]);
+    expect(auditValues).toHaveLength(0);
+  });
+
+  it('mengambil alih reservation idempotency yang sudah kedaluwarsa', async () => {
+    const { pool, queries } = createPool({
+      idempotency: {
+        status: 'IN_PROGRESS',
+        response_payload: {},
+        expired: true,
+      },
+    });
+    const calls: ImportKind[] = [];
+    await commitDomainBatch(pool, input(), trackingWriters(calls));
+    expect(calls).toEqual(['EXPECTED']);
+    expect(queries.some((sql) => sql.includes('DELETE FROM idempotency_records'))).toBe(true);
   });
 
   it('menolak state selain PREVIEW_READY dan fingerprint yang berubah', async () => {

@@ -442,6 +442,21 @@ describe.skipIf(!destructiveOptIn)('SRS-44 migrasi database (target tes terisola
       }
     });
 
+    it('menolak bentuk audit_events lineage lain sebelum migrasi lanjut', async () => {
+      await isolated(async () => {
+        await client.query('CREATE TABLE audit_events (id UUID PRIMARY KEY, source_row_id UUID)');
+        await expectSqlState(client, sql('migrations', '014_audit_schema_guard.sql'), 'P0001');
+        await client.query('SAVEPOINT guard_message');
+        try {
+          await client.query(sql('migrations', '014_audit_schema_guard.sql'));
+        } catch (error) {
+          expect((error as Error).message).toContain('AUDIT_GUARD');
+        } finally {
+          await client.query('ROLLBACK TO SAVEPOINT guard_message');
+        }
+      });
+    });
+
     it('menolak bila tabel import_batches belum ada', async () => {
       await isolated(async () => {
         // Hanya schema sementara, agar tabel pada schema public tidak ikut terbaca.
