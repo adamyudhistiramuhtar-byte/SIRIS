@@ -176,6 +176,28 @@ export function createEvidenceRouter(dependencies: EvidenceRouterDependencies) {
     } catch (error) { next(error); }
   });
 
+  router.post('/evidence/cleanup', dependencies.authenticate, dependencies.csrf, async (req, res, next) => {
+    try {
+      const sessionActor = actor(req);
+      if (!dependencies.storage) throw new AppError(503, 'EVIDENCE_STORAGE_NOT_CONFIGURED', 'Penyimpanan evidence UJI belum dikonfigurasi.');
+      if (!isUseCaseRoleAllowed('UC-11', sessionActor.role)) throw new ForbiddenError();
+      const body = z.object({ confirmation: z.literal('CLEANUP_UJI') }).strict().safeParse(req.body);
+      if (!body.success) throw new BadRequestError('Konfirmasi cleanup evidence tidak sesuai.', 'INVALID_CLEANUP_CONFIRMATION');
+      const pool = dependencies.getPool();
+      const referenced = await pool.query<{ key: string }>('SELECT private_storage_key AS key FROM evidence');
+      const used = new Set(referenced.rows.map((row) => row.key));
+      const orphans = (await dependencies.storage.listKeys()).filter((key) => !used.has(key));
+      for (const key of orphans) await dependencies.storage.remove(key);
+      const warehouseId = sessionActor.warehouses[0]?.id ?? '';
+      await appendAuditEvent(pool as never, {
+        actorId: sessionActor.accountId, warehouseId, mode: 'UJI', batchId: null,
+        action: 'evidence.cleanup', outcome: 'SUCCESS', correlationId: req.correlationId,
+        contextSafe: { removed_objects: orphans.length },
+      });
+      res.json({ data: { status: 'CLEANED', removed_objects: orphans.length }, meta: { correlation_id: req.correlationId } });
+    } catch (error) { next(error); }
+  });
+
   const findEvidence = async (evidenceId: string, sessionActor: ReturnType<typeof actor>): Promise<EvidenceMeta> => {
     const result = await dependencies.getPool().query<EvidenceMeta>(
       `SELECT e.id::text, e.stock_line_id::text, e.file_name, e.media_type, e.size_bytes::text,

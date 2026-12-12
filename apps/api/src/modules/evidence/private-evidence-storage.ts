@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, mkdir, open, unlink } from 'node:fs/promises';
+import { lstat, mkdir, open, readdir, unlink } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { MAX_EVIDENCE_BYTES } from './evidence-policy.js';
 
@@ -98,6 +98,15 @@ export class PrivateEvidenceStorage {
     } finally {
       await handle.close();
     }
+  }
+
+  /** Kunci objek privat yang tersimpan; dipakai untuk deteksi berkas yatim. */
+  async listKeys(): Promise<string[]> {
+    await this.ensurePrivateRoot();
+    const names = await readdir(this.root, { withFileTypes: true });
+    return names
+      .filter((entry) => entry.isFile() && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(entry.name))
+      .map((entry) => entry.name);
   }
 
   async remove(key: string): Promise<void> {
