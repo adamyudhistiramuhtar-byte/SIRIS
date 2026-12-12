@@ -88,7 +88,8 @@ export function referenceSnapshotHash(snapshot: ReferenceSnapshot): string {
 export function normalizedContractForAdapter(kind: ImportKind, sourceAdapterVersion: string): string | undefined {
   if (
     ['EXPECTED', 'COMMITMENT', 'RECEIVING', 'STOCK', 'COUNT'].includes(kind) &&
-    sourceAdapterVersion === 'uji-fixture/proposed-0.1'
+    (sourceAdapterVersion === 'uji-fixture/proposed-0.1' ||
+      sourceAdapterVersion === 'uji-tabular/candidate-0.1')
   ) return 'proposed-0.1';
   return undefined;
 }

@@ -47,6 +47,7 @@ describe('PostgreSQL UJI reference snapshot boundary', () => {
 
   it('requires an explicit adapter to normalized contract mapping', () => {
     expect(normalizedContractForAdapter('EXPECTED', 'uji-fixture/proposed-0.1')).toBe('proposed-0.1');
+    expect(normalizedContractForAdapter('EXPECTED', 'uji-tabular/candidate-0.1')).toBe('proposed-0.1');
     expect(normalizedContractForAdapter('EXPECTED', 'fixture/latest')).toBeUndefined();
   });
 });
