@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { healthRouter } from './health.routes.js';
-import { authMiddleware, authRouter } from '../auth/auth.routes.js';
+import { authCsrfMiddleware, authMiddleware, authRouter } from '../auth/auth.routes.js';
 import { importsRouter } from '../modules/imports/imports.routes.js';
 import { auditRouter } from '../modules/audit/audit.routes.js';
 import { createMetricsRouter } from '../modules/metrics/metrics.routes.js';
 import { createReconciliationRouter } from '../modules/reconciliation/reconciliation.routes.js';
+import { createInboundRouter } from '../modules/inbound/inbound.routes.js';
 import { getDbPool } from '../shared/db/pool.js';
 
 async function resolveUjiMaterialIds(codes: readonly string[]): Promise<Map<string, string>> {
@@ -24,4 +25,10 @@ v1Router.use(authRouter);
 v1Router.use(importsRouter);
 v1Router.use(auditRouter);
 v1Router.use(createMetricsRouter({ authenticate: authMiddleware() }));
-v1Router.use(createReconciliationRouter({ authenticate: authMiddleware(), resolveMaterialIds: resolveUjiMaterialIds }));
+v1Router.use(createInboundRouter({ getPool: getDbPool, authenticate: authMiddleware() }));
+v1Router.use(createReconciliationRouter({
+  authenticate: authMiddleware(),
+  csrf: authCsrfMiddleware(),
+  resolveMaterialIds: resolveUjiMaterialIds,
+  getPool: getDbPool,
+}));

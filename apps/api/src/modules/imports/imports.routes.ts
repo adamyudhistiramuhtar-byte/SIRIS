@@ -14,6 +14,7 @@ import { getDbPool } from '../../shared/db/pool.js';
 import { FixtureSourceAdapter } from './fixture-source-adapter.js';
 import { PostgresImportStagingRepository, computeImportStageFingerprint, sourceHash } from './import-staging.repository.js';
 import { PostgresImportPreviewService } from './import-preview.service.js';
+import { commitDomainBatch } from './domain-commit.js';
 import { importKinds, StageError, stageMetadata, type ImportKind, type StageActor, type StageMetadata } from './staging-contract.js';
 import { isPreviewableDbStatus, toApiHistoryState } from './batch-status.js';
 
@@ -293,6 +294,38 @@ export function createImportsRouter(dependencies: ImportsRouterDependencies) {
       }
       next(error);
     }
+  });
+
+  router.post('/imports/:batchId/commit', dependencies.authenticate, dependencies.csrf, async (req, res, next) => {
+    try {
+      const parsedBatchId = batchIdSchema.safeParse(req.params.batchId);
+      if (!parsedBatchId.success) throw new BadRequestError('ID batch tidak valid.', 'INVALID_BATCH_ID');
+      const input = z.object({
+        preview_fingerprint: z.string().min(1).max(64),
+        acknowledged_warnings: z.array(z.string()).max(100).default([]),
+      }).strict().safeParse(req.body);
+      if (!input.success) throw new BadRequestError('Permintaan commit UJI tidak valid.', 'INVALID_COMMIT_REQUEST');
+      const idempotencyKey = req.get('idempotency-key')?.trim() ?? '';
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+        throw new BadRequestError('Idempotency-Key wajib berupa UUID v4.', 'INVALID_IDEMPOTENCY_KEY');
+      }
+      const actor = trustedActor(req);
+      const repository = new PostgresImportStagingRepository(dependencies.getPool());
+      const batch = await repository.withClient((client) =>
+        PostgresImportStagingRepository.findOwnedBatch(client, parsedBatchId.data, actor),
+      );
+      if (!batch) throw new AppError(404, 'NOT_FOUND', 'Batch UJI tidak ditemukan.');
+      actorFor(req, { kind: batch.kind, warehouse_id: batch.warehouse_id });
+      const result = await commitDomainBatch(dependencies.getPool(), {
+        actor,
+        batchId: batch.batch_id,
+        previewFingerprint: input.data.preview_fingerprint,
+        correlationId: req.correlationId,
+        idempotencyKey,
+        acknowledgeWarnings: input.data.acknowledged_warnings.length > 0,
+      });
+      res.json({ data: result, meta: { correlation_id: req.correlationId } });
+    } catch (error) { next(error); }
   });
 
   router.post('/imports/:batchId/cancellation', dependencies.authenticate, dependencies.csrf, async (req, res, next) => {

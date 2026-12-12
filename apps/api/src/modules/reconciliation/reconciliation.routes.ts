@@ -1,38 +1,85 @@
 import { Router, type Request, type RequestHandler } from 'express';
+import type { Pool } from 'pg';
 import { z } from 'zod';
-import { AppError, BadRequestError, ForbiddenError } from '../../errors/app-error.js';
+import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-error.js';
 import { isUseCaseRoleAllowed } from '../../auth/auth.middleware.js';
-import { reconcile } from './reconciliation-engine.js';
+import { appendAuditEvent } from '../../audit/audit.repository.js';
+import {
+  reconcile,
+  type CountLineInput,
+  type ReconciliationInput,
+  type StockLineInput,
+} from './reconciliation-engine.js';
 import { buildReconciliationPreviewInput } from './reconciliation-preview.js';
 import { readCountFixture, readStockFixture } from '../metrics/uji-fixture.js';
 
 export interface ReconciliationRouterDependencies {
   authenticate: RequestHandler;
+  csrf: RequestHandler;
   /** Resolusi kode material ke id master UJI. Kosong berarti kode tidak ditemukan. */
   resolveMaterialIds: (codes: readonly string[]) => Promise<Map<string, string>>;
+  getPool: () => Pool;
 }
 
 const warehouseQuery = z.object({ warehouse_id: z.string().uuid() }).strict();
+const runIdSchema = z.string().uuid();
+const createRunInput = z.object({
+  stock_snapshot_id: z.string().uuid(),
+  count_session_id: z.string().uuid(),
+}).strict();
 
-function authorize(req: Request, warehouseId: string) {
+const listRunsQuery = z.object({
+  warehouse_id: z.string().uuid(),
+  mode: z.enum(['ACTUAL', 'UJI']).default('UJI'),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  cursor: z.string().min(1).max(256).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+}).strict();
+
+const runLinesQuery = z.object({
+  cursor: z.string().min(1).max(256).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+}).strict();
+
+function authorize(req: Request, warehouseId: string, ucId: 'UC-12' | 'UC-13'): void {
   const session = req.authContext;
   if (!session) throw new ForbiddenError();
-  if (!isUseCaseRoleAllowed('UC-12', session.actor.role)) throw new ForbiddenError();
+  if (!isUseCaseRoleAllowed(ucId, session.actor.role)) throw new ForbiddenError();
   if (!session.actor.warehouses.some((warehouse) => warehouse.id === warehouseId)) {
     throw new ForbiddenError('Gudang berada di luar assignment sesi.');
   }
 }
 
-/**
- * Pratinjau rekonsiliasi UJI hanya-baca (UC-12).
- *
- * Batas yang dijaga:
- * - Hanya membandingkan satu snapshot STOCK dengan satu sesi COUNT dari fixture
- *   UJI pada cutoff yang sama; tidak menyimpan run/line.
- * - `material_code` dipetakan ke id master UJI yang tersedia; kode tak dikenal
- *   menghasilkan 422 SOURCE_REQUIRED, bukan id karangan.
- * - Tidak memilih latest run, tidak menyimpan riwayat, dan tidak mengubah data.
- */
+function decodeCursor(cursor: string | undefined): { occurredAt: string; id: string } | null {
+  if (!cursor) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as {
+      t?: unknown;
+      id?: unknown;
+    };
+    if (typeof parsed.t !== 'string' || typeof parsed.id !== 'string') return null;
+    if (!Number.isFinite(Date.parse(parsed.t))) return null;
+    return { occurredAt: parsed.t, id: parsed.id };
+  } catch {
+    return null;
+  }
+}
+
+function encodeCursor(createdAt: string, id: string): string {
+  return Buffer.from(JSON.stringify({ t: createdAt, id }), 'utf8').toString('base64url');
+}
+
+interface SnapshotRow {
+  id: string;
+  cutoff_id: string;
+  warehouse_id: string;
+  mode: 'UJI' | 'ACTUAL';
+  created_by: string;
+  status: string;
+  kind: string;
+}
+
 export function createReconciliationRouter(dependencies: ReconciliationRouterDependencies) {
   const router = Router();
 
@@ -40,7 +87,7 @@ export function createReconciliationRouter(dependencies: ReconciliationRouterDep
     try {
       const parsed = warehouseQuery.safeParse(req.query);
       if (!parsed.success) throw new BadRequestError('Filter rekonsiliasi tidak valid.', 'INVALID_RECONCILIATION_QUERY');
-      authorize(req, parsed.data.warehouse_id);
+      authorize(req, parsed.data.warehouse_id, 'UC-12');
 
       const stock = readStockFixture();
       const count = readCountFixture();
@@ -79,6 +126,343 @@ export function createReconciliationRouter(dependencies: ReconciliationRouterDep
             'D-06: pemilihan latest run dan riwayat (UC-13) belum diputuskan; tampilan ini hanya satu run on-demand.',
             'A.3/OD-05: alias UOM dan kebijakan saldo negatif belum diputuskan.',
           ],
+        },
+        meta: { correlation_id: req.correlationId },
+      });
+    } catch (error) { next(error); }
+  });
+
+  router.post('/inventory/reconciliations', dependencies.authenticate, dependencies.csrf, async (req, res, next) => {
+    const input = createRunInput.safeParse(req.body);
+    if (!input.success) return next(new BadRequestError('Permintaan rekonsiliasi tidak valid.', 'INVALID_RECONCILIATION_REQUEST'));
+    const idempotencyKey = req.get('idempotency-key')?.trim() ?? '';
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+      return next(new BadRequestError('Idempotency-Key wajib berupa UUID v4.', 'INVALID_IDEMPOTENCY_KEY'));
+    }
+    const session = req.authContext;
+    if (!session) return next(new ForbiddenError());
+    if (!isUseCaseRoleAllowed('UC-12', session.actor.role)) return next(new ForbiddenError());
+    const actorId = session.actor.accountId;
+    const warehouseIds = session.actor.warehouses.map((warehouse) => warehouse.id);
+    const client = await dependencies.getPool().connect();
+    let auditWarehouseId = warehouseIds[0] ?? '';
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+        `reconciliation.create:${actorId}:${idempotencyKey}`,
+      ]);
+      const reservation = await client.query<{ status: string; response_payload: Record<string, unknown> | null }>(
+        `SELECT status, response_payload
+         FROM idempotency_records
+         WHERE actor_id=$1 AND action_type='reconciliation.create' AND idempotency_key=$2`,
+        [actorId, idempotencyKey],
+      );
+      const existing = reservation.rows[0];
+      if (existing) {
+        const payload = existing.response_payload;
+        if (
+          existing.status === 'COMPLETED'
+          && payload?.stock_snapshot_id === input.data.stock_snapshot_id
+          && payload?.count_session_id === input.data.count_session_id
+        ) {
+          await client.query('COMMIT');
+          return res.json({
+            data: {
+              run_id: payload.run_id,
+              rule_version: payload.rule_version,
+              replayed: true,
+            },
+            meta: { correlation_id: req.correlationId },
+          });
+        }
+        throw new ConflictError('Operasi ditolak; periksa izin atau kesamaan request.', 'IDEMPOTENCY_CONFLICT');
+      }
+      await client.query(
+        `INSERT INTO idempotency_records
+           (idempotency_key, actor_id, action_type, status, expires_at)
+         VALUES ($1, $2, 'reconciliation.create', 'IN_PROGRESS', CURRENT_TIMESTAMP + interval '1 day')`,
+        [idempotencyKey, actorId],
+      );
+
+      const stock = await client.query<SnapshotRow>(
+        `SELECT s.id::text AS id, s.cutoff_id::text AS cutoff_id, b.warehouse_id::text AS warehouse_id,
+                b.mode, b.created_by::text AS created_by, b.status, b.kind
+         FROM stock_snapshots s
+         JOIN import_batches b ON b.id = s.batch_id
+         WHERE s.id = $1`,
+        [input.data.stock_snapshot_id],
+      );
+      const stockRow = stock.rows[0];
+      if (!stockRow) throw new NotFoundError('Snapshot stok UJI tidak ditemukan.');
+      auditWarehouseId = stockRow.warehouse_id;
+      authorize(req, stockRow.warehouse_id, 'UC-12');
+      if (stockRow.created_by !== actorId) throw new NotFoundError('Snapshot stok UJI tidak ditemukan.');
+      if (stockRow.mode !== 'UJI') throw new AppError(422, 'MODE_NOT_ENABLED', 'Mode ACTUAL tidak diizinkan.');
+      if (stockRow.status !== 'COMMITTED' || stockRow.kind !== 'STOCK') {
+        throw new ConflictError('Snapshot stok belum berstatus COMMITTED.', 'STATE_CONFLICT');
+      }
+
+      const count = await client.query<SnapshotRow>(
+        `SELECT s.id::text AS id, s.cutoff_id::text AS cutoff_id, b.warehouse_id::text AS warehouse_id,
+                b.mode, b.created_by::text AS created_by, b.status, b.kind
+         FROM count_sessions s
+         JOIN import_batches b ON b.id = s.batch_id
+         WHERE s.id = $1`,
+        [input.data.count_session_id],
+      );
+      const countRow = count.rows[0];
+      if (!countRow) throw new NotFoundError('Sesi hitung UJI tidak ditemukan.');
+      if (countRow.created_by !== actorId) throw new NotFoundError('Sesi hitung UJI tidak ditemukan.');
+      if (countRow.mode !== 'UJI') throw new AppError(422, 'MODE_NOT_ENABLED', 'Mode ACTUAL tidak diizinkan.');
+      if (countRow.status !== 'COMMITTED' || countRow.kind !== 'COUNT') {
+        throw new ConflictError('Sesi hitung belum berstatus COMMITTED.', 'STATE_CONFLICT');
+      }
+
+      const stockLines = await client.query<{
+        id: string; material_id: string; uom: string; system_quantity: string;
+      }>(
+        `SELECT id::text AS id, material_id::text AS material_id, uom, system_quantity::text AS system_quantity
+         FROM stock_lines WHERE snapshot_id = $1 ORDER BY material_id, uom`,
+        [stockRow.id],
+      );
+      const countLines = await client.query<{
+        id: string; material_id: string; uom: string; is_counted: boolean; physical_quantity: string | null;
+      }>(
+        `SELECT id::text AS id, material_id::text AS material_id, uom, is_counted,
+                physical_quantity::text AS physical_quantity
+         FROM count_lines WHERE session_id = $1 ORDER BY material_id, uom`,
+        [countRow.id],
+      );
+
+      const runInput: ReconciliationInput = {
+        stock: {
+          context: {
+            warehouse_id: stockRow.warehouse_id,
+            mode: 'UJI',
+            cutoff_id: stockRow.cutoff_id,
+          },
+          lines: stockLines.rows.map((line): StockLineInput => ({
+            id: line.id,
+            material_id: line.material_id,
+            uom: line.uom,
+            system_quantity: line.system_quantity,
+          })),
+        },
+        count: {
+          context: {
+            warehouse_id: countRow.warehouse_id,
+            mode: 'UJI',
+            cutoff_id: countRow.cutoff_id,
+          },
+          lines: countLines.rows.map((line): CountLineInput => ({
+            id: line.id,
+            material_id: line.material_id,
+            uom: line.uom,
+            is_counted: line.is_counted,
+            physical_quantity: line.physical_quantity,
+          })),
+        },
+      };
+      const result = reconcile(runInput);
+      if (!result.ok) {
+        throw new AppError(422, result.code, 'Rekonsiliasi UJI ditolak oleh aturan konteks/grain.');
+      }
+
+      const run = await client.query<{ id: string }>(
+        `INSERT INTO reconciliation_runs
+           (stock_snapshot_id, count_session_id, created_by, rule_version)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id::text AS id`,
+        [stockRow.id, countRow.id, actorId, result.rule_version],
+      );
+      const runId = run.rows[0]?.id;
+      if (!runId) throw new AppError(500, 'TRANSACTION_FAILED', 'Run rekonsiliasi gagal dibuat.');
+      for (const line of result.lines) {
+        await client.query(
+          `INSERT INTO reconciliation_lines
+             (run_id, material_id, stock_line_id, count_line_id, status, variance)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [runId, line.material_id, line.stock_line_id, line.count_line_id, line.status, line.variance],
+        );
+      }
+      await appendAuditEvent(client, {
+        actorId,
+        warehouseId: stockRow.warehouse_id,
+        mode: 'UJI',
+        batchId: null,
+        action: 'reconciliation.create',
+        outcome: 'SUCCESS',
+        correlationId: req.correlationId,
+        contextSafe: {
+          warehouse_id: stockRow.warehouse_id,
+          mode: 'UJI',
+          run_id: runId,
+          line_count: result.lines.length,
+        },
+      });
+      const response = {
+        run_id: runId,
+        rule_version: result.rule_version,
+        stock_snapshot_id: stockRow.id,
+        count_session_id: countRow.id,
+      };
+      await client.query(
+        `UPDATE idempotency_records
+         SET status='COMPLETED', response_payload=$3::jsonb
+         WHERE actor_id=$1 AND action_type='reconciliation.create' AND idempotency_key=$2`,
+        [actorId, idempotencyKey, JSON.stringify(response)],
+      );
+      await client.query('COMMIT');
+      res.status(201).json({ data: response, meta: { correlation_id: req.correlationId } });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      if (!(error instanceof ForbiddenError) && !(error instanceof NotFoundError)) {
+        await dependencies.getPool().query(
+          `INSERT INTO audit_events
+             (actor_id, warehouse_id, mode, action, outcome, correlation_id, context_safe)
+           VALUES ($1, $2, 'UJI', 'reconciliation.create', 'FAILURE', $3, $4::jsonb)`,
+          [actorId, auditWarehouseId || null, req.correlationId,
+            JSON.stringify({ failure_code: error instanceof AppError ? error.code : 'TRANSACTION_FAILED' })],
+        ).catch(() => undefined);
+      }
+      next(error);
+    } finally {
+      client.release();
+    }
+  });
+
+  router.get('/inventory/reconciliations', dependencies.authenticate, async (req, res, next) => {
+    try {
+      const parsed = listRunsQuery.safeParse(req.query);
+      if (!parsed.success) throw new BadRequestError('Filter riwayat rekonsiliasi tidak valid.', 'INVALID_RECONCILIATION_QUERY');
+      const { warehouse_id: warehouseId, mode, from, to, limit } = parsed.data;
+      authorize(req, warehouseId, 'UC-13');
+      if (mode !== 'UJI') throw new AppError(422, 'MODE_NOT_ENABLED', 'Mode ACTUAL tidak diizinkan.');
+      const cursor = decodeCursor(parsed.data.cursor);
+      if (parsed.data.cursor && !cursor) throw new BadRequestError('Cursor riwayat rekonsiliasi tidak valid.', 'INVALID_CURSOR');
+
+      const conditions: string[] = ['b.warehouse_id = $1', 'b.mode = $2'];
+      const values: unknown[] = [warehouseId, mode];
+      if (from) {
+        values.push(from);
+        conditions.push(`rr.created_at >= $${values.length}::date`);
+      }
+      if (to) {
+        values.push(to);
+        conditions.push(`rr.created_at < ($${values.length}::date + interval '1 day')`);
+      }
+      if (cursor) {
+        values.push(cursor.occurredAt);
+        const timeParam = values.length;
+        values.push(cursor.id);
+        const idParam = values.length;
+        conditions.push(`(rr.created_at, rr.id) < ($${timeParam}::timestamptz, $${idParam}::uuid)`);
+      }
+      values.push(limit + 1);
+      const limitParam = values.length;
+
+      const rows = await dependencies.getPool().query<{
+        id: string; stock_snapshot_id: string; count_session_id: string;
+        rule_version: string; created_at: string;
+      }>(
+        `SELECT rr.id::text AS id, rr.stock_snapshot_id::text AS stock_snapshot_id,
+                rr.count_session_id::text AS count_session_id, rr.rule_version, rr.created_at
+         FROM reconciliation_runs rr
+         JOIN stock_snapshots ss ON ss.id = rr.stock_snapshot_id
+         JOIN import_batches b ON b.id = ss.batch_id
+         WHERE ${conditions.join(' AND ')}
+         ORDER BY rr.created_at DESC, rr.id DESC
+         LIMIT $${limitParam}`,
+        values,
+      );
+      const page = rows.rows.slice(0, limit);
+      const nextCursor = rows.rows.length > limit && page.length > 0
+        ? encodeCursor(new Date(page[page.length - 1].created_at).toISOString(), page[page.length - 1].id)
+        : null;
+      res.json({
+        data: {
+          items: page.map((item) => ({
+            ...item,
+            created_at: new Date(item.created_at).toISOString(),
+          })),
+          next_cursor: nextCursor,
+          data_status: 'UJI',
+          contract_status: 'PROPOSED',
+        },
+        meta: { correlation_id: req.correlationId },
+      });
+    } catch (error) { next(error); }
+  });
+
+  router.get('/inventory/reconciliations/:runId', dependencies.authenticate, async (req, res, next) => {
+    try {
+      const parsedRunId = runIdSchema.safeParse(req.params.runId);
+      if (!parsedRunId.success) throw new BadRequestError('ID run tidak valid.', 'INVALID_RUN_ID');
+      const parsed = runLinesQuery.safeParse(req.query);
+      if (!parsed.success) throw new BadRequestError('Parameter baris rekonsiliasi tidak valid.', 'INVALID_RECONCILIATION_QUERY');
+      const session = req.authContext;
+      if (!session) throw new ForbiddenError();
+
+      const run = await dependencies.getPool().query<{
+        id: string; stock_snapshot_id: string; count_session_id: string;
+        rule_version: string; created_at: string; warehouse_id: string; mode: string;
+      }>(
+        `SELECT rr.id::text AS id, rr.stock_snapshot_id::text AS stock_snapshot_id,
+                rr.count_session_id::text AS count_session_id, rr.rule_version, rr.created_at,
+                b.warehouse_id::text AS warehouse_id, b.mode
+         FROM reconciliation_runs rr
+         JOIN stock_snapshots ss ON ss.id = rr.stock_snapshot_id
+         JOIN import_batches b ON b.id = ss.batch_id
+         WHERE rr.id = $1`,
+        [parsedRunId.data],
+      );
+      const runRow = run.rows[0];
+      if (!runRow) throw new NotFoundError('Run rekonsiliasi tidak ditemukan.');
+      authorize(req, runRow.warehouse_id, 'UC-13');
+
+      const values: unknown[] = [runRow.id];
+      let cursorCondition = '';
+      if (parsed.data.cursor) {
+        let materialId: string;
+        try {
+          const cursor = JSON.parse(Buffer.from(parsed.data.cursor, 'base64url').toString('utf8')) as { m?: unknown };
+          if (typeof cursor.m !== 'string') throw new Error();
+          materialId = cursor.m;
+        } catch {
+          throw new BadRequestError('Cursor baris rekonsiliasi tidak valid.', 'INVALID_CURSOR');
+        }
+        values.push(materialId);
+        cursorCondition = `AND material_id > $${values.length}::uuid`;
+      }
+      values.push(parsed.data.limit + 1);
+      const limitParam = values.length;
+      const lines = await dependencies.getPool().query<{
+        material_id: string; status: string; variance: string | null;
+        stock_line_id: string | null; count_line_id: string | null;
+      }>(
+        `SELECT material_id::text AS material_id, status, variance::text AS variance,
+                stock_line_id::text AS stock_line_id, count_line_id::text AS count_line_id
+         FROM reconciliation_lines
+         WHERE run_id = $1 ${cursorCondition}
+         ORDER BY material_id
+         LIMIT $${limitParam}`,
+        values,
+      );
+      const page = lines.rows.slice(0, parsed.data.limit);
+      const nextCursor = lines.rows.length > parsed.data.limit && page.length > 0
+        ? Buffer.from(JSON.stringify({ m: page[page.length - 1].material_id }), 'utf8').toString('base64url')
+        : null;
+      res.json({
+        data: {
+          run_id: runRow.id,
+          stock_snapshot_id: runRow.stock_snapshot_id,
+          count_session_id: runRow.count_session_id,
+          rule_version: runRow.rule_version,
+          created_at: new Date(runRow.created_at).toISOString(),
+          lines: page,
+          next_cursor: nextCursor,
+          data_status: 'UJI',
+          contract_status: 'PROPOSED',
         },
         meta: { correlation_id: req.correlationId },
       });

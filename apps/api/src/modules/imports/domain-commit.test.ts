@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DOMAIN_COMMIT_WRITERS,
   commitDomainBatch,
   type DomainCommitInput,
   type DomainCommitWriter,
@@ -89,21 +90,11 @@ function trackingWriters(calls: ImportKind[]): Record<ImportKind, DomainCommitWr
 }
 
 describe('Domain commit orchestration (fail-closed)', () => {
-  it.each(KINDS)('%s: writer bawaan menolak SOURCE_REQUIRED tanpa write domain', async (kind) => {
-    const { pool, queries, auditValues } = createPool({ batch: batchRow(kind) });
-    await expect(commitDomainBatch(pool, input())).rejects.toMatchObject({
-      code: 'SOURCE_REQUIRED',
-      statusCode: 422,
-    });
-    expect(queries).toContain('ROLLBACK');
-    expect(queries.filter((sql) => sql.includes('INSERT INTO')))
-      .toEqual(expect.arrayContaining([expect.stringContaining('INSERT INTO audit_events')]));
-    expect(queries.filter((sql) => sql.includes('INSERT INTO'))
-      .every((sql) => sql.includes('audit_events'))).toBe(true);
-    expect(auditValues[0]).toContain('import.commit');
-    expect(auditValues[0]).toContain('FAILURE');
-    expect(auditValues[0]?.[7]).toBe('SOURCE_REQUIRED');
-    expect(String(auditValues[0]?.[8])).not.toContain('idempotency_key');
+  it.each(KINDS)('%s: writer default aktif dan menunjuk migrasi 012', (kind) => {
+    const writer = DOMAIN_COMMIT_WRITERS[kind];
+    expect(writer.kind).toBe(kind);
+    expect(writer.source).toContain('012_uji_domain_commit_tables.sql');
+    expect(typeof writer.write).toBe('function');
   });
 
   it('memakai client transaksi yang sama dan meng-commit ketika writer tersedia', async () => {
@@ -112,7 +103,9 @@ describe('Domain commit orchestration (fail-closed)', () => {
     await commitDomainBatch(pool, input(), trackingWriters(calls));
     expect(calls).toEqual(['EXPECTED']);
     expect(queries).toContain('COMMIT');
-    expect(auditValues).toHaveLength(0);
+    expect(auditValues).toHaveLength(1);
+    expect(auditValues[0]).toContain('import.commit');
+    expect(auditValues[0]).toContain('SUCCESS');
   });
 
   it('tidak memanggil writer dan mengaudit DENIED untuk non-owner', async () => {

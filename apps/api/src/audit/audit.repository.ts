@@ -1,6 +1,13 @@
 import type { Pool, PoolClient } from 'pg';
 
-export const CANONICAL_AUDIT_ACTIONS = ['import.stage', 'import.validate', 'import.commit', 'import.cancel'] as const;
+export const CANONICAL_AUDIT_ACTIONS = [
+  'import.stage',
+  'import.validate',
+  'import.commit',
+  'import.cancel',
+  'reconciliation.create',
+  'evidence.create',
+] as const;
 export const LEGACY_AUDIT_ACTIONS = ['IMPORT_STAGED', 'IMPORT_VALIDATED', 'IMPORT_COMMITTED', 'IMPORT_CANCELLED'] as const;
 export const AUDIT_ACTIONS = [...CANONICAL_AUDIT_ACTIONS, ...LEGACY_AUDIT_ACTIONS] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

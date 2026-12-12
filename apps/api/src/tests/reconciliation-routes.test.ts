@@ -39,7 +39,12 @@ function buildApp(
   const app = express();
   app.use(correlationIdMiddleware);
   app.use(express.json());
-  app.use('/api/v1', createReconciliationRouter({ authenticate: authenticateAs(role, warehouseIds), resolveMaterialIds }));
+  app.use('/api/v1', createReconciliationRouter({
+    authenticate: authenticateAs(role, warehouseIds),
+    csrf: (_req, _res, next) => next(),
+    resolveMaterialIds,
+    getPool: () => ({ connect: async () => { throw new Error('DB tidak dipakai pada tes ini'); } }) as never,
+  }));
   app.use(errorHandler);
   return app;
 }
@@ -94,5 +99,38 @@ describe('UC-12 GET /api/v1/inventory/reconciliation', () => {
       .get('/api/v1/inventory/reconciliation')
       .query({ warehouse_id: WAREHOUSE });
     expect(response.status).toBe(403);
+  });
+});
+
+describe('UC-12/UC-13 kontrak run rekonsiliasi tersimpan', () => {
+  const snapshot = '00000000-0000-4000-8000-000000000011';
+  const count = '00000000-0000-4000-8000-000000000012';
+
+  it('mewajibkan Idempotency-Key dan body yang valid untuk membuat run', async () => {
+    const app = buildApp('WAREHOUSE');
+    const withoutKey = await request(app)
+      .post('/api/v1/inventory/reconciliations')
+      .send({ stock_snapshot_id: snapshot, count_session_id: count });
+    expect(withoutKey.status).toBe(400);
+    expect(withoutKey.body.error.code).toBe('INVALID_IDEMPOTENCY_KEY');
+
+    const invalidBody = await request(app)
+      .post('/api/v1/inventory/reconciliations')
+      .set('Idempotency-Key', '11111111-1111-4111-8111-111111111111')
+      .send({ stock_snapshot_id: 'bukan-uuid' });
+    expect(invalidBody.status).toBe(400);
+    expect(invalidBody.body.error.code).toBe('INVALID_RECONCILIATION_REQUEST');
+  });
+
+  it('menolak filter riwayat dan run id yang tidak valid', async () => {
+    const app = buildApp('WAREHOUSE');
+    const history = await request(app)
+      .get('/api/v1/inventory/reconciliations')
+      .query({ warehouse_id: 'bukan-uuid' });
+    expect(history.status).toBe(400);
+
+    const detail = await request(app).get('/api/v1/inventory/reconciliations/bukan-uuid');
+    expect(detail.status).toBe(400);
+    expect(detail.body.error.code).toBe('INVALID_RUN_ID');
   });
 });
