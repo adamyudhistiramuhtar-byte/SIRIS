@@ -103,3 +103,47 @@ Amel harus mengerjakan ini di cabang terpisah lalu membuka/memperbarui PR-nya se
 ## 5. Status paket
 
 `DB001_PM_APPROVAL_PENDING`, `DB001_SCHEMA_OWNER_APPROVAL_PENDING`, `RE_REVIEW_PENDING`. Eksekusi SQL ditahan sampai keputusan di atas lengkap.
+
+## 6. Pembaruan 12 Desember 2026 — guard dan CI PostgreSQL
+
+Bagian ini menggantikan status pada §1.7 dan §2 yang sudah tidak aktual. Keputusan
+schema owner tetap **belum diperoleh**.
+
+### File forward-only yang sudah ada
+
+- `database/migrations/014_audit_schema_guard.sql` — guard fail-closed untuk
+  bentuk tabel `audit_events` yang tidak kompatibel, termasuk lineage PR #71.
+- `database/migrations/015_idempotency_actor_guard.sql` — CHECK actor
+  `NOT VALID` dan partial unique index untuk scope idempotency yang disetujui.
+- `database/migrations/proposed/016_reconcile_idempotency_scope.sql` — rencana
+  rekonsiliasi idempotency; masih di folder `proposed/` dan tidak dieksekusi
+  runner.
+
+`014`/`015` sudah diterapkan ke database disposable `siris_verify` dan
+`siris_test_verify`. Tidak ada SQL baru yang diterapkan ke `siris_uji`, database
+bersama, staging, atau production. Guard tidak menyelesaikan konflik lineage
+`004`–`008`; guard hanya memastikan drift gagal tegas.
+
+### Bukti CI PostgreSQL 16.6
+
+- Workflow memakai image `postgres:16.6`.
+- Run `48985891306` (commit `4d8d85b`) dan `48986270700` (commit `74a1f65`):
+  `repository-checks` dan `application-ci` SUCCESS.
+- `application-ci` menjalankan 63 file test dan 660 test, 0 skipped.
+- `import-preview.postgres.test.ts` (2 tes) dan `domain-commit.postgres.test.ts`
+  (4 tes) benar-benar dieksekusi.
+- Workflow menyiapkan role runtime, migrasi `001`–`015`, grant DML, seed
+  referensi UJI, seed akun UJI, dan direktori evidence privat.
+
+### Status approval yang diminta
+
+1. **KANONIK**: `001`–`015` sebagai lineage immutable; `proposed/016` tetap di
+   luar eksekusi otomatis.
+2. **AUDIT**: setujui/tolak guard `014` sebagai pengganti adaptasi diam-diam.
+3. **NUMBERING**: tetapkan jalur rewrite PR #71 di atas `015`; `proposed/016`
+   belum menjadi nomor final.
+4. **IDEMPOTENCY**: setujui/tolak guard actor `015`.
+5. **PRESERVASI**: pertahankan aturan forward-only tanpa reset/down-migration.
+6. **CI**: setujui/tolak `postgres:16.6` dan larangan skip tes migrasi.
+
+Status paket: `DB001_SCHEMA_OWNER_APPROVAL_PENDING`, `RE_REVIEW_PENDING`.
