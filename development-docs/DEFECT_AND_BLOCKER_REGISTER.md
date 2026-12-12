@@ -113,7 +113,8 @@ jalur data ACTUAL aktif, tidak ada operasi destruktif).
 - **DOM-001 (sebagian):** 5 writer default aktif untuk UJI, route commit dan
   idempotency `import.commit` ditambahkan. Verifikasi PostgreSQL **NOT RUN**.
 - **API-001 (sebagian):** `GET /inbound/history` tersedia dengan scope
-  warehouse/mode UJI, cursor, dan test route. Verifikasi DB **NOT RUN**.
+  warehouse/mode UJI, cursor, test route, dan UI SCR-07 terhubung ke API
+  (fixture sisi klien dihapus). Verifikasi DB **NOT RUN**.
 - **API-002 (sebagian):** API-13/14/15 tersedia dan menyimpan run/line; test
   kontrak route tersedia. Verifikasi DB **NOT RUN**.
 - **Blocker tetap:** tidak ada akses GitHub API (`gh`/token) untuk menutup PR,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Pool } from 'pg';
 import {
-  AUDIT_REASON_CODES, LEGACY_AUDIT_REASON_CODES, SRS52_DENIAL_REASON_CODES,
+  AUDIT_ACTIONS, AUDIT_REASON_CODES, LEGACY_AUDIT_REASON_CODES, SRS52_DENIAL_REASON_CODES,
   canonicalAuditAction, recordAuditEvent, type AuditEventInput,
 } from '../audit/audit.repository.js';
 import { PostgresImportStagingRepository } from '../modules/imports/import-staging.repository.js';
@@ -44,6 +44,12 @@ function createFakePool(clients: FakeClient[], factory?: (index: number) => Fake
 }
 
 describe('UC-15 audit repository: catat kegagalan operasi setelah rollback', () => {
+  it('menerima aksi kanonik rekonsiliasi dan bukti pada filter audit', () => {
+    expect(AUDIT_ACTIONS).toEqual(expect.arrayContaining([
+      'import.commit', 'reconciliation.create', 'evidence.create',
+    ]));
+  });
+
   it('mencatat event import.stage dengan outcome FAILURE pada transaksi audit baru', async () => {
     const clients: FakeClient[] = [];
     const pool = createFakePool(clients);

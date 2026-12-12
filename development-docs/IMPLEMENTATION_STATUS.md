@@ -357,10 +357,29 @@ PMD-07/08 diterapkan sekarang, sumber yang belum ada memakai fixture UJI
 - `proposed/013` diganti nama menjadi `proposed/014` agar penomoran proposed
   tetap di atas root.
 
+### F4 — auth, audit, dan keamanan
+
+- Aksi audit kanonik `reconciliation.create` dan `evidence.create` ditambahkan ke
+  allowlist filter audit; test repository memverifikasi ketiganya bersama
+  `import.commit`.
+- Tidak ada perubahan model auth/CSRF; perilaku yang sudah ada dipertahankan.
+
+### F5 — UI tersambung ke API
+
+- `InboundHistoryPage` (SCR-07/UC-07) kini membaca `GET /inbound/history` mode
+  UJI untuk gudang aktif, termasuk paginasi cursor, keadaan memuat, dan pesan
+  error; fixture UJI sisi klien dihapus dari halaman.
+- API-09 diperluas (aditif) dengan `event_ref`, `material_code`,
+  `supplier_code`, `reference_uom`, `requested_date`, `expected_quantity` agar
+  UI dapat menyusun timeline tanpa fixture.
+- Halaman lain yang sudah terhubung API tidak diubah. Pemeriksaan
+  `database/fixtures` pada `apps/web/src` non-test: tidak ada lagi impor
+  fixture.
+
 ### Verifikasi yang dijalankan
 
 - `npm run typecheck` PASS; `npm run lint` PASS; `npm run build` PASS.
-- `npm test`: 48 file lulus + 2 skipped; **521 tes lulus, 15 di-skip**.
+- `npm test`: 49 file lulus + 2 skipped; **526 tes lulus, 15 di-skip**.
 - `npm run check:repo`: 0 temuan.
 - PostgreSQL/destructive migration tests, UAT, staging, dan review independen
   **NOT RUN/BELUM ADA BUKTI**; tidak ada klaim QA/UAT/rilis.

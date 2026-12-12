@@ -12,6 +12,7 @@ export interface InboundRouterDependencies {
 interface HistoryItem {
   inbound_id: string;
   source_ref: string;
+  event_ref: string | null;
   event_type: string;
   promised_date: string | null;
   occurred_at: string;
@@ -19,6 +20,11 @@ interface HistoryItem {
   received_quantity: string | null;
   uom: string | null;
   is_closing: boolean | null;
+  material_code: string;
+  supplier_code: string;
+  reference_uom: string;
+  requested_date: string;
+  expected_quantity: string;
 }
 
 const historyQuery = z.object({
@@ -93,24 +99,29 @@ export function createInboundRouter(dependencies: InboundRouterDependencies) {
       const limitParam = values.length;
 
       const result = await dependencies.getPool().query<HistoryItem>(
-        `SELECT x.inbound_id::text AS inbound_id, x.source_ref, x.event_type,
+        `SELECT x.inbound_id::text AS inbound_id, x.source_ref, x.event_ref, x.event_type,
                 x.promised_date::text AS promised_date,
                 x.occurred_at AS occurred_at, x.source_row_id::text AS source_row_id,
-                x.received_quantity, x.uom, x.is_closing
+                x.received_quantity, x.uom, x.is_closing,
+                m.code AS material_code, s.code AS supplier_code,
+                r.uom AS reference_uom, r.requested_date::text AS requested_date,
+                r.expected_quantity::text AS expected_quantity
          FROM (
-           SELECT c.inbound_id, r.source_ref, c.event_type, c.promised_date,
+           SELECT c.inbound_id, r.source_ref, c.event_ref, c.event_type, c.promised_date,
                   c.event_at AS occurred_at, c.source_row_id,
                   NULL::numeric AS received_quantity, NULL::text AS uom, NULL::boolean AS is_closing
            FROM commitment_events c
            JOIN inbound_references r ON r.id = c.inbound_id
            UNION ALL
-           SELECT e.inbound_id, r.source_ref, 'RECEIVING' AS event_type, NULL::date AS promised_date,
+           SELECT e.inbound_id, r.source_ref, NULL::text AS event_ref, 'RECEIVING' AS event_type, NULL::date AS promised_date,
                   e.received_at AS occurred_at, e.source_row_id,
                   e.received_quantity, e.uom, e.is_closing
            FROM receiving_events e
            JOIN inbound_references r ON r.id = e.inbound_id
          ) x
          JOIN inbound_references r ON r.id = x.inbound_id
+         JOIN materials m ON m.id = r.material_id
+         JOIN suppliers s ON s.id = r.supplier_id
          WHERE ${conditions.join(' AND ')}
          ORDER BY x.occurred_at DESC, x.source_row_id DESC
          LIMIT $${limitParam}`,
