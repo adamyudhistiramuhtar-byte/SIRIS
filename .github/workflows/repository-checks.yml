@@ -2,7 +2,7 @@ name: Repository & Application CI
 
 "on":
   pull_request:
-    branches: [develop, main]
+    branches: [develop, main, feature/adam-sprint4-vertical-integration]
   push:
     branches: [develop, main]
   workflow_dispatch:
