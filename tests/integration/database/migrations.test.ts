@@ -2,16 +2,19 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
-import { resolveDestructiveMigrationTarget } from './migration-guard.js';
+import { resolveDestructiveMigrationTarget, type MigrationTestTarget } from './migration-guard.js';
 
 /**
  * SRS-44: migrasi, reapply, upgrade dari schema lama, dan pemisahan ACTUAL/UJI.
  * Setiap skenario berjalan pada schema sementara di dalam transaksi yang di-ROLLBACK,
  * sehingga terisolasi dari schema public dan tidak meninggalkan perubahan.
  * Kredensial tidak diambil dari .env: runner wajib memberikan opt-in dan URL eksplisit.
+ * Tanpa opt-in eksplisit, suite ini di-skip (bukan gagal) agar `npm test` default tetap
+ * dapat berjalan tanpa PostgreSQL; validasi target tetap fail-closed saat opt-in aktif.
  */
-const target = resolveDestructiveMigrationTarget(process.env);
-const migrationUrl = target.url;
+const destructiveOptIn = process.env.SIRIS_RUN_DESTRUCTIVE_MIGRATION_TESTS === 'true';
+let target: MigrationTestTarget;
+const migrationUrl = process.env.DATABASE_MIGRATION_URL ?? '';
 const runtimeUrl = process.env.DATABASE_URL ?? '';
 const databaseDir = fileURLToPath(new URL('../../../database/', import.meta.url));
 
@@ -87,7 +90,7 @@ async function columns(client: pg.Client, table: string): Promise<string[]> {
   return rows.map((row) => row.attname);
 }
 
-describe('SRS-44 migrasi database (target tes terisolasi)', () => {
+describe.skipIf(!destructiveOptIn)('SRS-44 migrasi database (target tes terisolasi)', () => {
   const client = new pg.Client({ connectionString: migrationUrl });
   let schemaCounter = 0;
 
@@ -159,10 +162,12 @@ describe('SRS-44 migrasi database (target tes terisolasi)', () => {
   }
 
   beforeAll(async () => {
+    target = resolveDestructiveMigrationTarget(process.env);
     await client.connect();
   });
 
   afterAll(async () => {
+    if (!target) return;
     const leftover = await client.query<{ schema_name: string }>(
       'SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE $1',
       [`${target.schemaPrefix}%`],
