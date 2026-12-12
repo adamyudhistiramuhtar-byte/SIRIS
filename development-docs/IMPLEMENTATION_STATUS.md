@@ -406,3 +406,70 @@ PMD-07/08 diterapkan sekarang, sumber yang belum ada memakai fixture UJI
   independen belum ada.
 - Penutupan PR lain (#78/#79/#80/#81/#83) dan pembaruan Jira **TERTUNDA**:
   tidak ada `gh`/token GitHub dan kredensial Jira pada sesi ini.
+
+## Pembaruan 12 Desember 2026 — G0 akses, G1 PostgreSQL, G2 gap
+
+### G0 — pemeriksaan akses
+
+| Pemeriksaan | Hasil aktual |
+|---|---|
+| `gh --version` | Tidak tersedia (`command not found`, exit 127) |
+| `GITHUB_TOKEN`/`GH_TOKEN` | Tidak ada di environment |
+| Atlassian/Jira MCP atau kredensial | Tidak tersedia; tidak ada tool MCP dan tidak ada env `ATLASSIAN_*`/`JIRA_*` |
+| `psql --version` | PostgreSQL 18.6 tersedia |
+| Database verifikasi | `siris_verify` dibuat dengan `createdb siris_verify`; `siris_uji` tidak disentuh |
+| Database uji destruktif | `siris_test_verify` terpisah; guard menolak nama di luar pola `siris_(ci|test_*|phase10_test_*|phase9_fresh_*)` |
+
+Konsekuensi: **G3 (tutup PR) dan G4 (Jira) belum dapat dijalankan** sampai akses GitHub dan Jira diberikan. Semua status issue Jira tetap belum diklaim.
+
+### G1 — bukti inti pada PostgreSQL nyata
+
+| Langkah | Perintah/commit | Hasil asli |
+|---|---|---|
+| Migrasi | `DATABASE_MIGRATION_URL="postgresql://localhost:5432/siris_verify" npm run db:migrate` | `001`–`013` APPLIED; run kedua tanpa output (idempoten); 13 baris ledger, 24 tabel public |
+| Backup/tanpa reset | Tidak ada `DROP`, `TRUNCATE`, atau edit ledger | `siris_uji` tidak tersentuh |
+| Test integrasi | `SIRIS_RUN_PG_IMPORT_TESTS=true ... vitest run tests/integration/import-preview... tests/integration/domain-commit...` | `6 passed` (import-preview 2, domain-commit 4) |
+| Test migrasi destruktif | `SIRIS_RUN_DESTRUCTIVE_MIGRATION_TESTS=true ... vitest run tests/integration/database` | `36 passed` |
+| Suite unit default | `npm test` | `638 passed | 19 skipped` |
+| Kualitas | `npm run typecheck`, `npm run lint`, `npm run build` | PASS |
+
+Bukti perilaku G1 pada `tests/integration/domain-commit.postgres.test.ts`:
+
+1. E2E login → upload EXPECTED/COMMITMENT/RECEIVING/STOCK/COUNT → validasi → commit lima writer → riwayat inbound → rekonsiliasi tersimpan, lalu dibaca ulang dari tabel domain; termasuk baris gudang dan penolakan scope.
+2. Replay commit dengan Idempotency-Key sama tidak menggandakan baris domain.
+3. Commit gagal rollback penuh: `409 STATE_CONFLICT`, tidak ada baris domain tambahan, batch tetap `VALIDATED`, reservasi idempotensi hilang, audit `FAILURE`.
+
+### G2 — gap yang ditutup pada sesi ini
+
+| Issue | Commit | Endpoint/halaman | Nama test | Hasil asli |
+|---|---|---|---|---|
+| SRS-19 | `2a56b67` | `modules/receiving/receiving-events.ts` | `receiving-import.test.ts` | 11 passed |
+| SRS-20 | `f0a5918`, `3282b1e` | `GET /api/v1/inbound/exceptions`; `/inbound/exceptions` | `inbound-exception.test.ts`; `InboundExceptionsPage.spec.ts`; integrasi domain | 14 + 2 passed; integrasi 4 passed |
+| SRS-23 | `dda0738` | `modules/history/inbound-history.ts` | `inbound-history.test.ts` | 17 passed |
+| SRS-24/SRS-32 | `41d17af` | `GET /api/v1/inbound/metrics`, `/inventory/metrics` dari tabel domain; `latest-run`, `exact-cover` | `inventory-latest-metrics.test.ts`; `metrics-routes.test.ts`; `SupplierMetricsPage.spec.ts`; `InventoryMetricsPage.spec.ts` | 25 + 6 + 4 passed; integrasi 4 passed |
+| SRS-26 | `8d91619` | Writer `stock_support_rows`; `GET /api/v1/inventory/snapshots` | `domain-writers.test.ts`; integrasi domain | 6 passed; integrasi 4 passed |
+| SRS-28 | `49da7ba`, `29ab439` | `POST /evidence`, `GET /evidence/{id}`, `GET /evidence/{id}/content`; `/inventory/evidence` | 4 test unit evidence + `EvidenceArchivePage.spec.ts`; integrasi domain | 22 + 2 passed; integrasi 4 passed |
+| SRS-29/SRS-31 | `621df74` | `POST/GET /inventory/reconciliations`; halaman rekonsiliasi | `ReconciliationPreviewPage.spec.ts`; integrasi domain | 3 passed; integrasi 4 passed |
+| SRS-33 | `2a56b67` | `modules/audit/audit-query.ts` | `audit-query.test.ts` | 18 passed |
+
+Bukti tambahan G2:
+
+- SRS-26: baris dukungan `QTY TERSEDIA` tersimpan pada `stock_support_rows` dan terbaca melalui API-11.
+- SRS-28: batas 5.242.881 byte menghasilkan `413`; tipe file salah `422 INVALID_FILE`; replay Idempotency-Key sama mengembalikan evidence yang sama; key sama dengan file berbeda `409`; metadata dan stream privat terotorisasi; audit `evidence.create` `SUCCESS`; role Purchasing `403`; `PRIVATE_STORAGE_ROOT` kosong menonaktifkan mutasi.
+- SRS-24/SRS-32: respons metrik menyatakan `source_status: DB_DOMAIN`, bukan fixture; I-VAR dan metrik supplier dihitung dari `reconciliation_runs`, `reconciliation_lines`, `inbound_references`, `commitment_events`, dan `receiving_events` pada scope gudang/mode UJI.
+
+### Gap yang masih terbuka
+
+| Issue | Status aktual | Alasan |
+|---|---|---|
+| SRS-21 (UC-05 notifikasi) | SOURCE_BLOCKED | Sumber dan aturan prioritas notifikasi belum tersedia; tidak diimplementasikan |
+| SRS-22 (UC-06 referensi WO) | SOURCE REQUIRED | Sumber referensi material Work Order belum tersedia; fixture CANDIDATE belum ada |
+| SRS-43/47/48/49/58/66/70/97 dan AC issue lain | BELUM DIPERIKSA DI JIRA | `gh`/Jira tidak tersedia; tidak ada klaim Done |
+| G3 close PR #43/#78/#79/#83 | BLOCKED | Memerlukan akses GitHub dan bukti komentar pengganti |
+| G4 update SRS-4..SRS-111 | BLOCKED | Memerlukan akses Jira/Atlassian |
+
+### Batasan verifikasi
+
+- Semua angka di atas berasal dari perintah yang dijalankan pada 12 Desember 2026 di mesin lokal dengan PostgreSQL 18.6.
+- UAT, staging, review independen, dan feedback stakeholder tetap **tidak diklaim**.
+- Data operasional mitra tidak digunakan; semua baris domain adalah data UJI sintetis.
