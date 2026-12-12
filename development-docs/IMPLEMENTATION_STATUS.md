@@ -387,3 +387,22 @@ PMD-07/08 diterapkan sekarang, sumber yang belum ada memakai fixture UJI
 - `npm run check:repo`: 0 temuan.
 - PostgreSQL/destructive migration tests, UAT, staging, dan review independen
   **NOT RUN/BELUM ADA BUKTI**; tidak ada klaim QA/UAT/rilis.
+
+### F6 — verifikasi dan regresi
+
+- Suite penuh dijalankan ulang setelah perubahan F4/F5: **527 lulus, 15
+  di-skip** (49 file lulus, 2 file integrasi DB di-skip tanpa opt-in).
+- Test baru mencakup allowlist audit rekonsiliasi, commit UI dengan
+  fingerprint/acknowledgement/idempotency, dan akses `commit` per role.
+- `npm run typecheck`, `npm run lint`, `npm run build`, dan
+  `npm run check:repo` PASS. Uji DB nyata, UAT, dan staging **NOT RUN**.
+
+### F7 — serah terima
+
+- Dokumen status implementasi, register keputusan PM, dan register
+  defect/blocker diperbarui untuk siklus 12 Desember 2026.
+- Branch `feature/adam-sprint4-vertical-integration` sudah di-push; PR #77 ke
+  `develop` bersih secara merge-tree tetapi belum di-merge karena review
+  independen belum ada.
+- Penutupan PR lain (#78/#79/#80/#81/#83) dan pembaruan Jira **TERTUNDA**:
+  tidak ada `gh`/token GitHub dan kredensial Jira pada sesi ini.
