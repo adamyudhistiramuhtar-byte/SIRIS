@@ -2,7 +2,7 @@
 
 Status: PROPOSED. Data: SIMULATED, mode UJI. Basis: develop `19ed06a` (diperbarui 13 Desember 2026; versi awal 26 November 2026 berbasis `0ff9e4a`, cabang PR #62 `437f56f`).
 
-Dokumen ini menyiapkan oracle dan matriks kasus untuk DOC-13 PVT-01/02/03/04/11/12/15/17/22. **Tidak ada kasus PVT yang ditandai PASS.** Eksekusi PVT dijadwalkan pada Sprint 5, sesuai sprint tiket SRS-59. Satu-satunya eksekusi PVT sejauh ini adalah PVT-17 langkah 2, dan itu hanya sebagian kasus.
+Dokumen ini menyiapkan oracle dan matriks kasus untuk DOC-13 PVT-01/02/03/04/11/12/15/17/22. **Hasil PASS dan FAIL hanya ada untuk PVT yang tercantum di tabel "Eksekusi PVT di PostgreSQL"**, dari run CI #256 (SHA `28a7b84`). Kasus lain tetap NOT RUN. Di luar itu, PVT-17 langkah 2 dijalankan di engine tanpa database dan hanya mencakup sebagian kasus.
 
 ## Berkas
 
@@ -39,10 +39,10 @@ Berkas `tests/integration/srs59-pvt.postgres.test.ts` (opt-in `SIRIS_RUN_PG_IMPO
 
 | PVT | Jenis | Observasi di run #256 | Verdict oracle |
 | --- | --- | --- | --- |
-| PVT-03 | EXPECTED | Batch kedua identik: 409 `STATE_CONFLICT`, domain tidak bertambah, batch tetap VALIDATED, audit FAILURE | **FAIL**: "batch identik tidak dikenali sebagai hasil lama". Matriks meminta `DUPLICATE_SOURCE` atau hasil lama dikenali; develop menolak saat commit dengan `STATE_CONFLICT`. Selisih perilaku, kode tidak diubah |
+| PVT-03 | EXPECTED | Batch kedua identik: 409 `STATE_CONFLICT`, domain tidak bertambah, batch tetap VALIDATED, audit FAILURE | **FAIL**: "batch identik tidak dikenali sebagai hasil lama". Matriks meminta `DUPLICATE_SOURCE` atau hasil lama dikenali; develop menolak saat commit dengan `STATE_CONFLICT`. Selisih perilaku, kode tidak diubah. Klasifikasi: perilaku memenuhi AC konflik tidak menambah domain; yang berbeda hanya kode galat dibanding ekspektasi matriks |
 | PVT-03 | COMMITMENT | Sama seperti EXPECTED | **FAIL**, alasan sama |
 | PVT-03 | RECEIVING | Sama seperti EXPECTED | **FAIL**, alasan sama |
-| PVT-04 | EXPECTED | TTL 5 detik lewat env: commit sebelum TTL 200; commit setelah TTL 410 `PREVIEW_EXPIRED` tanpa domain, batch tetap VALIDATED | **FAIL**: "tidak ada percobaan tepat pada batas TTL". Syarat ini tidak dapat dibuat dari luar karena jam yang dipakai jam database; syarat sebelum/sesudah TTL terpenuhi. Batas tepat TTL dicatat NOT RUN |
+| PVT-04 | EXPECTED | TTL 5 detik lewat env: commit sebelum TTL 200; commit setelah TTL 410 `PREVIEW_EXPIRED` tanpa domain, batch tetap VALIDATED | **FAIL**: "tidak ada percobaan tepat pada batas TTL". Syarat ini tidak dapat dibuat dari luar karena jam yang dipakai jam database; syarat sebelum/sesudah TTL terpenuhi. Batas tepat TTL dicatat NOT RUN. Klasifikasi: sebelum TTL 200 dan sesudah TTL 410 tanpa domain; FAIL hanya karena syarat percobaan tepat di batas TTL tidak dapat dibuat (jam database), keterbatasan uji bukan kegagalan perilaku |
 | PVT-11 | EXPECTED | Fault setelah INSERT pertama: domain tidak bertambah, batch tetap VALIDATED, audit FAILURE, tanpa SUCCESS | **PASS** (run #256, `28a7b84`) |
 | PVT-11 | COMMITMENT | Sama | **PASS** (run #256, `28a7b84`) |
 | PVT-11 | RECEIVING | Sama | **PASS** (run #256, `28a7b84`) |
@@ -97,10 +97,10 @@ Untuk EXPECTED, COMMITMENT, dan RECEIVING, kode yang diharapkan matriks (`DUPLIC
 
 | Kategori | Kasus |
 | --- | --- |
-| Dijalankan untuk lima jenis | PVT-01, PVT-04, PVT-11, PVT-12, PVT-15, PVT-22 |
-| Dijalankan untuk empat jenis | PVT-02 (EXPECTED, COMMITMENT, RECEIVING, STOCK) |
-| Dijalankan, selisih ekspektasi dicatat | PVT-03 EXPECTED, COMMITMENT, RECEIVING |
-| Dijalankan sebagian | PVT-17 langkah 1 dan 2 |
+| Dijalankan untuk lima jenis (run #256) | PVT-11 |
+| Dijalankan hanya untuk EXPECTED (run #256) | PVT-04, PVT-12, PVT-15 (varian fingerprint), PVT-22 |
+| Dijalankan, selisih ekspektasi dicatat (run #256) | PVT-03 EXPECTED, COMMITMENT, RECEIVING |
+| NOT RUN | PVT-01, PVT-02, PVT-17 (langkah 2 hanya dijalankan di engine tanpa database); PVT-04, PVT-12, PVT-15, PVT-22 untuk COMMITMENT, RECEIVING, STOCK, COUNT |
 | SOURCE REQUIRED | PVT-02 COUNT; PVT-03 STOCK |
 | BLOCKED | PVT-03 COUNT (PMD-08); PVT-17 langkah 3 |
 | Di luar lingkup | Semua kasus ACTUAL (PMD-05; PMD-11) |
