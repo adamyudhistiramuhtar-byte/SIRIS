@@ -52,7 +52,15 @@ SRC-01: master prompt pengguna pada sesi penyusunan; SRC-02: `../AGENTS.md`. SRC
 
 ## Status panduan dan pengenalan sistem
 
-SIRIS adalah pendamping Erasoft untuk inbound dan rekonsiliasi persediaan. **Belum tersedia aplikasi yang dapat digunakan dalam repositori.** Bagian penggunaan di bawah adalah panduan rencana berdasarkan UC dan rancangan DOC-03/DOC-10, bukan klaim bahwa tombol/route telah diimplementasikan. Sebelum dibagikan sebagai manual operasional, cocokkan setiap langkah dengan versi prototipe, hak final dan bukti UAT. Tidak ada tindakan di luar 16 UC yang ditambahkan.
+SIRIS adalah pendamping Erasoft untuk inbound dan rekonsiliasi persediaan. Panduan ini mencatat alur 16 UC berdasarkan implementasi Sprint 4 pada repository. Mode yang tersedia adalah **UJI** dengan data berlabel CANDIDATE; mode ACTUAL tidak diaktifkan. Bagian langkah di bawah berasal dari DOC-03/DOC-10 dan telah diselaraskan dengan halaman/endpoint aktual, tetapi **bukan bukti UAT** — validasi pengguna masih menjadi pekerjaan Sprint 5. Tidak ada tindakan di luar 16 UC yang ditambahkan.
+
+## Status implementasi Sprint 4 dan batas sumber
+
+- UC-01, UC-02, UC-03, UC-09, UC-10: halaman impor menerima berkas JSON fixture UJI serta CSV/XLSX dengan metadata UJI/CANDIDATE; STOCK/COUNT memerlukan UUID cutoff. Endpoint: `POST /api/v1/imports`, `POST /api/v1/imports/:batchId/validation`, `GET /api/v1/imports/:batchId/preview`.
+- UC-04, UC-05, UC-06, UC-07, UC-08, UC-11, UC-12, UC-13, UC-14, UC-15: halaman memakai endpoint database melalui sesi; navigasi menampilkan tautan aktif untuk use case yang sudah memiliki endpoint.
+- UC-16: validasi berjalan di dalam alur impor, bukan route mandiri. `POST /api/v1/imports/:batchId/validation` mencatat audit `import.validate` dan menyimpan preview.
+- Semua data operasional tetap berlabel UJI/CANDIDATE. Keputusan yang masih PROPOSED/OPEN (reference revision, eligible metrics, cutoff lanjutan) ditampilkan sebagai keterbatasan, bukan sebagai hasil final. Jangan menganggap angka UJI sebagai data mitra.
+- PR #11 (adapter UC-01 lama) sudah digantikan alur `UjiInboundImportPage` pada PR #77/#85. Komponen ImportWizard PR #17 belum dipindahkan; fungsinya saat ini terpenuhi oleh halaman impor aktual, sehingga tidak ada tombol atau langkah tambahan yang perlu dipelajari pengguna.
 
 ## Prasyarat akses, role, dan navigasi
 
