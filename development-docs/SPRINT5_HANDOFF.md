@@ -20,12 +20,22 @@ Status keseluruhan: **SPRINT4_PARTIAL — carry-over ke Sprint 5**
 | Base branch PR #86 | `develop` @ `19ed06a5eb7d04f32e832d81ae1e0a4cc3801a8d` |
 | Branch kerja aktif | `feature/adam-sprint4-final-completion` |
 | HEAD PR #86 (terpublikasi) | `320250c52e5007ac5a85db7595e89a6b1f9d7c84` |
-| HEAD lokal (belum dipush) | `da79105b5115ea528c018f637aa668a7235ac0f9` |
+| HEAD lokal sebelum komit akhir sesi | `544efcd602d947558878bc71260d5014123aae96` |
 | PR #77 (merged) | head `614f103db518bcad8f8d38c511fe832ae40f6406` |
 | Working tree | bersih sebelum perubahan sesi ini; perubahan sesi ini dikomit lokal |
 
-Catatan: commit lokal `da79105` **belum dipush**. Push akan memicu workflow
-pengujian otomatis, sehingga ditahan sampai periode larangan testing Sprint 4
+Komit lokal sesi ini (belum dipush), berurutan:
+
+| SHA | Ringkasan |
+| --- | --- |
+| `da79105` | fix(web) — status terminal, idempotensi commit, recovery, L1/L2, tes M1/M2 (NOT RUN) |
+| `a8541b2` | docs(SRS-79) — DOC-18 v0.3.0 + `SPRINT5_HANDOFF.md` |
+| `544efcd` | docs(SRS-67) — pemetaan UC/rute/role/status pada DOC-18 |
+
+Setelah tabel ini, sesi menambahkan satu komit penyempurnaan (affordance commit
+setelah COMMITTED + backlog Sprint 5 pada dokumen ini). SHA tip otoritatif
+adalah `git log -1` pada branch. Semua komit **belum dipush**; push memicu
+workflow pengujian otomatis sehingga ditahan sampai larangan testing Sprint 4
 berakhir.
 
 ## 2. Branch yang masih aktif
@@ -112,6 +122,18 @@ nonpenulis menyelesaikan review.
   menjalankan tes migrasi, UNIQUE idempotency saat `actor_id` NULL,
   `content_hash` sensitif line ending. **Status: DEFERRED/BLOCKED** pada
   keputusan schema owner dan rekonsiliasi #71.
+
+### Temuan audit sesi ini (baru)
+- **DO-1 (access-matrix, pra-ada)** — `canPerformAction` mengembalikan `true`
+  untuk `run_reconciliation` (UC-12) serta `upload_evidence`/`download_evidence`
+  (UC-11), sedangkan komentar pada berkas yang sama menyatakan aksi tersebut
+  belum diberikan. Inkonsistensi ini tidak diperkenalkan oleh komit sesi ini dan
+  tidak diubah tanpa keputusan PM. **Status: OPEN — Sprint 5.**
+- **DO-2 (PR #57)** — konten unik draf yang belum ada di DOC-18 v0.3.0: matriks
+  izin role→UC (§3), tabel status per UC beserta PR/SHA (§4), dan known issues
+  K-1..K-9 (§7). Tabel UC/rute/role/status DOC-18 sudah mencakup §4. Pertahankan
+  matriks role→UC dan known issues ke DOC-18 sebelum menutup PR #57; keputusan
+  PM wajib tercatat. **Status: OPEN — Sprint 5.**
 
 ## 6. Database migration baseline
 
@@ -261,7 +283,8 @@ Perintah: `npm run test:unit`, `npm run test:integration`, `npm run test:e2e`,
 - `development-docs/SPRINT5_HANDOFF.md` — dokumen ini.
 - Pemeriksaan statis: `eslint` (exit 0) dan `vue-tsc --noEmit` web (exit 0)
   **dijalankan**; ini bukan pengujian perilaku.
-- Commit lokal: `da79105` (frontend fix + tes). **Belum dipush.**
+- Commit lokal: `da79105`, `a8541b2`, `544efcd`, dan satu komit penyempurnaan
+  affordance commit + backlog sesi ini. **Belum dipush.**
 
 ## 20. Blocker eksternal yang tidak dapat diselesaikan sepihak
 
@@ -273,11 +296,33 @@ Perintah: `npm run test:unit`, `npm run test:integration`, `npm run test:e2e`,
 
 ## 21. Perintah/langkah berikutnya (Sprint 5)
 
-1. Push `da79105` ke `feature/adam-sprint4-final-completion`; minta re-review
-   Vassel (M1/M2) dan approval schema owner untuk `017`.
+1. Push seluruh komit lokal (`da79105`, `a8541b2`, `544efcd`, penyempurnaan) ke
+   `feature/adam-sprint4-final-completion`; minta re-review Vassel (M1/M2) dan
+   approval schema owner untuk `017`.
 2. Jalankan seluruh suite (unit, integration PostgreSQL, E2E, lint, typecheck,
    check:repo) pada SHA final; catat PASS/FAIL/SKIPPED/NOT RUN apa adanya.
 3. Verifikasi E2E alur commit + pemulihan unknown/409.
 4. Rekonsiliasi PR #57 ke DOC-18 dan tutup hanya bila aman dan tercatat.
 5. Perbarui Jira SRS-62/67/79 dengan evidence SHA+hasil QA; Done hanya setelah
    DoD (review, QA, merge) terpenuhi.
+
+## 22. Backlog Sprint 5 (owner, dependensi, AC, evidence, next action)
+
+| No | Backlog | Owner | Dependensi | Acceptance criteria | Evidence | Next action |
+| --- | --- | --- | --- | --- | --- | --- |
+| B-1 | Push komit lokal + penyempurnaan ke PR #86 | Adam | Sprint 5 mulai | Branch terbarui, CI berjalan | SHA terpublikasi | `git push`, minta re-review |
+| B-2 | Re-review dan approval M1/M2 PR #86 | Vassel | B-1 | Reviewer nonpenulis menyetujui | Catatan review | Minta review |
+| B-3 | Approval migrasi `017` | Dwi | Audit skema | 017 additive, FK/index sah | Catatan approval | Kirim pertanyaan skema |
+| B-4 | Jalankan migrasi 001–017 pada role non-superuser | Dwi/Luthfi | Staging PG | Suite migrasi lulus | Log/CI Sprint 5 | Eksekusi |
+| B-5 | QA unit/integration/E2E/regression/security | QA | B-1, staging | Semua PASS pada SHA sama | Log hasil | Eksekusi, catat apa adanya |
+| B-6 | Selaraskan nama `proposed/018` (komentar `016`→`018`) | Dwi | B-3 | Komentar internal konsisten | Diff | Sahkan/rename |
+| B-7 | Rekonsiliasi rantai migrasi #77/#71 & `reason_code` | Dwi/Luthfi | Keputusan schema | Tidak ada konflik rantai | Catatan review | Putuskan |
+| B-8 | Keputusan PR #57; pindahkan matriks role→UC & K-1..K-9 ke DOC-18 | PM (Vassell/Adam) | DOC-18 | Keputusan tercatat | Komentar PR | Putuskan & tutup bila aman |
+| B-9 | Perbaiki inkonsistensi access-matrix DO-1 | Adam | Approval PM | Kode sesuai aksi yang disetujui | Unit test | Angkat ke PM |
+| B-10 | Triase PR fixture #59–#67 | PM | — | Tiap PR diputuskan/tercatat | Status PR | Triase |
+| B-11 | Validasi DOC-18 ke UAT + tangkapan layar build nyata | Vassell | B-5 | Screenshot dari build dijalankan | Lampiran | Eksekusi |
+| B-12 | Perbarui Jira SRS-62/67/79 + SRS-106 | Adam | B-2, B-5 | DoD terpenuhi | Evidence Jira | Perbarui |
+
+Catatan: seluruh QA pada tabel ini masih **NOT RUN** sampai Sprint 5 dimulai
+pada 14 Desember 2026; jangan menandai Done sebelum evidence pada SHA yang sama
+tersedia.
