@@ -108,6 +108,10 @@ const ucForKind: Record<ImportKind, 'UC-01' | 'UC-02' | 'UC-03' | 'UC-09' | 'UC-
 const fileInput = ref<HTMLInputElement | null>(null);
 const file = ref<File | null>(null);
 const fixtureMetadata = ref<FixtureMetadata | null>(null);
+const sourceName = ref('');
+const sourceReference = ref('');
+const cutoffId = ref('');
+const tabularFile = ref(false);
 const batch = ref<StagedBatch | null>(null);
 const idempotencyKey = ref<string>('');
 const preview = ref<PersistedPreview | null>(null);
@@ -203,7 +207,15 @@ async function selectFile(event: Event) {
   fixtureMetadata.value = null;
   resetResult();
   idempotencyKey.value = '';
+  tabularFile.value = false;
   if (!selected) return;
+  if (/\.(csv|xlsx)$/i.test(selected.name)) {
+    tabularFile.value = true;
+    if (!sourceName.value) sourceName.value = selected.name;
+    if (!sourceReference.value) sourceReference.value = selected.name.replace(/\.[^.]+$/, '');
+    applyTabularMetadata();
+    return;
+  }
   try {
     const parsed: unknown = JSON.parse(await selected.text());
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Bentuk fixture tidak valid.');
@@ -221,6 +233,29 @@ async function selectFile(event: Event) {
     file.value = null;
     errorMessage.value = error instanceof Error ? error.message : 'Fixture JSON tidak dapat dibaca.';
   }
+}
+
+function applyTabularMetadata(): boolean {
+  if (!sourceName.value.trim() || !sourceReference.value.trim()) {
+    errorMessage.value = 'Isi nama sumber dan referensi sintetis untuk berkas CSV/XLSX.';
+    fixtureMetadata.value = null;
+    return false;
+  }
+  if (['STOCK', 'COUNT'].includes(props.kind) && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cutoffId.value.trim())) {
+    errorMessage.value = 'STOCK/COUNT memerlukan UUID cutoff UJI yang valid.';
+    fixtureMetadata.value = null;
+    return false;
+  }
+  errorMessage.value = '';
+  fixtureMetadata.value = {
+    kind: props.kind,
+    mode: 'UJI',
+    contract_version: 'proposed-0.1',
+    source_name: sourceName.value.trim(),
+    source_reference: sourceReference.value.trim(),
+    ...(cutoffId.value.trim() ? { cutoff_id: cutoffId.value.trim() } : {}),
+  };
+  return true;
 }
 
 function requestError(error: unknown): string {
@@ -439,7 +474,7 @@ function formatValue(value: unknown): string {
             {{ pageTitle }}
           </h2>
           <p class="mt-1 max-w-3xl text-sm text-siris-muted">
-            Unggah fixture {{ kindLabel[props.kind] }} sintetis, simpan sebagai staging, lalu jalankan validasi dan baca ulang preview tersimpan. CSV/XLSX mitra belum didukung.
+            Unggah berkas UJI {{ kindLabel[props.kind] }} (JSON, CSV, atau XLSX), simpan sebagai staging, lalu jalankan validasi dan baca ulang preview tersimpan.
           </p>
         </div>
         <div class="rounded border border-siris-border bg-siris-canvas px-3 py-2 text-sm">
@@ -453,17 +488,17 @@ function formatValue(value: unknown): string {
           :for="inputId"
           class="block text-sm font-medium text-siris-ink"
         >
-          Fixture {{ props.kind }} JSON UJI
+          Berkas UJI {{ props.kind }} (JSON / CSV / XLSX)
           <input
             :id="inputId"
             ref="fileInput"
             type="file"
-            accept="application/json,.json"
+            accept="application/json,.json,text/csv,.csv,.xlsx"
             class="mt-2 block min-h-11 w-full rounded border border-siris-border bg-siris-card p-2 text-sm file:mr-3 file:min-h-8 file:rounded file:border-0 file:bg-siris-canvas file:px-3 file:text-sm"
             :disabled="isLoading || unknownPreparation"
             @change="selectFile"
           >
-          <span class="mt-1 block text-xs font-normal text-siris-muted">Metadata dibaca untuk mengirim kontrak; backend tetap mengurai dan memvalidasi seluruh file.</span>
+          <span class="mt-1 block text-xs font-normal text-siris-muted">JSON adalah fixture normalized UJI. CSV/XLSX memakai header CANDIDATE dan metadata di bawah; backend tetap mengurai dan memvalidasi seluruh berkas.</span>
         </label>
         <button
           type="button"
@@ -481,6 +516,42 @@ function formatValue(value: unknown): string {
           />
           {{ busyAction === 'stage' ? 'Menyimpan staging…' : 'Simpan ke staging UJI' }}
         </button>
+      </div>
+
+      <div
+        v-if="tabularFile"
+        class="grid gap-3 rounded border border-siris-border bg-siris-canvas p-4 text-sm sm:grid-cols-3"
+      >
+        <label class="block">
+          <span class="text-xs text-siris-muted">Nama sumber UJI</span>
+          <input
+            v-model="sourceName"
+            type="text"
+            class="mt-1 block min-h-10 w-full rounded border border-siris-border bg-siris-card p-2"
+            @input="applyTabularMetadata()"
+          >
+        </label>
+        <label class="block">
+          <span class="text-xs text-siris-muted">Referensi sintetis</span>
+          <input
+            v-model="sourceReference"
+            type="text"
+            class="mt-1 block min-h-10 w-full rounded border border-siris-border bg-siris-card p-2"
+            @input="applyTabularMetadata()"
+          >
+        </label>
+        <label
+          v-if="['STOCK', 'COUNT'].includes(props.kind)"
+          class="block"
+        >
+          <span class="text-xs text-siris-muted">UUID cutoff UJI</span>
+          <input
+            v-model="cutoffId"
+            type="text"
+            class="mt-1 block min-h-10 w-full rounded border border-siris-border bg-siris-card p-2"
+            @input="applyTabularMetadata()"
+          >
+        </label>
       </div>
 
       <dl
