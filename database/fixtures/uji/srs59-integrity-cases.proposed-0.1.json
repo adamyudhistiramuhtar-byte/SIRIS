@@ -1,0 +1,656 @@
+{
+  "_keterangan": "Matriks kasus QA SRS-59 berlabel SIMULATED untuk integritas lima impor. Bukan hasil eksekusi. Status hanya NOT RUN, BLOCKED, SOURCE REQUIRED, atau EXECUTABLE_NOW; hasil aktual dicatat di dokumen QA setelah benar-benar dijalankan. NOT RUN berarti target sudah ada di develop dan eksekusi dijadwalkan Sprint 5.",
+  "data_label": "SIMULATED",
+  "mode": "UJI",
+  "contract_version": "proposed-0.1",
+  "contract_status": "PROPOSED",
+  "sumber": {
+    "kasus": "DOC-13 PVT-01/02/03/04/11/12/15/17/22",
+    "kode_error": "DOC-08 katalog error",
+    "fixture": "database/fixtures/uji/{expected,commitment,receiving,stock,count}.proposed-0.1.json (develop 19ed06a)"
+  },
+  "temuan_fixture": [
+    {
+      "case_ref": "stock:UJI-STK-NEG-03",
+      "isi_develop": "INVALID_FILE",
+      "keputusan": "INVALID_METADATA (Adam, SRS-26 10161 dan SRS-58 10152 butir 3)",
+      "catatan": "Perbaikan fixture ada di #39/#52; belum di develop. Oracle SRS-59 memakai keputusan Adam. INVALID_METADATA belum ada di katalog DOC-08."
+    },
+    {
+      "case_ref": "commitment:UJI-COM-NEG-01",
+      "isi_develop": "INVALID_FILE",
+      "keputusan": "Belum diputuskan",
+      "catatan": "#58 menghasilkan CHANGE_WITHOUT_INITIAL (tidak ada di katalog DOC-08). Perlu keputusan kode mana yang dipakai."
+    }
+  ],
+  "cases": [
+    {
+      "pvt_id": "PVT-01",
+      "judul": "File invalid",
+      "oracle": "judgeRejectedImport",
+      "doc13_expected": "Error field wajib; tidak ada domain atau preview siap commit.",
+      "per_kind": [
+        {
+          "kind": "EXPECTED",
+          "case_ref": "DERIVED:expected.rows[0] tanpa requested_date",
+          "expected_codes": [
+            "INVALID_FILE"
+          ],
+          "catatan": "Data DOC-13: File UJI EXPECTED tanpa requested_date; diturunkan dengan menghapus satu field, nilai lain tetap.",
+          "status": "NOT RUN",
+          "target_develop": [
+            "POST /imports (imports.routes.ts)",
+            "tabular-source-adapter.ts"
+          ]
+        },
+        {
+          "kind": "COMMITMENT",
+          "case_ref": "commitment:UJI-COM-NEG-03",
+          "expected_codes": [
+            "INVALID_FILE"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "POST /imports (imports.routes.ts)",
+            "tabular-source-adapter.ts"
+          ]
+        },
+        {
+          "kind": "RECEIVING",
+          "case_ref": "receiving:UJI-RCV-NEG-02",
+          "expected_codes": [
+            "INVALID_FILE"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "POST /imports (imports.routes.ts)",
+            "tabular-source-adapter.ts"
+          ]
+        },
+        {
+          "kind": "STOCK",
+          "case_ref": "stock:UJI-STK-NEG-01",
+          "expected_codes": [
+            "INVALID_FILE"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "POST /imports (imports.routes.ts)",
+            "tabular-source-adapter.ts"
+          ]
+        },
+        {
+          "kind": "COUNT",
+          "case_ref": "count:UJI-CNT-NEG-02",
+          "expected_codes": [
+            "INVALID_FILE"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "POST /imports (imports.routes.ts)",
+            "tabular-source-adapter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "pvt_id": "PVT-02",
+      "judul": "Missing reference",
+      "oracle": "judgeRejectedImport",
+      "doc13_expected": "MISSING_REFERENCE; event tidak tersimpan.",
+      "per_kind": [
+        {
+          "kind": "EXPECTED",
+          "case_ref": "expected:UJI-EXP-NEG-01",
+          "expected_codes": [
+            "MISSING_REFERENCE"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "validation-service.ts (lookup referensi)"
+          ]
+        },
+        {
+          "kind": "COMMITMENT",
+          "case_ref": "DERIVED:commitment.rows[0] dengan inbound_source_ref UJI-IN-TIDAK-ADA",
+          "expected_codes": [
+            "MISSING_REFERENCE"
+          ],
+          "catatan": "Data DOC-13. Fixture juga punya UJI-COM-NEG-02 (inbound belum di-commit).",
+          "status": "NOT RUN",
+          "target_develop": [
+            "validation-service.ts (lookup referensi)"
+          ]
+        },
+        {
+          "kind": "RECEIVING",
+          "case_ref": "DERIVED:receiving.rows[0] dengan inbound_source_ref UJI-IN-TIDAK-ADA",
+          "expected_codes": [
+            "MISSING_REFERENCE"
+          ],
+          "catatan": "Fixture RECEIVING belum punya negative case referensi; diturunkan dari pola DOC-13 PVT-02.",
+          "status": "NOT RUN",
+          "target_develop": [
+            "validation-service.ts (lookup referensi)"
+          ]
+        },
+        {
+          "kind": "STOCK",
+          "case_ref": "stock:UJI-STK-NEG-02",
+          "expected_codes": [
+            "MISSING_REFERENCE"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "validation-service.ts (lookup referensi)"
+          ]
+        },
+        {
+          "kind": "COUNT",
+          "case_ref": null,
+          "expected_codes": [
+            "MISSING_REFERENCE"
+          ],
+          "status": "SOURCE REQUIRED",
+          "blocked_by": [
+            "Fixture COUNT tidak memuat negative case material tidak dikenal; aturan referensi material COUNT belum tertulis di DOC-08 §COUNT"
+          ]
+        }
+      ]
+    },
+    {
+      "pvt_id": "PVT-03",
+      "judul": "Duplicate import",
+      "oracle": "judgeDuplicateImport",
+      "doc13_expected": "Tidak ada referensi kedua; hasil lama dikenali dan outcome diaudit.",
+      "per_kind": [
+        {
+          "kind": "EXPECTED",
+          "case_ref": "expected:rows (dua batch identik)",
+          "expected_codes": [
+            "DUPLICATE_SOURCE"
+          ],
+          "catatan": "Perilaku develop berbeda dari kode yang diharapkan matriks (DUPLICATE_SOURCE): penolakan lintas batch terjadi saat commit dengan STATE_CONFLICT. Selisih ini dicatat untuk keputusan, tidak diubah di sini.",
+          "status": "NOT RUN",
+          "target_develop": [
+            "validation-service.ts: DUPLICATE_SOURCE WARNING untuk duplikat dalam satu file (decisionStatus SOURCE REQUIRED)",
+            "domain-writers.ts writeExpected: UNIQUE uq_inbound_references_source (012) menolak batch kedua saat commit sebagai 409 STATE_CONFLICT"
+          ]
+        },
+        {
+          "kind": "COMMITMENT",
+          "case_ref": "commitment:rows (dua batch identik)",
+          "expected_codes": [
+            "DUPLICATE_SOURCE"
+          ],
+          "catatan": "Validasi hanya memberi WARNING; penolakan lintas batch terjadi saat commit dengan STATE_CONFLICT, bukan DUPLICATE_SOURCE. Selisih ini dicatat untuk keputusan.",
+          "status": "NOT RUN",
+          "target_develop": [
+            "validation-service.ts: DUPLICATE_SOURCE WARNING tidak memblokir, diagnosticOrigin CURRENT_BATCH dan COMMITTED_SNAPSHOT",
+            "domain-writers.ts writeCommitment: UNIQUE uq_commitment_events_source (012) menolak event ganda saat commit sebagai 409 STATE_CONFLICT"
+          ]
+        },
+        {
+          "kind": "RECEIVING",
+          "case_ref": "receiving:rows (dua batch identik)",
+          "expected_codes": [
+            "DUPLICATE_SOURCE"
+          ],
+          "catatan": "Perilaku develop berbeda dari kode yang diharapkan matriks (DUPLICATE_SOURCE): penolakan lintas batch terjadi saat commit dengan STATE_CONFLICT. Selisih ini dicatat untuk keputusan.",
+          "status": "NOT RUN",
+          "target_develop": [
+            "validation-service.ts: DUPLICATE_SOURCE WARNING untuk duplikat dalam satu file",
+            "domain-writers.ts writeReceiving: UNIQUE uq_receiving_events_source (012) menolak event ganda saat commit sebagai 409 STATE_CONFLICT"
+          ]
+        },
+        {
+          "kind": "STOCK",
+          "case_ref": "stock:rows (dua batch identik)",
+          "expected_codes": [
+            "DUPLICATE_SOURCE"
+          ],
+          "catatan": "Hasil lama dikenali (result_ref sama) ATAU DUPLICATE_SOURCE; kebijakan per kind mengikuti DOC-08 §commit.",
+          "status": "SOURCE REQUIRED",
+          "target_develop": [
+            "validation-service.ts: DUPLICATE_SOURCE WARNING untuk duplikat dalam satu file"
+          ],
+          "blocked_by": [
+            "Develop hanya mendeteksi duplikat dalam satu file; UNIQUE stock_snapshots (012) hanya per batch",
+            "Sah tidaknya beberapa snapshot STOCK pada cutoff yang sama masih OPEN DECISION (OD-05/OD-06, dokumen SRS-38 §8)"
+          ]
+        },
+        {
+          "kind": "COUNT",
+          "case_ref": "count:rows (dua batch identik)",
+          "expected_codes": [
+            "DUPLICATE_SOURCE"
+          ],
+          "catatan": "Hasil lama dikenali (result_ref sama) ATAU DUPLICATE_SOURCE; kebijakan per kind mengikuti DOC-08 §commit.",
+          "status": "BLOCKED",
+          "target_develop": [
+            "validation-service.ts: DUPLICATE_SOURCE WARNING untuk duplikat dalam satu file"
+          ],
+          "blocked_by": [
+            "PMD-08: duplikat COUNT harus memblokir sebelum write domain; business key COUNT belum disetujui",
+            "UNIQUE count_sessions (012) hanya per batch"
+          ]
+        }
+      ]
+    },
+    {
+      "pvt_id": "PVT-04",
+      "judul": "Expired preview",
+      "oracle": "judgePreviewExpiry",
+      "doc13_expected": "Sebelum expiry dapat sukses jika prasyarat lain sah; tepat expiry PREVIEW_EXPIRED tanpa commit.",
+      "parameter": {
+        "ttl_ms_usulan": 1800000,
+        "umur_uji_ms": [
+          1799000,
+          1800000
+        ],
+        "catatan": "TTL 30 menit PROPOSED; 409 vs 410 untuk expiry masih C58-05 (SRS-52 10221). Katalog DOC-08: PREVIEW_EXPIRED 410."
+      },
+      "per_kind": [
+        {
+          "kind": "EXPECTED",
+          "case_ref": "expected:rows",
+          "expected_codes": [
+            "PREVIEW_EXPIRED"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: 410 PREVIEW_EXPIRED",
+            "import-preview.service.ts: pemeriksaan preview_expires_at",
+            "TTL dari konfigurasi SIRIS_UJI_PREVIEW_TTL_SECONDS (env.ts)"
+          ]
+        },
+        {
+          "kind": "COMMITMENT",
+          "case_ref": "commitment:rows",
+          "expected_codes": [
+            "PREVIEW_EXPIRED"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: 410 PREVIEW_EXPIRED",
+            "import-preview.service.ts: pemeriksaan preview_expires_at",
+            "TTL dari konfigurasi SIRIS_UJI_PREVIEW_TTL_SECONDS (env.ts)"
+          ]
+        },
+        {
+          "kind": "RECEIVING",
+          "case_ref": "receiving:rows",
+          "expected_codes": [
+            "PREVIEW_EXPIRED"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: 410 PREVIEW_EXPIRED",
+            "import-preview.service.ts: pemeriksaan preview_expires_at",
+            "TTL dari konfigurasi SIRIS_UJI_PREVIEW_TTL_SECONDS (env.ts)"
+          ]
+        },
+        {
+          "kind": "STOCK",
+          "case_ref": "stock:rows",
+          "expected_codes": [
+            "PREVIEW_EXPIRED"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: 410 PREVIEW_EXPIRED",
+            "import-preview.service.ts: pemeriksaan preview_expires_at",
+            "TTL dari konfigurasi SIRIS_UJI_PREVIEW_TTL_SECONDS (env.ts)"
+          ]
+        },
+        {
+          "kind": "COUNT",
+          "case_ref": "count:rows",
+          "expected_codes": [
+            "PREVIEW_EXPIRED"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: 410 PREVIEW_EXPIRED",
+            "import-preview.service.ts: pemeriksaan preview_expires_at",
+            "TTL dari konfigurasi SIRIS_UJI_PREVIEW_TTL_SECONDS (env.ts)"
+          ]
+        }
+      ]
+    },
+    {
+      "pvt_id": "PVT-11",
+      "judul": "Rollback",
+      "oracle": "judgeRollback",
+      "doc13_expected": "Seluruh domain/lineage baru dibatalkan; audit FAILURE terpisah jika DB pulih; tidak ada SUCCESS palsu.",
+      "per_kind": [
+        {
+          "kind": "EXPECTED",
+          "case_ref": "expected:rows (fault setelah insert pertama)",
+          "expected_codes": [
+            "TRANSACTION_FAILED"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts), writer dapat diinjeksi",
+            "idempotency_records"
+          ]
+        },
+        {
+          "kind": "COMMITMENT",
+          "case_ref": "commitment:rows (fault setelah insert pertama)",
+          "expected_codes": [
+            "TRANSACTION_FAILED"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts), writer dapat diinjeksi",
+            "idempotency_records"
+          ]
+        },
+        {
+          "kind": "RECEIVING",
+          "case_ref": "receiving:rows (fault setelah insert pertama)",
+          "expected_codes": [
+            "TRANSACTION_FAILED"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts), writer dapat diinjeksi",
+            "idempotency_records"
+          ]
+        },
+        {
+          "kind": "STOCK",
+          "case_ref": "stock:rows (fault setelah insert pertama)",
+          "expected_codes": [
+            "TRANSACTION_FAILED"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts), writer dapat diinjeksi",
+            "idempotency_records"
+          ]
+        },
+        {
+          "kind": "COUNT",
+          "case_ref": "count:rows (fault setelah insert pertama)",
+          "expected_codes": [
+            "TRANSACTION_FAILED"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts), writer dapat diinjeksi",
+            "idempotency_records"
+          ]
+        }
+      ]
+    },
+    {
+      "pvt_id": "PVT-12",
+      "judul": "Idempotency dan konkurensi",
+      "oracle": "judgeIdempotency",
+      "doc13_expected": "Satu hasil; retry menerima ID sama; perubahan payload 409 IDEMPOTENCY_CONFLICT.",
+      "per_kind": [
+        {
+          "kind": "EXPECTED",
+          "case_ref": "expected:rows",
+          "expected_codes": [
+            "IDEMPOTENCY_CONFLICT"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts): advisory lock dan idempotency_records"
+          ]
+        },
+        {
+          "kind": "COMMITMENT",
+          "case_ref": "commitment:rows",
+          "expected_codes": [
+            "IDEMPOTENCY_CONFLICT"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts): advisory lock dan idempotency_records"
+          ]
+        },
+        {
+          "kind": "RECEIVING",
+          "case_ref": "receiving:rows",
+          "expected_codes": [
+            "IDEMPOTENCY_CONFLICT"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts): advisory lock dan idempotency_records"
+          ]
+        },
+        {
+          "kind": "STOCK",
+          "case_ref": "stock:rows",
+          "expected_codes": [
+            "IDEMPOTENCY_CONFLICT"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts): advisory lock dan idempotency_records"
+          ]
+        },
+        {
+          "kind": "COUNT",
+          "case_ref": "count:rows",
+          "expected_codes": [
+            "IDEMPOTENCY_CONFLICT"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts): advisory lock dan idempotency_records"
+          ]
+        }
+      ]
+    },
+    {
+      "pvt_id": "PVT-15",
+      "judul": "Preview metadata tampering",
+      "oracle": "judgeTampering",
+      "doc13_expected": "PREVIEW_CHANGED atau scope error; tidak commit; wajib validasi ulang.",
+      "per_kind": [
+        {
+          "kind": "EXPECTED",
+          "case_ref": "expected:metadata diubah (gudang/mode/cutoff) setelah validasi",
+          "expected_codes": [
+            "PREVIEW_CHANGED",
+            "WAREHOUSE_MISMATCH",
+            "MODE_MISMATCH",
+            "CUTOFF_MISMATCH",
+            "FORBIDDEN"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: PREVIEW_CHANGED bila preview_fingerprint berbeda"
+          ]
+        },
+        {
+          "kind": "COMMITMENT",
+          "case_ref": "commitment:metadata diubah (gudang/mode/cutoff) setelah validasi",
+          "expected_codes": [
+            "PREVIEW_CHANGED",
+            "WAREHOUSE_MISMATCH",
+            "MODE_MISMATCH",
+            "CUTOFF_MISMATCH",
+            "FORBIDDEN"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: PREVIEW_CHANGED bila preview_fingerprint berbeda"
+          ]
+        },
+        {
+          "kind": "RECEIVING",
+          "case_ref": "receiving:metadata diubah (gudang/mode/cutoff) setelah validasi",
+          "expected_codes": [
+            "PREVIEW_CHANGED",
+            "WAREHOUSE_MISMATCH",
+            "MODE_MISMATCH",
+            "CUTOFF_MISMATCH",
+            "FORBIDDEN"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: PREVIEW_CHANGED bila preview_fingerprint berbeda"
+          ]
+        },
+        {
+          "kind": "STOCK",
+          "case_ref": "stock:metadata diubah (gudang/mode/cutoff) setelah validasi",
+          "expected_codes": [
+            "PREVIEW_CHANGED",
+            "WAREHOUSE_MISMATCH",
+            "MODE_MISMATCH",
+            "CUTOFF_MISMATCH",
+            "FORBIDDEN"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: PREVIEW_CHANGED bila preview_fingerprint berbeda"
+          ]
+        },
+        {
+          "kind": "COUNT",
+          "case_ref": "count:metadata diubah (gudang/mode/cutoff) setelah validasi",
+          "expected_codes": [
+            "PREVIEW_CHANGED",
+            "WAREHOUSE_MISMATCH",
+            "MODE_MISMATCH",
+            "CUTOFF_MISMATCH",
+            "FORBIDDEN"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: PREVIEW_CHANGED bila preview_fingerprint berbeda"
+          ]
+        }
+      ],
+      "catatan_develop": "Apakah fingerprint preview memuat actor dan revisi referensi belum diverifikasi."
+    },
+    {
+      "pvt_id": "PVT-17",
+      "judul": "QTY AKHIR tanpa double counting",
+      "oracle": "judgeNoDoubleCounting",
+      "doc13_expected": "system_quantity 10, bukan 13; variance 0 MATCHED; support tersimpan terpisah.",
+      "data_uji": {
+        "_keterangan": "Data DOC-13 PVT-17 (angka uji, bukan angka bisnis).",
+        "qty_akhir": "10.000000",
+        "support_movement": "+3.000000",
+        "count_physical": "10.000000",
+        "material_id": "59000000-0000-4000-8000-000000000001",
+        "uom": "KG"
+      },
+      "langkah": [
+        {
+          "langkah": "1 Commit satu paket STOCK (balance + movement)",
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-writers.ts writeStock",
+            "tabular-source-adapter.ts objek aliases (lihat TEMUAN-01 di dokumen QA)"
+          ]
+        },
+        {
+          "langkah": "2 Rekonsiliasi terhadap COUNT 10",
+          "status": "EXECUTABLE_NOW",
+          "catatan": "Dijalankan terhadap engine #36 di develop dengan stock line dari QTY AKHIR saja; bukan bukti commit atau penyimpanan."
+        },
+        {
+          "langkah": "3 Periksa lineage dukungan",
+          "status": "BLOCKED",
+          "blocked_by": [
+            "Kriteria \"support tersimpan terpisah\" belum dipetakan ke tabel stock_support_rows di develop",
+            "writeStock melewati komponen support kosong atau lebih dari 64 karakter tanpa galat (TEMUAN-02 di dokumen QA); oracle langkah 3 perlu ditinjau sebelum dijalankan"
+          ]
+        }
+      ]
+    },
+    {
+      "pvt_id": "PVT-22",
+      "judul": "Warehouse scope",
+      "oracle": "judgeWarehouseScope",
+      "doc13_expected": "Seluruh akses lintas izin ditolak/disembunyikan; tidak ada data B dalam hasil atau metrik.",
+      "per_kind": [
+        {
+          "kind": "EXPECTED",
+          "case_ref": "expected: objek gudang UJI-B, sesi gudang UJI-A",
+          "expected_codes": [
+            "FORBIDDEN"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "findOwnedBatch dan assertTransactionalAuthorization (import-staging.repository.ts)"
+          ]
+        },
+        {
+          "kind": "COMMITMENT",
+          "case_ref": "commitment: objek gudang UJI-B, sesi gudang UJI-A",
+          "expected_codes": [
+            "FORBIDDEN"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "findOwnedBatch dan assertTransactionalAuthorization (import-staging.repository.ts)"
+          ]
+        },
+        {
+          "kind": "RECEIVING",
+          "case_ref": "receiving: objek gudang UJI-B, sesi gudang UJI-A",
+          "expected_codes": [
+            "FORBIDDEN"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "findOwnedBatch dan assertTransactionalAuthorization (import-staging.repository.ts)"
+          ]
+        },
+        {
+          "kind": "STOCK",
+          "case_ref": "stock: objek gudang UJI-B, sesi gudang UJI-A",
+          "expected_codes": [
+            "FORBIDDEN"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "findOwnedBatch dan assertTransactionalAuthorization (import-staging.repository.ts)"
+          ]
+        },
+        {
+          "kind": "COUNT",
+          "case_ref": "count: objek gudang UJI-B, sesi gudang UJI-A",
+          "expected_codes": [
+            "FORBIDDEN"
+          ],
+          "status": "NOT RUN",
+          "target_develop": [
+            "findOwnedBatch dan assertTransactionalAuthorization (import-staging.repository.ts)"
+          ]
+        }
+      ]
+    }
+  ],
+  "basis_develop": "19ed06a",
+  "jadwal_eksekusi": "Sprint 5",
+  "di_luar_lingkup": [
+    "Semua kasus ACTUAL (PMD-05; PMD-11)"
+  ],
+  "temuan_develop": [
+    {
+      "id": "TEMUAN-01",
+      "lokasi": "apps/api/src/modules/imports/tabular-source-adapter.ts, objek aliases",
+      "isi": "QTY AKHIR dan QTY TERSEDIA sama-sama dipetakan ke system_quantity",
+      "dampak": "PVT-17 mensyaratkan saldo dari QTY AKHIR; nilai yang terpakai saat kedua kolom ada direkam oleh tes karakterisasi, bukan dinyatakan benar"
+    },
+    {
+      "id": "TEMUAN-02",
+      "lokasi": "apps/api/src/modules/imports/domain-writers.ts, loop support rows di writeStock",
+      "isi": "Komponen support dengan nama kosong atau lebih dari 64 karakter dilewati tanpa galat",
+      "dampak": "AC SRS-59 meminta optional support invalid menggagalkan paket"
+    }
+  ]
+}
