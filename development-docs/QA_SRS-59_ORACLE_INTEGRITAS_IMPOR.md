@@ -31,20 +31,28 @@ Dokumen ini menyiapkan oracle dan matriks kasus untuk DOC-13 PVT-01/02/03/04/11/
 | PVT-17 langkah 2: rekonsiliasi engine dengan QTY AKHIR 10, movement +3 tidak dijumlahkan, COUNT 10 | PASS untuk langkah 2 saja | `system_quantity` 10.000000, MATCHED, variance 0.000000. Langkah 1 NOT RUN dan langkah 3 BLOCKED, sehingga PVT-17 secara keseluruhan **belum PASS** |
 | Karakterisasi alias QTY (3 tes) | Perilaku terekam | Lihat TEMUAN-01; bukan PASS |
 
-Semua pemeriksaan di atas dijalankan lokal tanpa database (Node v24.18.0, 13 Desember 2026). CI pada cabang ini: NOT RUN. Cabang `fix/SRS-59-support-invalid-dan-pvt` sudah di-push dengan PR #90 (Draft, base `test/SRS-59-oracle-develop`), tetapi workflow `repository-checks.yml` hanya terpicu untuk PR ke `develop`, `main`, dan `feature/adam-sprint4-vertical-integration` serta push ke `develop`/`main`. Selama 15 menit pemantauan setelah PR dibuat (cek tiap 60 detik), tidak ada run untuk cabang ini.
+Semua pemeriksaan di atas dijalankan lokal tanpa database (Node v24.18.0, 13 Desember 2026). CI pada cabang ini: workflow `repository-checks.yml` tidak terpicu otomatis untuk PR #90 (base `test/SRS-59-oracle-develop`), karena pemicunya hanya PR ke `develop`, `main`, dan `feature/adam-sprint4-vertical-integration`. Workflow lalu dijalankan manual (`workflow_dispatch`) atas izin pemilik cabang: **run #256** pada SHA `28a7b84`, job `repository-checks` success dan `application-ci` success (705 tes pass, termasuk 6 tes `srs59-pvt.postgres.test.ts` yang berjalan, bukan dilewati). Baris di atas yang menyebut "dijalankan lokal" tetap berlaku untuk pemeriksaan non-database.
 
 ## Eksekusi PVT di PostgreSQL
 
-Berkas `tests/integration/srs59-pvt.postgres.test.ts` (opt-in `SIRIS_RUN_PG_IMPORT_TESTS=true`) menjalankan skenario berikut terhadap PostgreSQL dan menilai observasinya dengan fungsi judge* di `integrity-oracle.ts`. Verdict oracle dicetak ke log dengan awalan `SRS59-PVT`. Status di bawah hanya boleh menjadi PASS bila ada nomor run CI dan SHA; sampai saat ini belum ada run, jadi semuanya NOT RUN.
+Berkas `tests/integration/srs59-pvt.postgres.test.ts` (opt-in `SIRIS_RUN_PG_IMPORT_TESTS=true`) menjalankan skenario berikut terhadap PostgreSQL dan menilai observasinya dengan fungsi judge* di `integrity-oracle.ts`. Verdict di bawah disalin dari baris log `SRS59-PVT` pada run #256 (SHA `28a7b84`). Tes merekam perilaku nyata develop; verdict FAIL oracle adalah data untuk keputusan, bukan tes yang gagal.
 
-| PVT | Jenis | Skenario di tes | Status |
+| PVT | Jenis | Observasi di run #256 | Verdict oracle |
 | --- | --- | --- | --- |
-| PVT-03 | EXPECTED, COMMITMENT, RECEIVING | Batch kedua identik di-commit; diharapkan 409 `STATE_CONFLICT`, domain tidak bertambah, audit FAILURE. Tes juga merekam bahwa oracle memberi FAIL dengan alasan "batch identik tidak dikenali sebagai hasil lama" karena matriks meminta `DUPLICATE_SOURCE` | NOT RUN (belum ada run CI) |
-| PVT-04 | EXPECTED | TTL 5 detik diatur lewat env di dalam tes; commit sebelum TTL berhasil, commit setelah TTL 410 `PREVIEW_EXPIRED` tanpa domain | NOT RUN (belum ada run CI). Syarat "tepat pada batas TTL" tidak dapat dibuat karena jam yang dipakai adalah jam database |
-| PVT-11 | EXPECTED, COMMITMENT, RECEIVING, STOCK, COUNT | Fault tepat setelah INSERT pertama lewat parameter `writers` di `commitDomainBatch`; domain tidak bertambah, batch tetap VALIDATED, audit FAILURE | NOT RUN (belum ada run CI) |
-| PVT-12 | EXPECTED | Dua commit bersamaan dengan key sama, retry dengan key sama, dan payload berubah dengan key sama (409 `IDEMPOTENCY_CONFLICT`) | NOT RUN (belum ada run CI) |
-| PVT-15 | EXPECTED | Fingerprint preview yang tidak cocok ditolak 409 `PREVIEW_CHANGED` tanpa domain | NOT RUN (belum ada run CI) |
-| PVT-22 | EXPECTED | MANAGEMENT tanpa assignment, PURCHASING gudang lain, dan WAREHOUSE bukan pemilik batch ditolak 403/404 tanpa efek dan tanpa kebocoran data | NOT RUN (belum ada run CI) |
+| PVT-03 | EXPECTED | Batch kedua identik: 409 `STATE_CONFLICT`, domain tidak bertambah, batch tetap VALIDATED, audit FAILURE | **FAIL**: "batch identik tidak dikenali sebagai hasil lama". Matriks meminta `DUPLICATE_SOURCE` atau hasil lama dikenali; develop menolak saat commit dengan `STATE_CONFLICT`. Selisih perilaku, kode tidak diubah |
+| PVT-03 | COMMITMENT | Sama seperti EXPECTED | **FAIL**, alasan sama |
+| PVT-03 | RECEIVING | Sama seperti EXPECTED | **FAIL**, alasan sama |
+| PVT-04 | EXPECTED | TTL 5 detik lewat env: commit sebelum TTL 200; commit setelah TTL 410 `PREVIEW_EXPIRED` tanpa domain, batch tetap VALIDATED | **FAIL**: "tidak ada percobaan tepat pada batas TTL". Syarat ini tidak dapat dibuat dari luar karena jam yang dipakai jam database; syarat sebelum/sesudah TTL terpenuhi. Batas tepat TTL dicatat NOT RUN |
+| PVT-11 | EXPECTED | Fault setelah INSERT pertama: domain tidak bertambah, batch tetap VALIDATED, audit FAILURE, tanpa SUCCESS | **PASS** (run #256, `28a7b84`) |
+| PVT-11 | COMMITMENT | Sama | **PASS** (run #256, `28a7b84`) |
+| PVT-11 | RECEIVING | Sama | **PASS** (run #256, `28a7b84`) |
+| PVT-11 | STOCK | Sama | **PASS** (run #256, `28a7b84`) |
+| PVT-11 | COUNT | Sama | **PASS** (run #256, `28a7b84`) |
+| PVT-12 | EXPECTED | Dua commit bersamaan dengan key sama: satu hasil; retry menerima batch yang sama; payload berubah 409 `IDEMPOTENCY_CONFLICT`; satu audit SUCCESS | **PASS** (run #256, `28a7b84`) |
+| PVT-15 | EXPECTED | Fingerprint tidak cocok: 409 `PREVIEW_CHANGED`, tanpa domain | **PASS** (run #256, `28a7b84`) untuk varian fingerprint tidak cocok; varian perubahan metadata batch NOT RUN |
+| PVT-22 | EXPECTED | MANAGEMENT tanpa assignment, PURCHASING gudang lain (commit dan baca preview), WAREHOUSE bukan pemilik: semua 403/404, tanpa kebocoran penanda, tanpa domain | **PASS** (run #256, `28a7b84`) |
+
+Catatan cakupan PVT-11: fault disuntikkan lewat parameter `writers` di `commitDomainBatch`, sehingga status HTTP dipetakan dari error yang dilempar (500, `TRANSACTION_FAILED`), bukan dibaca dari respons HTTP.
 
 Kasus yang tidak dicakup tes ini dan alasannya:
 
@@ -52,7 +60,8 @@ Kasus yang tidak dicakup tes ini dan alasannya:
 | --- | --- |
 | PVT-01, PVT-02 | Tidak termasuk lingkup tugas eksekusi ini |
 | PVT-03 STOCK dan COUNT | Tetap SOURCE REQUIRED dan BLOCKED (lihat tabel PVT-03 per jenis) |
-| PVT-04, PVT-12, PVT-15, PVT-22 untuk COMMITMENT, RECEIVING, STOCK, COUNT | Belum ditulis; alur commit sama, tetapi tidak dijalankan |
+| PVT-04, PVT-12, PVT-15, PVT-22 untuk COMMITMENT, RECEIVING, STOCK, COUNT | NOT RUN: belum ditulis; alur commit sama, tetapi tidak dijalankan |
+| PVT-04 percobaan tepat pada batas TTL | NOT RUN: jam yang dipakai adalah jam database |
 | PVT-15 perubahan metadata batch setelah validasi | API tidak menyediakan jalur mengubah metadata batch setelah validasi; yang diuji adalah fingerprint yang tidak cocok |
 | PVT-17 langkah 1 dan 3 | Status tetap seperti tabel target; tidak dikerjakan di cabang ini |
 
