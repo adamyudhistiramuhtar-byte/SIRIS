@@ -212,7 +212,7 @@ async function loadPreview() {
         <div>
           <div class="flex items-center gap-2">
             <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">UC-12</span>
-            <span class="rounded border border-siris-border-strong bg-siris-canvas px-2 py-0.5 text-xs font-semibold text-siris-ink">Pratinjau (UJI)</span>
+            <span class="rounded border border-siris-border-strong bg-siris-canvas px-2 py-0.5 text-xs font-semibold text-siris-ink">Pratinjau + eksekusi tersimpan (UJI)</span>
             <span class="rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">PROPOSED</span>
           </div>
           <h2 class="mt-3 text-xl font-semibold text-siris-ink">
@@ -220,8 +220,8 @@ async function loadPreview() {
           </h2>
           <p class="mt-1 max-w-3xl text-sm text-siris-muted">
             Membandingkan satu snapshot stok sistem dengan satu sesi hitung fisik pada cutoff yang sama.
-            Pratinjau ini dihitung on-demand dari data domain UJI, tidak menyimpan run, dan tidak memilih
-            latest run. Untuk menyimpan run dan jejak audit, gunakan bagian Buat Rekonsiliasi Tersimpan di bawah.
+            Pratinjau ini dimuat on-demand dari data UJI dan tidak memilih latest run. Eksekusi tersimpan
+            pada bagian berikutnya menulis run, line, dan jejak audit UJI; data ACTUAL tetap nonaktif.
           </p>
         </div>
         <button

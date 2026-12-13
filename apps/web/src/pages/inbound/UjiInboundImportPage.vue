@@ -148,6 +148,7 @@ const canCommit = computed(() =>
   Boolean(
     batch.value &&
       batch.value.status !== 'COMMITTED' &&
+      batch.value.status !== 'CANCELLED' &&
       !commitNeedsRecheck.value &&
       preview.value?.status === 'VALID' &&
       preview.value.commit_enabled &&
@@ -182,10 +183,50 @@ const normalizedColumns = computed(() => {
   return [...columns];
 });
 
+function keyForScope(scope: string, store: Map<string, string>): string {
+  const existing = store.get(scope);
+  if (existing) return existing;
+  const key = generateIdempotencyKey();
+  if (key) store.set(scope, key);
+  return key;
+}
+
+function commitKeyFor(batchId: string, fingerprint: string): string {
+  return keyForScope(`${batchId}:${fingerprint}`, commitKeys);
+}
+
+function recoveryKeyFor(batchId: string, action: string): string {
+  return keyForScope(`${batchId}:${action}`, recoveryKeys);
+}
+
+function applyRecoveryStatus(outcome: RecoveryAssessment['outcome']): void {
+  if (!batch.value) return;
+  if (outcome === 'COMMITTED') batch.value = { ...batch.value, status: 'COMMITTED' };
+  else if (outcome === 'CANCELLED') batch.value = { ...batch.value, status: 'CANCELLED' };
+  else if (outcome === 'INVALID') batch.value = { ...batch.value, status: 'INVALID' };
+}
+
+async function reloadBatchStatus(): Promise<void> {
+  if (!batch.value) return;
+  const batchId = batch.value.batch_id;
+  try {
+    const response = await apiClient.get<RecoveryAssessment>(
+      `/imports/${encodeURIComponent(batchId)}/recovery`,
+      { responseFormat: 'envelope' },
+    );
+    recovery.value = response.data;
+    applyRecoveryStatus(response.data.outcome);
+  } catch {
+    return;
+  }
+}
+
 function resetImport() {
   file.value = null;
   fixtureMetadata.value = null;
   idempotencyKey.value = '';
+  commitKeys.clear();
+  recoveryKeys.clear();
   resetResult();
   if (fileInput.value) fileInput.value.value = '';
 }
@@ -273,7 +314,7 @@ function requestError(error: unknown): string {
     if (error.statusCode === 401) return 'Sesi berakhir. Masuk kembali sebelum melanjutkan.';
     if (error.statusCode === 403) return 'Akses ditolak untuk peran atau gudang pada sesi ini.';
     if (error.statusCode === 404) return 'Batch tidak ditemukan atau bukan milik sesi ini.';
-    if (error.statusCode === 409 && error.code === 'BATCH_STATE_INVALID') return 'Batch tidak dapat dibatalkan pada state saat ini.';
+    if (error.statusCode === 409 && error.code === 'BATCH_STATE_INVALID') return 'Batch tidak berada pada state yang mengizinkan aksi ini; muat ulang status batch sebelum mencoba lagi.';
     if (error.statusCode === 409 || error.statusCode === 410) return 'Preview berubah atau kedaluwarsa. Jalankan validasi ulang jika batch masih tersedia.';
     return `${error.message} (kode ${error.code})`;
   }
@@ -349,7 +390,7 @@ async function checkRecovery(force = false): Promise<void> {
 
 async function recoverBatch(action: 'REVALIDATE' | 'NEW_UPLOAD' | 'VALIDATE' | 'QUERY_STATUS'): Promise<void> {
   if (!batch.value || !recovery.value || !recovery.value.allowed_actions.includes(action) || isLoading.value) return;
-  const key = generateIdempotencyKey();
+  const key = recoveryKeyFor(batch.value.batch_id, action);
   if (!key) {
     errorMessage.value = 'Idempotency key tidak dapat dibuat dengan secure random; pemulihan dibatalkan.';
     return;
@@ -464,6 +505,9 @@ async function commitBatch() {
   } catch (error) {
     const unknownOutcome = error instanceof ApiClientError && error.outcome === 'unknown';
     const conflict = error instanceof ApiClientError && error.statusCode === 409;
+    if (conflict && error.code === 'PREVIEW_CHANGED') {
+      preview.value = null;
+    }
     // Key hanya dipertahankan bila hasil tidak pasti (replay); kegagalan pasti memakai key baru pada percobaan berikutnya.
     if (!unknownOutcome) commitKey.value = null;
     if (unknownOutcome || conflict) commitNeedsRecheck.value = true;
@@ -1054,7 +1098,7 @@ function formatValue(value: unknown): string {
           Commit batch UJI
         </button>
         <p class="text-xs text-siris-muted">
-          Commit: {{ preview.commit_enabled ? 'tersedia' : 'dinonaktifkan' }}. Commit menulis domain UJI,
+          Commit: {{ batch?.status === 'COMMITTED' ? 'selesai (COMMITTED)' : preview.commit_enabled ? 'tersedia' : 'dinonaktifkan' }}. Commit menulis domain UJI,
           mengubah status batch menjadi COMMITTED, dan mencatat audit append-only.
         </p>
       </div>
