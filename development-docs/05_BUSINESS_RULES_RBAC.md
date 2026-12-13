@@ -41,7 +41,7 @@ Semua aturan BR berikut diturunkan dari SRC-01. Nomor BR adalah indeks dokumenta
 | BR-IMP-01 | Hanya EXPECTED, COMMITMENT, RECEIVING, STOCK, COUNT; seluruhnya staging → validasi → preview → konfirmasi → commit → audit. | UC-01, UC-02, UC-03, UC-09, UC-10, UC-16 | SOURCE REQUIRED | Domain tidak berubah sebelum konfirmasi. |
 | BR-IMP-02 | Preview berlaku 30 menit dan terikat data serta metadata tervalidasi. | UC-01, UC-02, UC-03, UC-09, UC-10, UC-16 | SOURCE REQUIRED | Perubahan isi/metadata atau preview kedaluwarsa mengharuskan validasi ulang. |
 | BR-IMP-03 | Commit atomik; kegagalan tidak meninggalkan data domain parsial. | UC-01, UC-02, UC-03, UC-09, UC-10 | SOURCE REQUIRED | Injeksi kegagalan membatalkan semua perubahan transaksi. |
-| BR-IMP-04 | Operasi identik idempotent; raw, normalized, metadata sumber dan lineage dapat ditelusuri. | UC-01, UC-02, UC-03, UC-09, UC-10, UC-15, UC-16 | SOURCE REQUIRED | Pengulangan tidak menggandakan data; setiap baris domain menunjuk sumber. |
+| BR-IMP-04 | Operasi identik idempotent; raw, normalized, metadata sumber dan lineage dapat ditelusuri. Klarifikasi (diklarifikasi 13 Des 2026, disampaikan Adam kepada Amel, menunggu konfirmasi tertulis di Jira atau PR): replay dengan Idempotency-Key yang sama tetap idempotent; batch baru yang identik dengan batch yang sudah di-commit adalah duplikasi dan ditolak 409 `STATE_CONFLICT`. Rincian kontrak di bagian "Klarifikasi BR-IMP-04" di bawah tabel ini. | UC-01, UC-02, UC-03, UC-09, UC-10, UC-15, UC-16 | SOURCE REQUIRED | Pengulangan tidak menggandakan data; setiap baris domain menunjuk sumber. Untuk batch EXPECTED UJI identik: lihat acceptance criteria klarifikasi. |
 | BR-DAT-01 | ACTUAL dan UJI tidak digabung dalam perhitungan atau pembandingan. | UC-01, UC-02, UC-03, UC-04, UC-05, UC-06, UC-07, UC-08, UC-09, UC-10, UC-11, UC-12, UC-13, UC-14, UC-15, UC-16 | SOURCE REQUIRED | Mode menjadi syarat query dan validasi referensi. |
 | BR-INB-01 | Requested date tidak berubah akibat pembaruan janji supplier. | UC-01, UC-02, UC-07 | SOURCE REQUIRED | Nilai awal tetap setelah event CHANGE. |
 | BR-INB-02 | Histori janji mempertahankan INITIAL dan CHANGE. | UC-02, UC-07 | SOURCE REQUIRED | Event lama tetap dapat ditelusuri. |
@@ -59,6 +59,49 @@ Semua aturan BR berikut diturunkan dari SRC-01. Nomor BR adalah indeks dokumenta
 | BR-AUD-01 | Audit mencatat keberhasilan, kegagalan dan pembatalan relevan. | UC-01, UC-02, UC-03, UC-09, UC-10, UC-11, UC-12, UC-15, UC-16 | SOURCE REQUIRED | Outcome tercatat dengan pelaku, waktu, konteks dan referensi proses. |
 | BR-SEC-01 | Akses sesuai role dan izin gudang; Management tidak memperoleh raw file maupun lokasi privat. | UC-01, UC-02, UC-03, UC-04, UC-05, UC-06, UC-07, UC-08, UC-09, UC-10, UC-11, UC-12, UC-13, UC-14, UC-15, UC-16 | SOURCE REQUIRED | Cek akses backend setiap request dan proyeksi response tanpa storage key. |
 | BR-DAT-02 | Data mitra yang belum tersedia tidak boleh direkayasa sebagai ACTUAL; contoh wajib UJI. | UC-01, UC-02, UC-03, UC-06, UC-09, UC-10, UC-11, UC-16 | SOURCE REQUIRED | Fixture berlabel UJI dan tidak masuk dataset ACTUAL. |
+
+### Klarifikasi BR-IMP-04 — replay dan batch baru identik
+
+Status: **diklarifikasi 13 Des 2026, disampaikan Adam kepada Amel, menunggu konfirmasi tertulis di Jira atau PR.** Klarifikasi ini tidak mengubah teks BR-IMP-04 di atas dan tidak mengubah status FR/NFR (tetap SOURCE REQUIRED). Cakupan: impor duplikat batch EXPECTED UJI (PVT-03).
+
+Dua keadaan yang dibedakan:
+
+| Keadaan | Ciri | Perilaku |
+| --- | --- | --- |
+| Replay | Permintaan commit diulang dengan Idempotency-Key yang sama | Tetap idempotent seperti perilaku sekarang: hasil commit yang sama dikembalikan tanpa menggandakan data |
+| Batch baru identik | Batch lain (batch ID berbeda, Idempotency-Key berbeda) berisi kunci bisnis yang sudah di-commit oleh batch lama | Duplikasi; commit ditolak 409 Conflict dengan kode `STATE_CONFLICT` |
+
+Kontrak untuk batch baru identik:
+
+1. Tidak membuat referensi atau batch EXPECTED kedua.
+2. Sistem mengenali bahwa impor itu duplikasi dan mengidentifikasi batch lama.
+3. Outcome duplikasi tercatat di audit trail.
+
+Respons API default adalah 409 Conflict dengan body yang memuat penanda duplikasi dan identifier batch lama. Respons 200 dengan hasil lama **tidak wajib**; hanya dipertimbangkan bila spesifikasi kelak menghendaki replay untuk batch baru. Kode galat tetap `STATE_CONFLICT`; tidak ada kode galat baru.
+
+Contoh body respons 409 (nilai UUID hanya contoh):
+
+```json
+{
+  "error": {
+    "code": "STATE_CONFLICT",
+    "message": "Referensi inbound sudah di-commit oleh batch lain.",
+    "duplicate": true,
+    "existing_batch_id": "3f6c2a9e-1b7d-4c55-9a10-6d2f8e4b0c11",
+    "correlation_id": "8a1d4f3e-2c6b-4e9a-b7d5-0f3c9e2a6b18"
+  }
+}
+```
+
+Field `existing_batch_id` hanya disertakan bila batch lama berada dalam cakupan akses pemanggil. Bila di luar cakupan atau tidak ditemukan, body tetap memuat `duplicate: true` tanpa `existing_batch_id`. Body tidak memuat SQL, nama constraint, atau data sensitif.
+
+Acceptance criteria:
+
+- Tidak ada referensi inbound kedua untuk kunci bisnis yang sama.
+- Batch lama teridentifikasi melalui `existing_batch_id` bila dalam cakupan akses pemanggil.
+- Audit `import.commit` dengan outcome FAILURE tercatat untuk batch yang ditolak.
+- Tidak ada baris domain yang bertambah, dan batch yang ditolak tetap VALIDATED.
+- `existing_batch_id` tidak dikembalikan bila batch lama berada di luar cakupan akses pemanggil.
 
 ## Matriks izin PROPOSED
 

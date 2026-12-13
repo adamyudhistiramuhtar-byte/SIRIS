@@ -190,7 +190,7 @@ PVT adalah **usulan skenario turunan aturan SRC-01**, terpisah dari hitungan 55 
 | Preconditions | Prasyarat bersama di atas; aturan BR-IMP-04 ditinjau |
 | Test data | Dua batch EXPECTED UJI dengan kunci bisnis dan payload identik — seluruhnya fixture UJI |
 | Test steps | 1 Commit batch A. 2 Impor/commit batch B identik. 3 Hitung record. |
-| Expected result | Tidak ada referensi kedua; hasil lama dikenali dan outcome diaudit. |
+| Expected result | Tidak ada referensi kedua; hasil lama dikenali dan outcome diaudit. Klarifikasi BR-IMP-04 (diklarifikasi 13 Des 2026, disampaikan Adam kepada Amel, menunggu konfirmasi tertulis di Jira atau PR): commit batch B identik ditolak 409 Conflict dengan kode `STATE_CONFLICT`, body memuat `duplicate: true` dan `existing_batch_id` batch A bila batch A dalam cakupan akses pemanggil (tanpa id bila di luar cakupan); jumlah referensi inbound tidak bertambah; batch B tetap VALIDATED; audit `import.commit` FAILURE tercatat untuk batch B. Replay commit batch A dengan Idempotency-Key yang sama tetap idempotent. Respons 200 dengan hasil lama tidak wajib. |
 | Actual result | Belum tersedia |
 | Execution status | NOT RUN |
 | Evidence | Belum tersedia |
