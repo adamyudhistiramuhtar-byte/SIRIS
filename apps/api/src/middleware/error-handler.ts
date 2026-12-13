@@ -16,6 +16,21 @@ function logUnexpectedError(correlationId: string): void {
   console.error(`[${safeCorrelationId}] Unhandled Error: INTERNAL_SERVER_ERROR`);
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Field tambahan yang aman untuk konflik duplikasi impor (BR-IMP-04): hanya penanda boolean dan
+ * UUID batch lama yang sudah disaring cakupan aksesnya oleh penulis domain. Nilai lain diabaikan.
+ */
+function duplicateConflictFields(err: AppError): { duplicate?: true; existing_batch_id?: string } {
+  const candidate = err as AppError & { duplicate?: unknown; existingBatchId?: unknown };
+  if (err.statusCode !== 409 || candidate.duplicate !== true) return {};
+  const existingBatchId = typeof candidate.existingBatchId === 'string' && UUID_PATTERN.test(candidate.existingBatchId)
+    ? candidate.existingBatchId
+    : undefined;
+  return existingBatchId ? { duplicate: true, existing_batch_id: existingBatchId } : { duplicate: true };
+}
+
 export function errorHandler(
   err: Error,
   req: Request,
@@ -25,14 +40,14 @@ export function errorHandler(
   const correlationId = req.correlationId || '00000000-0000-0000-0000-000000000000';
 
   if (err instanceof AppError) {
-    const payload: ApiErrorResponse = {
-      error: {
-        code: err.code,
-        message: err.message,
-        details: err.details,
-        correlation_id: correlationId,
-      },
+    const error = {
+      code: err.code,
+      message: err.message,
+      details: err.details,
+      ...duplicateConflictFields(err),
+      correlation_id: correlationId,
     };
+    const payload: ApiErrorResponse = { error };
     res.status(err.statusCode).json(payload);
     return;
   }
