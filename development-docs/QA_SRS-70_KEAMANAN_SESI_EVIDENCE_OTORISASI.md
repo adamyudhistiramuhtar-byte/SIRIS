@@ -43,23 +43,23 @@ Dari Jira SRS-70: Management tidak memperoleh raw, content, atau storage key; fi
 
 ## 5. Tabel kasus
 
-Kolom "Status" hanya PASS bila kasus benar-benar dijalankan dengan bukti SHA dan nomor run CI. Hasil lokal dicatat sebagai keterangan, bukan sebagai PASS.
+Status FAIL pada kasus `it.fails` berarti perilaku yang diharapkan belum dipenuhi kode produksi; tes itu sendiri tercatat lulus di CI karena memang diharapkan gagal. Kolom "Status" hanya PASS bila kasus benar-benar dijalankan dengan bukti SHA dan nomor run CI. Hasil lokal dicatat sebagai keterangan, bukan sebagai PASS.
 
 | ID | AC | Jenis tes | Kasus | Status | Alasan |
 |---|---|---|---|---|---|
-| S70-U01 | a | Unit/route | Management 403 pada unggah, metadata, dan content; respons tanpa storage key atau hash | NOT RUN | Menunggu run CI. Lokal hijau. |
-| S70-U02 | a | Unit/route | Metadata untuk pemilik sah hanya berisi 5 kunci publik; content `private, no-store` dan `attachment` | NOT RUN | Menunggu run CI. Lokal hijau. |
-| S70-U03 | b | Unit/route | Tipe `text/plain` 422 INVALID_FILE; lebih dari 5 MiB 413; target bukan UUID 400; target tidak ada 404; tanpa baris, kunci, atau file | NOT RUN | Menunggu run CI. Lokal hijau. |
-| S70-U04 | b | Unit/route | Signature tidak cocok (byte PDF dinyatakan PNG) ditolak tanpa baris, kunci, atau file | NOT RUN | Menunggu run CI. Lokal hijau. |
-| S70-U05 | b | Unit/route (`it.fails`) | Signature tidak cocok seharusnya 4xx, bukan 500 | NOT RUN | Ditandai `it.fails`, lihat TEMUAN SRS70-01. |
-| S70-U06 | c | Unit/route | Tanpa cookie, token tidak dikenal, sesi kedaluwarsa, dan sesi revoked 401 pada metadata, content, dan unggah | NOT RUN | Menunggu run CI. Lokal hijau. |
-| S70-U07 | d | Unit/route | Tanpa header CSRF, header tidak cocok, CSRF milik sesi lain, origin tidak tepercaya 403 tanpa efek | NOT RUN | Menunggu run CI. Lokal hijau. |
-| S70-U08 | e | Unit/route | Gudang B membaca evidence gudang A 404 tanpa bocor; unggah ke gudang lain, ke baris ACTUAL, atau sebagai PURCHASING 403 | NOT RUN | Menunggu run CI. Lokal hijau. |
-| S70-U09 | f | Unit/route | Audit SUCCESS `context_safe` tepat `{evidence_id, stock_line_id}` | NOT RUN | Menunggu run CI. Lokal hijau. |
-| S70-U10 | f | Unit/route (`it.fails`) | Penolakan unggah lintas gudang seharusnya menulis audit DENIED atau FAILURE | NOT RUN | Ditandai `it.fails`, lihat TEMUAN SRS70-02. |
-| S70-P01 | a, b, c, d, e, f | Integrasi PostgreSQL | Sesi nyata: Management 403, scope WAREHOUSE gudang lain 404/403, file tidak sah, CSRF salah 403, tanpa sesi dan setelah logout 401, tidak ada baris evidence tambahan, audit SUCCESS tanpa kunci privat | NOT RUN | Hanya berjalan di CI. Menunggu run CI. |
-| S70-P02 | e, f | Integrasi PostgreSQL | Unggah import ke gudang lain 403 dengan audit `import.stage` DENIED ACCESS_DENIED, `batch_id` null, `context_safe` hanya `{kind}` | NOT RUN | Hanya berjalan di CI. Menunggu run CI. |
-| S70-P03 | f | Integrasi PostgreSQL (`it.fails`) | Penolakan unggah evidence lintas gudang seharusnya menulis audit `evidence.create` DENIED | NOT RUN | Ditandai `it.fails`, lihat TEMUAN SRS70-02. |
+| S70-U01 | a | Unit/route | Management 403 pada unggah, metadata, dan content; respons tanpa storage key atau hash | PASS | Run CI #259 pada `d50b588`, lulus. |
+| S70-U02 | a | Unit/route | Metadata untuk pemilik sah hanya berisi 5 kunci publik; content `private, no-store` dan `attachment` | PASS | Run CI #259 pada `d50b588`, lulus. |
+| S70-U03 | b | Unit/route | Tipe `text/plain` 422 INVALID_FILE; lebih dari 5 MiB 413; target bukan UUID 400; target tidak ada 404; tanpa baris, kunci, atau file | PASS | Run CI #259 pada `d50b588`, lulus. |
+| S70-U04 | b | Unit/route | Signature tidak cocok (byte PDF dinyatakan PNG) ditolak tanpa baris, kunci, atau file | PASS | Run CI #259 pada `d50b588`, lulus. |
+| S70-U05 | b | Unit/route (`it.fails`) | Signature tidak cocok seharusnya 4xx, bukan 500 | FAIL | Perilaku produksi tidak sesuai harapan; `it.fails` terkonfirmasi pada run CI #259 (`d50b588`). Lihat TEMUAN SRS70-01. |
+| S70-U06 | c | Unit/route | Tanpa cookie, token tidak dikenal, sesi kedaluwarsa, dan sesi revoked 401 pada metadata, content, dan unggah | PASS | Run CI #259 pada `d50b588`, lulus. |
+| S70-U07 | d | Unit/route | Tanpa header CSRF, header tidak cocok, CSRF milik sesi lain, origin tidak tepercaya 403 tanpa efek | PASS | Run CI #259 pada `d50b588`, lulus. |
+| S70-U08 | e | Unit/route | Gudang B membaca evidence gudang A 404 tanpa bocor; unggah ke gudang lain, ke baris ACTUAL, atau sebagai PURCHASING 403 | PASS | Run CI #259 pada `d50b588`, lulus. |
+| S70-U09 | f | Unit/route | Audit SUCCESS `context_safe` tepat `{evidence_id, stock_line_id}` | PASS | Run CI #259 pada `d50b588`, lulus. |
+| S70-U10 | f | Unit/route (`it.fails`) | Penolakan unggah lintas gudang seharusnya menulis audit DENIED atau FAILURE | FAIL | Perilaku produksi tidak sesuai harapan; `it.fails` terkonfirmasi pada run CI #259 (`d50b588`). Lihat TEMUAN SRS70-02. |
+| S70-P01 | a, b, c, d, e, f | Integrasi PostgreSQL | Sesi nyata: Management 403, scope WAREHOUSE gudang lain 404/403, file tidak sah, CSRF salah 403, tanpa sesi dan setelah logout 401, tidak ada baris evidence tambahan, audit SUCCESS tanpa kunci privat | PASS | Run CI #259 pada `d50b588`, lulus. Tes PostgreSQL benar-benar berjalan (tidak ter-skip). |
+| S70-P02 | e, f | Integrasi PostgreSQL | Unggah import ke gudang lain 403 dengan audit `import.stage` DENIED ACCESS_DENIED, `batch_id` null, `context_safe` hanya `{kind}` | PASS | Run CI #259 pada `d50b588`, lulus. Tes PostgreSQL benar-benar berjalan (tidak ter-skip). |
+| S70-P03 | f | Integrasi PostgreSQL (`it.fails`) | Penolakan unggah evidence lintas gudang seharusnya menulis audit `evidence.create` DENIED | FAIL | Perilaku produksi tidak sesuai harapan; `it.fails` terkonfirmasi pada run CI #259 (`d50b588`). Lihat TEMUAN SRS70-02. |
 
 Hasil lokal pada SHA basis `19ed06a` plus file tes ini: `ALLOWED_ORIGIN=http://localhost:5173 npx vitest run --project api --exclude 'tests/integration/**'` menghasilkan 37 file dan 398 tes lulus (termasuk 23 tes baru SRS-70; dua di antaranya `it.fails` yang memang gagal sesuai temuan). `npm run typecheck` dan `npm run lint` lulus. Tes PostgreSQL ter-skip lokal karena opt-in.
 
@@ -81,4 +81,12 @@ Hasil lokal pada SHA basis `19ed06a` plus file tes ini: `ALLOWED_ORIGIN=http://l
 
 ## 8. Bukti CI
 
-Belum ada. Bagian ini diperbarui setelah run CI selesai.
+| Butir | Nilai |
+|---|---|
+| Workflow | `repository-checks.yml`, dijalankan manual (`workflow_dispatch`) karena workflow belum terpicu otomatis untuk PR dengan base `development` |
+| Run | #259 (ID 49102652217) |
+| SHA | `d50b5883862319b614e0039d95437f195418d24b` |
+| Hasil | Sukses. Job `repository-checks` dan `application-ci` lulus. Lint, typecheck, dan build lulus. |
+| Tes | 75 file, 700 tes lulus, tanpa skip. `srs70-evidence-session-security.test.ts` 23 tes; `srs70-security.postgres.test.ts` 3 tes, berjalan terhadap PostgreSQL CI. |
+
+Keterbatasan: log CI hanya menunjukkan tes `it.fails` lulus (artinya assertion di dalamnya gagal). Log tidak memisahkan apakah kegagalan S70-P03 terjadi pada assertion audit atau pada persiapan data. Persiapan data yang sama dipakai S70-P02 dan lulus, sehingga kegagalan pada assertion audit adalah penjelasan paling mungkin, tetapi tetap TIDAK TERVERIFIKASI secara terpisah.
