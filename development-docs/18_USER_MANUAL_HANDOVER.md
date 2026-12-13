@@ -7,14 +7,14 @@
 | Document ID | DOC-18 |
 | Nama proyek | SIRIS — Capstone Project Kelompok 42 |
 | Mitra | Warehouse PT Harina Chemicals Industry |
-| Versi | 0.2.0 |
-| Status dokumen | DRAFT — panduan rencana, belum manual operasional |
+| Versi | 0.3.0 |
+| Status dokumen | DRAFT — diselaraskan dengan implementasi Sprint 4; belum manual operasional tervalidasi UAT |
 | Tanggal penyusunan | 2026-11-10 |
 | Pemilik dokumen | Technical Documentation Specialist |
 | Tujuan dokumen | Menyediakan panduan penggunaan yang direncanakan serta syarat serah terima. |
 | Ruang lingkup | Website pendamping Erasoft; Supplier Inbound Reliability dan Inventory Accuracy & Reconciliation. |
 
-Ketentuan pengguna diberi rujukan **SRC-01**. Desain baru berstatus **PROPOSED**, bukan BASELINE APPROVED. Belum ada aplikasi, hasil pengujian runtime, evaluasi stakeholder, atau persetujuan rilis yang dibuktikan dalam workspace ini. Semua contoh adalah **UJI**.
+Ketentuan pengguna diberi rujukan **SRC-01**. Desain baru berstatus **PROPOSED**, bukan BASELINE APPROVED. Implementasi Sprint 4 tersedia pada repository (mode UJI), tetapi belum ada hasil UAT, evaluasi stakeholder, atau persetujuan rilis yang dibuktikan dalam sesi dokumentasi ini. Semua contoh adalah **UJI**; tidak ada data operasional ACTUAL.
 
 ## Daftar isi
 
@@ -256,3 +256,4 @@ Rincian baseline final belum tersedia; lihat register sumber dan keputusan terbu
 | --- | --- | --- | --- |
 | 0.1.0 | 2026-11-10 | Penyusunan berdasarkan SRC-01; celah sumber dicatat dan desain ditandai PROPOSED. | Belum ada bukti persetujuan |
 | 0.2.0 | 2026-11-10 | Integrasi SRC-09 design.md: route, role, token, layar pendukung, metrik dan konflik desain; tetap NEEDS REVIEW. | Belum ada bukti persetujuan |
+| 0.3.0 | 2026-12-13 | Penyelarasan dengan implementasi Sprint 4 (PR #77/#85/#86): status halaman dan endpoint, dukungan CSV/XLSX, label UJI/CANDIDATE, navigasi UC yang tersedia, serta koreksi pernyataan ketersediaan aplikasi. UAT tetap NOT RUN. | Belum ada bukti persetujuan (menunggu review nonpenulis) |
