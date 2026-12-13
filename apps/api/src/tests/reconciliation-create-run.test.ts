@@ -9,7 +9,8 @@
  *
  * Kode ACTUAL mengikuti PMD-05 (422 MODE_NOT_ENABLED). D-05 (Jira SRS-38 komentar 10153
  * butir 4) diuji dengan identitas run sementara (stock_snapshot_id, count_session_id,
- * rule_version); D-06 dan FOR SHARE belum diimplementasikan sehingga tetap it.todo.
+ * rule_version); D-06 sementara (kunci cakupan latest + clock_timestamp()) dan FOR SHARE juga
+ * diuji di sini sebagai keputusan sementara.
  */
 import express, { type Application, type RequestHandler } from 'express';
 import request from 'supertest';
@@ -82,7 +83,18 @@ class FakeReconciliationDb {
   rollbacks = 0;
   /** Bila diisi, query stock_lines menunggu sampai sejumlah transaksi sampai di titik ini. */
   stockLinesBarrier: { expected: number; arrived: number; release: (() => void)[] } | null = null;
+  /** Log semua query client beserta label request (Idempotency-Key) untuk memeriksa urutan kunci. */
+  queryLog: { label: string; text: string; params: unknown[] }[] = [];
+  /** Urutan run yang benar-benar commit. */
+  commitLog: string[] = [];
+  /** Hook untuk menahan query tertentu dari request tertentu (simulasi interleaving). */
+  pause: ((label: string, text: string) => Promise<void>) | null = null;
   private runCounter = 0;
+  /**
+   * Jam logis. clock_timestamp() memberi nilai saat INSERT; tanpa itu (default now()) nilai
+   * created_at sama dengan saat BEGIN, seperti PostgreSQL.
+   */
+  private tick = 0;
   private locks = new Map<string, Promise<void>>();
 
   pool() {
@@ -105,7 +117,8 @@ class FakeReconciliationDb {
 
   seedRun(row: Omit<RunRow, 'id' | 'created_seq'>): RunRow {
     this.runCounter += 1;
-    const run = { id: `90000000-0000-4000-8000-${String(this.runCounter).padStart(12, '0')}`, created_seq: this.runCounter, ...row };
+    this.tick += 1;
+    const run = { id: `90000000-0000-4000-8000-${String(this.runCounter).padStart(12, '0')}`, created_seq: this.tick, ...row };
     this.committed.runs.push(run);
     return run;
   }
@@ -123,6 +136,8 @@ class FakeReconciliationDb {
 
   private client() {
     let tx: State | null = null;
+    let txStartTick = 0;
+    let label = '';
     const held: (() => void)[] = [];
     const delta = (): State => {
       if (!tx) throw new Error('Fake hanya menerima perubahan di dalam transaksi.');
@@ -135,12 +150,19 @@ class FakeReconciliationDb {
       release: () => undefined,
       query: async (sql: string, params: unknown[] = []) => {
         const text = sql.trim();
+        const keyLock = /^reconciliation\.create:[^:]+:(.+)$/.exec(String(params[0] ?? ''));
+        if (text.includes('pg_advisory_xact_lock') && keyLock) label = keyLock[1] ?? '';
+        this.queryLog.push({ label, text, params });
+        if (this.pause) await this.pause(label, text);
         if (text === 'BEGIN') {
           tx = emptyState();
+          this.tick += 1;
+          txStartTick = this.tick;
           return { rows: [] };
         }
         if (text === 'COMMIT') {
           if (tx) {
+            this.commitLog.push(...tx.runs.map((run) => run.id));
             this.committed.runs.push(...tx.runs);
             this.committed.lines.push(...tx.lines);
             this.committed.keys.push(...tx.keys);
@@ -183,6 +205,10 @@ class FakeReconciliationDb {
           }
           return { rows: [], rowCount: row ? 1 : 0 };
         }
+        if (text.includes('FOR SHARE')) {
+          const table = text.includes('FROM stock_snapshots') ? this.snapshots : this.sessions;
+          return { rows: table.has(String(params[0])) ? [{ id: params[0] }] : [], rowCount: table.has(String(params[0])) ? 1 : 0 };
+        }
         if (text.includes('FROM stock_snapshots')) {
           const row = this.snapshots.get(String(params[0]));
           return { rows: row ? [row] : [] };
@@ -210,7 +236,7 @@ class FakeReconciliationDb {
           const id = `90000000-0000-4000-8000-${String(this.runCounter).padStart(12, '0')}`;
           delta().runs.push({
             id,
-            created_seq: this.runCounter,
+            created_seq: text.includes('clock_timestamp()') ? (this.tick += 1) : txStartTick,
             stock_snapshot_id: String(params[0]),
             count_session_id: String(params[1]),
             created_by: String(params[2]),
@@ -565,11 +591,122 @@ describe('SRS-30 POST /inventory/reconciliations: reuse run D-05 (keputusan seme
 });
 
 /*
- * Keputusan D-06 berasal dari Jira SRS-38 komentar 10153 butir 4. Implementasinya belum ada;
- * sumber urutan commit (commit_order) belum ada di skema. Kunci FOR SHARE pada snapshot dan
- * sesi juga belum ada di route.
+ * D-06 dan FOR SHARE (keputusan sementara, menunggu review). Cakupan latest mengikuti
+ * latest-run.ts: (warehouse_id, mode, cutoff_id, rule_version). Fake memodelkan created_at
+ * sebagai jam logis: clock_timestamp() memberi nilai saat INSERT, default now() memberi
+ * nilai saat BEGIN. Bukti PostgreSQL ada di reconciliation-reuse-run.postgres.test.ts.
  */
-describe('SRS-30 menunggu implementasi (bukan tes)', () => {
-  it.todo('D-06: latest run dipilih dari urutan keberhasilan commit, bukan dari created_at');
-  it.todo('snapshot dan sesi hitung dikunci FOR SHARE selama run dibuat');
+describe('SRS-30 POST /inventory/reconciliations: D-06 sementara dan FOR SHARE', () => {
+  const lockKind = (text: string, params: unknown[]) => {
+    if (text.includes('pg_advisory_xact_lock')) return `lock:${String(params[0]).split(':')[0]}`;
+    if (text.includes('FOR SHARE')) return `share:${text.includes('stock_snapshots') ? 'stock_snapshots' : 'count_sessions'}:${String(params[0])}`;
+    if (text.includes('INSERT INTO reconciliation_runs')) return text.includes('clock_timestamp()') ? 'insert:clock_timestamp' : 'insert:default';
+    return null;
+  };
+  const lockSequence = (label: string) => db.queryLog
+    .filter((entry) => entry.label === label)
+    .map((entry) => lockKind(entry.text, entry.params))
+    .filter((kind): kind is string => kind !== null);
+  const createdOrder = () => [...db.committed.runs].sort((a, b) => a.created_seq - b.created_seq).map((run) => run.id);
+  const SECOND_SESSION_BODY = { stock_snapshot_id: SNAPSHOT, count_session_id: SESSION_B };
+  const addSecondSessionSameScope = () => {
+    db.sessions.set(SESSION_B, source({ id: SESSION_B, kind: 'COUNT' }));
+    db.countLines.set(SESSION_B, [
+      { id: 'count-line-a2', material_id: MATERIAL_A, uom: 'KG', is_counted: true, physical_quantity: '10.000000' },
+    ]);
+  };
+
+  it('urutan kunci: key, identitas, cakupan latest, lalu FOR SHARE snapshot dan sesi, baru INSERT dengan clock_timestamp()', async () => {
+    const response = await createRun(buildApp(), VALID_BODY, KEY_1);
+
+    expect(response.status).toBe(201);
+    expect(lockSequence(KEY_1)).toEqual([
+      'lock:reconciliation.create',
+      'lock:reconciliation.run-identity',
+      'lock:reconciliation.latest-scope',
+      `share:stock_snapshots:${SNAPSHOT}`,
+      `share:count_sessions:${SESSION}`,
+      'insert:clock_timestamp',
+    ]);
+    const scopeLock = db.queryLog.find((entry) => String(entry.params[0]).startsWith('reconciliation.latest-scope'));
+    expect(scopeLock?.params[0]).toBe(`reconciliation.latest-scope:${WAREHOUSE}:UJI:${CUTOFF}:${RECONCILIATION_RULE_VERSION}`);
+  });
+
+  it('jalur reuse D-05 tidak mengambil kunci cakupan dan tidak mengunci baris sumber', async () => {
+    const app = buildApp();
+    await createRun(app, VALID_BODY, KEY_1);
+
+    const reused = await createRun(app, VALID_BODY, KEY_2);
+
+    expect(reused.status).toBe(200);
+    expect(lockSequence(KEY_2)).toEqual(['lock:reconciliation.create', 'lock:reconciliation.run-identity']);
+  });
+
+  it('sesi hitung hilang sebelum FOR SHARE: 409 STATE_CONFLICT tanpa run dan tanpa key', async () => {
+    db.pause = async (_label, text) => {
+      if (text.includes('pg_advisory_xact_lock') && db.queryLog.at(-1)?.params[0]?.toString().startsWith('reconciliation.latest-scope')) {
+        db.sessions.delete(SESSION);
+      }
+    };
+
+    const response = await createRun(buildApp(), VALID_BODY, KEY_1);
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('STATE_CONFLICT');
+    expect(db.committed.runs).toHaveLength(0);
+    expect(db.committed.keys).toHaveLength(0);
+  });
+
+  it('D-06: request kedua di cakupan sama menunggu run pertama commit; urutan created_at sama dengan urutan commit', async () => {
+    addSecondSessionSameScope();
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    let firstAtCommit!: () => void;
+    const firstReachedCommit = new Promise<void>((resolve) => { firstAtCommit = resolve; });
+    db.pause = async (label, text) => {
+      if (label === KEY_1 && text === 'COMMIT') {
+        firstAtCommit();
+        await firstGate;
+      }
+    };
+    const app = buildApp();
+
+    const first = createRun(app, VALID_BODY, KEY_1).then((response) => response);
+    await firstReachedCommit;
+    const second = createRun(app, SECOND_SESSION_BODY, KEY_2).then((response) => response);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    releaseFirst();
+    const responses = await Promise.all([first, second]);
+
+    expect(responses.map((response) => response.status)).toEqual([201, 201]);
+    expect(db.commitLog).toEqual([responses[0].body.data.run_id, responses[1].body.data.run_id]);
+    expect(createdOrder()).toEqual(db.commitLog);
+  });
+
+  it('D-06: transaksi yang mulai lebih awal tetapi commit belakangan mendapat created_at lebih akhir', async () => {
+    addSecondSessionSameScope();
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+    let firstAtScope!: () => void;
+    const firstReachedScope = new Promise<void>((resolve) => { firstAtScope = resolve; });
+    db.pause = async (label, text) => {
+      const last = db.queryLog.at(-1);
+      if (label === KEY_1 && text.includes('pg_advisory_xact_lock')
+        && String(last?.params[0]).startsWith('reconciliation.latest-scope')) {
+        firstAtScope();
+        await firstGate;
+      }
+    };
+    const app = buildApp();
+
+    const first = createRun(app, VALID_BODY, KEY_1).then((response) => response);
+    await firstReachedScope;
+    const second = await createRun(app, SECOND_SESSION_BODY, KEY_2);
+    releaseFirst();
+    const firstResponse = await first;
+
+    expect([firstResponse.status, second.status]).toEqual([201, 201]);
+    expect(db.commitLog).toEqual([second.body.data.run_id, firstResponse.body.data.run_id]);
+    expect(createdOrder()).toEqual(db.commitLog);
+  });
 });

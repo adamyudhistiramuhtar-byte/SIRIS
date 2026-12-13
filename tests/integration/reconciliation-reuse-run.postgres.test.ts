@@ -23,6 +23,9 @@ interface Fixture {
   warehouseId: string;
   snapshotId: string;
   sessionId: string;
+  cutoffId: string;
+  materialId: string;
+  stagingId: string;
 }
 
 async function seedFixture(pool: Pool): Promise<Fixture> {
@@ -78,7 +81,10 @@ async function seedFixture(pool: Pool): Promise<Fixture> {
      VALUES ($1, $2, 'KG', TRUE, '4.000000', $3)`,
     [session.rows[0].id, materialId, staging.rows[0].id],
   );
-  return { actorId, warehouseId, snapshotId: snapshot.rows[0].id, sessionId: session.rows[0].id };
+  return {
+    actorId, warehouseId, snapshotId: snapshot.rows[0].id, sessionId: session.rows[0].id,
+    cutoffId, materialId, stagingId: staging.rows[0].id,
+  };
 }
 
 /**
@@ -215,5 +221,181 @@ describe.skipIf(!enabled)('SRS-30 D-05 reuse run di PostgreSQL (keputusan sement
     expect(second.body.data).toMatchObject({ run_id: runId, reused: true });
     expect(await runsFor(pool, fixture)).toEqual(runBefore);
     expect(await linesFor(pool, runId)).toEqual(linesBefore);
+  }, 60_000);
+
+});
+
+/**
+ * Sesi hitung kedua pada cakupan latest yang sama (gudang, mode UJI, cutoff, rule_version
+ * sama) sehingga identitas run berbeda tetapi kunci cakupan D-06 sama.
+ */
+async function addCountSessionSameScope(pool: Pool, fixture: Fixture): Promise<string> {
+  const batch = await pool.query<{ id: string }>(
+    `INSERT INTO import_batches
+       (warehouse_id, kind, mode, status, file_name, file_size_bytes, row_count, created_by, cutoff_id)
+     VALUES ($1, 'COUNT', 'UJI', 'COMMITTED', 'uji-count-2.csv', 16, 1, $2, $3)
+     RETURNING id::text AS id`,
+    [fixture.warehouseId, fixture.actorId, fixture.cutoffId],
+  );
+  const session = await pool.query<{ id: string }>(
+    'INSERT INTO count_sessions(batch_id, cutoff_id) VALUES ($1, $2) RETURNING id::text AS id',
+    [batch.rows[0].id, fixture.cutoffId],
+  );
+  await pool.query(
+    `INSERT INTO count_lines(session_id, material_id, uom, is_counted, physical_quantity, source_row_id)
+     VALUES ($1, $2, 'KG', TRUE, '10.000000', $3)`,
+    [session.rows[0].id, fixture.materialId, fixture.stagingId],
+  );
+  return session.rows[0].id;
+}
+
+/**
+ * Pool pembungkus untuk interleaving terkendali (pola injeksi getPool yang sama dengan tetangga).
+ * Setiap client diberi label Idempotency-Key dari kunci key route; `gate` dipanggil sebelum query
+ * dijalankan, dan urutan COMMIT yang berhasil dicatat di `commits`.
+ */
+function gatedPool(pool: Pool, gate: (label: string, sql: string, params: unknown[]) => Promise<void>, commits: string[]): Pool {
+  return {
+    query: pool.query.bind(pool),
+    connect: async () => {
+      const client = await pool.connect();
+      let label = '';
+      const wrapped = {
+        release: () => client.release(),
+        query: async (sql: string, params?: unknown[]) => {
+          const keyLock = /^reconciliation\.create:[^:]+:(.+)$/.exec(String(params?.[0] ?? ''));
+          if (sql.includes('pg_advisory_xact_lock') && keyLock) label = keyLock[1] ?? '';
+          await gate(label, sql, params ?? []);
+          const result = await client.query(sql, params);
+          if (sql.trim() === 'COMMIT') commits.push(label);
+          return result;
+        },
+      };
+      return wrapped as unknown as PoolClient;
+    },
+  } as unknown as Pool;
+}
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+async function createdOrder(pool: Pool, runIds: string[]): Promise<string[]> {
+  const result = await pool.query<{ id: string }>(
+    'SELECT id::text AS id FROM reconciliation_runs WHERE id = ANY($1::uuid[]) ORDER BY created_at, id',
+    [runIds],
+  );
+  return result.rows.map((row) => row.id);
+}
+
+describe.skipIf(!enabled)('SRS-30 D-06 sementara dan FOR SHARE di PostgreSQL (keputusan sementara)', () => {
+  let pool: Pool;
+
+  beforeAll(() => { pool = getDbPool(); });
+  afterAll(async () => { await closeDbPool(); });
+
+  it('D-06: dua run di cakupan sama, run pertama ditahan sebelum COMMIT; urutan created_at sama dengan urutan commit', async () => {
+    const fixture = await seedFixture(pool);
+    const secondSession = await addCountSessionSameScope(pool, fixture);
+    const [keyA, keyB] = [randomUUID(), randomUUID()];
+    const commits: string[] = [];
+    const aAtCommit = deferred();
+    const releaseA = deferred();
+    let bFinished = false;
+    const app = buildApp(fixture, () => gatedPool(pool, async (label, sql) => {
+      if (label === keyA && sql.trim() === 'COMMIT') {
+        aAtCommit.resolve();
+        await releaseA.promise;
+      }
+    }, commits));
+
+    const first = createRun(app, fixture, keyA).then((response) => response);
+    await aAtCommit.promise;
+    const second = request(app).post('/api/v1/inventory/reconciliations')
+      .set('Idempotency-Key', keyB)
+      .send({ stock_snapshot_id: fixture.snapshotId, count_session_id: secondSession })
+      .then((response) => { bFinished = true; return response; });
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    const bFinishedWhileAHeld = bFinished;
+    releaseA.resolve();
+    const [a, b] = await Promise.all([first, second]);
+
+    expect([a.status, b.status], JSON.stringify([a.body, b.body])).toEqual([201, 201]);
+    expect(bFinishedWhileAHeld).toBe(false);
+    expect(commits).toEqual([keyA, keyB]);
+    expect(await createdOrder(pool, [a.body.data.run_id, b.body.data.run_id]))
+      .toEqual([a.body.data.run_id, b.body.data.run_id]);
+  }, 60_000);
+
+  it('D-06: transaksi yang mulai lebih awal tetapi commit belakangan mendapat created_at lebih akhir', async () => {
+    const fixture = await seedFixture(pool);
+    const secondSession = await addCountSessionSameScope(pool, fixture);
+    const [keyA, keyB] = [randomUUID(), randomUUID()];
+    const commits: string[] = [];
+    const aAtScope = deferred();
+    const releaseA = deferred();
+    const app = buildApp(fixture, () => gatedPool(pool, async (label, sql, params) => {
+      if (label === keyA && sql.includes('pg_advisory_xact_lock')
+        && String(params[0]).startsWith('reconciliation.latest-scope')) {
+        aAtScope.resolve();
+        await releaseA.promise;
+      }
+    }, commits));
+
+    const first = createRun(app, fixture, keyA).then((response) => response);
+    await aAtScope.promise;
+    const b = await request(app).post('/api/v1/inventory/reconciliations')
+      .set('Idempotency-Key', keyB)
+      .send({ stock_snapshot_id: fixture.snapshotId, count_session_id: secondSession });
+    releaseA.resolve();
+    const a = await first;
+
+    expect([a.status, b.status], JSON.stringify([a.body, b.body])).toEqual([201, 201]);
+    expect(commits).toEqual([keyB, keyA]);
+    expect(await createdOrder(pool, [a.body.data.run_id, b.body.data.run_id]))
+      .toEqual([b.body.data.run_id, a.body.data.run_id]);
+  }, 60_000);
+
+  it('FOR SHARE: snapshot dan sesi hitung yang dipakai tidak bisa diubah sebelum run commit', async () => {
+    const fixture = await seedFixture(pool);
+    const key = randomUUID();
+    const atInsert = deferred();
+    const release = deferred();
+    const app = buildApp(fixture, () => gatedPool(pool, async (label, sql) => {
+      if (label === key && sql.includes('INSERT INTO reconciliation_runs')) {
+        atInsert.resolve();
+        await release.promise;
+      }
+    }, []));
+    const tryUpdate = async (table: 'stock_snapshots' | 'count_sessions', id: string): Promise<string> => {
+      const other = await pool.connect();
+      try {
+        await other.query('BEGIN');
+        await other.query("SET LOCAL lock_timeout = '500ms'");
+        await other.query(`UPDATE ${table} SET cutoff_id = cutoff_id WHERE id = $1`, [id]);
+        return 'UPDATED';
+      } catch (error) {
+        return (error as { code?: string }).code ?? 'ERROR';
+      } finally {
+        await other.query('ROLLBACK').catch(() => undefined);
+        other.release();
+      }
+    };
+
+    const pending = createRun(app, fixture, key).then((response) => response);
+    await atInsert.promise;
+    const whileHeld = {
+      stock: await tryUpdate('stock_snapshots', fixture.snapshotId),
+      count: await tryUpdate('count_sessions', fixture.sessionId),
+    };
+    release.resolve();
+    const response = await pending;
+    const afterCommit = await tryUpdate('count_sessions', fixture.sessionId);
+
+    expect(response.status, JSON.stringify(response.body)).toBe(201);
+    expect(whileHeld).toEqual({ stock: '55P03', count: '55P03' });
+    expect(afterCommit).toBe('UPDATED');
   }, 60_000);
 });
