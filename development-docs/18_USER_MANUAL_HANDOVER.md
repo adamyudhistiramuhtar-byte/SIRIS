@@ -7,14 +7,14 @@
 | Document ID | DOC-18 |
 | Nama proyek | SIRIS — Capstone Project Kelompok 42 |
 | Mitra | Warehouse PT Harina Chemicals Industry |
-| Versi | 0.2.0 |
-| Status dokumen | DRAFT — panduan rencana, belum manual operasional |
+| Versi | 0.3.1 |
+| Status dokumen | DRAFT — diselaraskan dengan implementasi Sprint 4; belum manual operasional tervalidasi UAT |
 | Tanggal penyusunan | 2026-11-10 |
 | Pemilik dokumen | Technical Documentation Specialist |
 | Tujuan dokumen | Menyediakan panduan penggunaan yang direncanakan serta syarat serah terima. |
 | Ruang lingkup | Website pendamping Erasoft; Supplier Inbound Reliability dan Inventory Accuracy & Reconciliation. |
 
-Ketentuan pengguna diberi rujukan **SRC-01**. Desain baru berstatus **PROPOSED**, bukan BASELINE APPROVED. Belum ada aplikasi, hasil pengujian runtime, evaluasi stakeholder, atau persetujuan rilis yang dibuktikan dalam workspace ini. Semua contoh adalah **UJI**.
+Ketentuan pengguna diberi rujukan **SRC-01**. Desain baru berstatus **PROPOSED**, bukan BASELINE APPROVED. Implementasi Sprint 4 tersedia pada repository (mode UJI), tetapi belum ada hasil UAT, evaluasi stakeholder, atau persetujuan rilis yang dibuktikan dalam sesi dokumentasi ini. Semua contoh adalah **UJI**; tidak ada data operasional ACTUAL.
 
 ## Daftar isi
 
@@ -52,7 +52,38 @@ SRC-01: master prompt pengguna pada sesi penyusunan; SRC-02: `../AGENTS.md`. SRC
 
 ## Status panduan dan pengenalan sistem
 
-SIRIS adalah pendamping Erasoft untuk inbound dan rekonsiliasi persediaan. **Belum tersedia aplikasi yang dapat digunakan dalam repositori.** Bagian penggunaan di bawah adalah panduan rencana berdasarkan UC dan rancangan DOC-03/DOC-10, bukan klaim bahwa tombol/route telah diimplementasikan. Sebelum dibagikan sebagai manual operasional, cocokkan setiap langkah dengan versi prototipe, hak final dan bukti UAT. Tidak ada tindakan di luar 16 UC yang ditambahkan.
+SIRIS adalah pendamping Erasoft untuk inbound dan rekonsiliasi persediaan. Panduan ini mencatat alur 16 UC berdasarkan implementasi Sprint 4 pada repository. Mode yang tersedia adalah **UJI** dengan data berlabel CANDIDATE; mode ACTUAL tidak diaktifkan. Bagian langkah di bawah berasal dari DOC-03/DOC-10 dan telah diselaraskan dengan halaman/endpoint aktual, tetapi **bukan bukti UAT** — validasi pengguna masih menjadi pekerjaan Sprint 5. Tidak ada tindakan di luar 16 UC yang ditambahkan.
+
+## Status implementasi Sprint 4 dan batas sumber
+
+- UC-01, UC-02, UC-03, UC-09, UC-10: halaman impor menerima berkas JSON fixture UJI serta CSV/XLSX dengan metadata UJI/CANDIDATE; STOCK/COUNT memerlukan UUID cutoff. Endpoint: `POST /api/v1/imports`, `POST /api/v1/imports/:batchId/validation`, `GET /api/v1/imports/:batchId/preview`.
+- UC-04, UC-05, UC-06, UC-07, UC-08, UC-11, UC-12, UC-13, UC-14, UC-15: halaman memakai endpoint database melalui sesi; navigasi menampilkan tautan aktif untuk use case yang sudah memiliki endpoint.
+- UC-16: validasi berjalan di dalam alur impor, bukan route mandiri. `POST /api/v1/imports/:batchId/validation` mencatat audit `import.validate` dan menyimpan preview.
+- Semua data operasional tetap berlabel UJI/CANDIDATE. Keputusan yang masih PROPOSED/OPEN (reference revision, eligible metrics, cutoff lanjutan) ditampilkan sebagai keterbatasan, bukan sebagai hasil final. Jangan menganggap angka UJI sebagai data mitra.
+- PR #11 (adapter UC-01 lama) sudah digantikan alur `UjiInboundImportPage` pada PR #77/#85. Komponen ImportWizard PR #17 belum dipindahkan; fungsinya saat ini terpenuhi oleh halaman impor aktual, sehingga tidak ada tombol atau langkah tambahan yang perlu dipelajari pengguna.
+
+### Pemetaan UC, rute, role, dan status layar (mode UJI)
+
+Status "AVAILABLE" berarti route dan endpoint nyata tersedia pada mode UJI dengan data CANDIDATE; bukan klaim UAT atau mode ACTUAL. Judul bagian panduan per UC di bawah masih memakai kata "rencana"; status implementasi yang mengikat adalah tabel ini. Halaman UC-04 (exception) ditautkan pada Beranda, dan halaman daftar UC-05/UC-06/UC-13 menyediakan pencarian serta muat ulang dari API.
+
+| UC | Rute | Role UJI | Status layar |
+| --- | --- | --- | --- |
+| UC-01 | `/inbound/import-reference` | Purchasing | AVAILABLE (impor UJI) |
+| UC-02 | `/inbound/import-commitment` | Purchasing | AVAILABLE (impor UJI) |
+| UC-03 | `/inbound/import-receiving` | Warehouse | AVAILABLE (impor UJI) |
+| UC-04 | `/inbound/exceptions` | Purchasing, Warehouse | AVAILABLE |
+| UC-05 | `/inbound/notices` | Purchasing, Warehouse | AVAILABLE (daftar API) |
+| UC-06 | `/materials/work-orders` | Purchasing, Production | AVAILABLE (daftar API) |
+| UC-07 | `/inbound/history` | Purchasing, Warehouse | AVAILABLE |
+| UC-08 | `/inbound/metrics` | Purchasing, Management | AVAILABLE |
+| UC-09 | `/inventory/import-stock` | Warehouse | AVAILABLE (impor UJI + cutoff) |
+| UC-10 | `/inventory/import-count` | Warehouse | AVAILABLE (impor UJI + cutoff) |
+| UC-11 | `/inventory/evidence` | Warehouse | AVAILABLE |
+| UC-12 | `/inventory/reconcile` | Warehouse | AVAILABLE |
+| UC-13 | `/inventory/history` | Warehouse, Management | AVAILABLE (daftar API) |
+| UC-14 | `/inventory/metrics` | Warehouse, Management | AVAILABLE |
+| UC-15 | `/audit` | Warehouse | AVAILABLE |
+| UC-16 | bukan route mandiri | Internal | Validasi via `POST /imports/:batchId/validation` |
 
 ## Prasyarat akses, role, dan navigasi
 
@@ -94,7 +125,7 @@ Hasil yang harus diperiksa: Daftar delivery delay / quantity mismatch final dan 
 
 Peran rencana: Purchasing, Warehouse. Izin final mengikuti DOC-05 setelah disetujui.
 
-Buka daftar pemberitahuan di aplikasi dan pilih kondisi terkait untuk ditelusuri. Pemberitahuan tidak dikirim melalui email, WhatsApp, SMS atau push otomatis.
+Buka daftar pemberitahuan di aplikasi dan pilih kondisi terkait untuk ditelusuri. Halaman daftar menyediakan pencarian dan muat ulang. Pemberitahuan tidak dikirim melalui email, WhatsApp, SMS atau push otomatis.
 
 Hasil yang harus diperiksa: Daftar pemberitahuan dalam aplikasi dengan asal data. Rujukan layar: SCR-05 pada DOC-10.
 
@@ -102,7 +133,7 @@ Hasil yang harus diperiksa: Daftar pemberitahuan dalam aplikasi dengan asal data
 
 Peran rencana: Purchasing, Production. Izin final mengikuti DOC-05 setelah disetujui.
 
-Pilih referensi WO yang tersedia dan baca material, unit, kuantitas serta sumbernya. Fitur ini read-only; tidak menghitung BOM atau merencanakan produksi. Jika sumber tidak ada, tampilkan status sumber belum tersedia.
+Pilih referensi WO yang tersedia dan baca material, unit, kuantitas serta sumbernya. Halaman daftar menyediakan pencarian dan muat ulang. Fitur ini read-only; tidak menghitung BOM atau merencanakan produksi. Jika sumber tidak ada, tampilkan status sumber belum tersedia.
 
 Hasil yang harus diperiksa: Referensi WO read-only; sumber dan waktu data. Rujukan layar: SCR-06 pada DOC-10.
 
@@ -142,7 +173,7 @@ Hasil yang harus diperiksa: Sesi hitung; baris dihitung/belum dihitung; lineage.
 
 Peran rencana: Warehouse. Izin final mengikuti DOC-05 setelah disetujui.
 
-Pilih satu target sah sesuai aturan final; rancangan saat ini mengusulkan baris stok. Unggah PDF/JPG/PNG maksimal 5 MiB. Periksa metadata arsip. Unduh hanya jika diizinkan. File privat dan tidak diproses OCR.
+Pilih satu target sah sesuai aturan final; rancangan saat ini mengusulkan baris stok. Unggah PDF/JPG/PNG maksimal 5 MiB. Periksa metadata arsip. Unduh hanya jika diizinkan. Halaman menyediakan unggah dan unduh evidence pada mode UJI melalui sesi terotorisasi; aksi mengikuti matriks akses (PMD-12). File privat dan tidak diproses OCR.
 
 Hasil yang harus diperiksa: evidence_id dan metadata aman; file tetap privat. Rujukan layar: SCR-11 pada DOC-10.
 
@@ -150,7 +181,7 @@ Hasil yang harus diperiksa: evidence_id dan metadata aman; file tetap privat. Ru
 
 Peran rencana: Warehouse. Izin final mengikuti DOC-05 setelah disetujui.
 
-Pilih snapshot dan sesi hitung. Pastikan gudang, mode dan cutoff cocok; ACTUAL wajib VERIFIED. Jalankan rekonsiliasi; baca MATCHED/DISCREPANCY hanya pada pasangan valid. Status nonvalid memiliki variance kosong/null, bukan nol.
+Pilih snapshot dan sesi hitung. Pastikan gudang, mode dan cutoff cocok; ACTUAL wajib VERIFIED. Halaman menyediakan pratinjau baca-saja dan eksekusi tersimpan (run/line/audit) pada mode UJI. Jalankan rekonsiliasi; baca MATCHED/DISCREPANCY hanya pada pasangan valid. Status nonvalid memiliki variance kosong/null, bukan nol.
 
 Hasil yang harus diperiksa: Run immutable dan baris status, variance nullable. Rujukan layar: SCR-12 pada DOC-10.
 
@@ -158,7 +189,7 @@ Hasil yang harus diperiksa: Run immutable dan baris status, variance nullable. R
 
 Peran rencana: Warehouse, Management. Izin final mengikuti DOC-05 setelah disetujui.
 
-Pilih run terdahulu melalui histori. Periksa waktu, versi aturan, snapshot/count dan hasil. Menjalankan rekonsiliasi baru tidak menghapus hasil sebelumnya.
+Pilih run terdahulu melalui histori. Halaman riwayat menyediakan pencarian dan muat ulang. Periksa waktu, versi aturan, snapshot/count dan hasil. Menjalankan rekonsiliasi baru tidak menghapus hasil sebelumnya.
 
 Hasil yang harus diperiksa: Daftar run dan detail hasil historis. Rujukan layar: SCR-13 pada DOC-10.
 
@@ -248,3 +279,5 @@ Rincian baseline final belum tersedia; lihat register sumber dan keputusan terbu
 | --- | --- | --- | --- |
 | 0.1.0 | 2026-11-10 | Penyusunan berdasarkan SRC-01; celah sumber dicatat dan desain ditandai PROPOSED. | Belum ada bukti persetujuan |
 | 0.2.0 | 2026-11-10 | Integrasi SRC-09 design.md: route, role, token, layar pendukung, metrik dan konflik desain; tetap NEEDS REVIEW. | Belum ada bukti persetujuan |
+| 0.3.0 | 2026-12-13 | Penyelarasan dengan implementasi Sprint 4 (PR #77/#85/#86): status halaman dan endpoint, dukungan CSV/XLSX, label UJI/CANDIDATE, navigasi UC yang tersedia, serta koreksi pernyataan ketersediaan aplikasi. UAT tetap NOT RUN. | Belum ada bukti persetujuan (menunggu review nonpenulis) |
+| 0.3.1 | 2026-12-13 | Kelengkapan antarmuka Sprint 4: UC-04 ditautkan pada Beranda, salinan UC-12 diselaraskan dengan eksekusi tersimpan, pencarian/muat ulang pada daftar UC-05/UC-06/UC-13, dan penyelarasan catatan aksi evidence/rekonsiliasi dengan matriks akses. Statik hijau; tes tidak dijalankan sesuai Sprint 4; UAT tetap NOT RUN. | Belum ada bukti persetujuan (menunggu review nonpenulis) |

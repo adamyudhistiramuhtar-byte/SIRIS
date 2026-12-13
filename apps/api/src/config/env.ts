@@ -63,7 +63,10 @@ const envSchema = z.object({
 export type Env = z.infer<typeof envSchema>;
 
 export function loadEnv(override?: Record<string, string | undefined>): Env {
-  const source = override || process.env;
+  const raw = override || process.env;
+  // Variabel yang kosong (misalnya hasil salinan .env.example dengan "PORT=") dianggap tidak diisi
+  // agar nilai default skema berlaku, bukan memicu kegagalan validasi saat API dijalankan.
+  const source = Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== ''));
   const result = envSchema.safeParse(source);
 
   if (!result.success) {

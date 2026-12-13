@@ -43,4 +43,12 @@ describe('Health Endpoint Tests', () => {
     expect(res.body.meta.correlation_id).toBe(res.headers['x-correlation-id']);
     expect(res.headers['x-correlation-id']).not.toBe('untrusted-id');
   });
+
+  it('menonaktifkan header X-Powered-By dan menyertakan security headers dasar', async () => {
+    const res = await request(app).get('/api/v1/health');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['x-frame-options']).toBe('DENY');
+    expect(res.headers['referrer-policy']).toBe('no-referrer');
+  });
 });

@@ -22,19 +22,19 @@ describe('Beranda: pintasan per role (SRS-46)', () => {
     sessionStore.setAccount(DEFAULT_UJI_CONTEXT);
   });
 
-  it('PURCHASING hanya melihat pintasan operasional UC-01', () => {
+  it('PURCHASING melihat pintasan operasional UC-01 dan UC-04 yang sudah terimplementasi', () => {
     const text = mountHome().text();
     expect(text).toContain('UC-01');
-    expect(text).not.toContain('UC-04');
+    expect(text).toContain('UC-04');
     expect(text).not.toContain('UC-09');
     expect(text).not.toContain('UC-12');
   });
 
-  it('WAREHOUSE melihat UC-09 dan UC-12 tanpa UC-01 atau placeholder UC-04', () => {
+  it('WAREHOUSE melihat UC-04, UC-09, dan UC-12 tanpa UC-01', () => {
     sessionStore.setRole('WAREHOUSE');
     const text = mountHome().text();
+    expect(text).toContain('UC-04');
     expect(text).toContain('UC-09');
-    expect(text).not.toContain('UC-04');
     expect(text).toContain('UC-12');
     expect(text).not.toContain('UC-01');
   });

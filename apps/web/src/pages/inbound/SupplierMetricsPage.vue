@@ -173,7 +173,7 @@ onMounted(() => { void load(); });
         <dl class="grid gap-3 text-sm sm:grid-cols-3">
           <div class="rounded bg-siris-canvas p-3">
             <dt class="text-xs text-siris-muted">
-              Fixture
+              Sumber data
             </dt>
             <dd class="mt-1 font-medium">
               {{ data.fixture_version }} · {{ data.source_status }}
@@ -264,7 +264,7 @@ onMounted(() => { void load(); });
             role="status"
             class="rounded border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
           >
-            Tidak ada grup S-FILL yang dapat dihitung dari fixture ini.
+            Tidak ada grup S-FILL yang dapat dihitung dari data UJI ini.
           </div>
           <div
             v-else

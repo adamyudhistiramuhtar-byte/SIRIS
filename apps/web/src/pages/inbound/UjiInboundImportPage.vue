@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { AlertCircle, CheckCircle2, CircleHelp, LoaderCircle, Upload, TriangleAlert, XCircle } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
+import { generateIdempotencyKey } from '../../shared/api/idempotency';
 import { sessionStore } from '../../shared/session/session-context';
 import StockBalancePreview from '../../components/patterns/StockBalancePreview.vue';
 import { canPerformAction } from '../../shared/access/access-matrix';
@@ -57,6 +58,14 @@ type PersistedPreview = {
   fingerprint: string;
   commit_enabled: boolean;
 };
+type RecoveryAssessment = {
+  outcome: 'INVALID' | 'EXPIRED' | 'CHANGED' | 'CANCELLED' | 'UNKNOWN' | 'VALID' | 'STAGED' | 'COMMITTED';
+  stable_batch_uuid: string;
+  idempotency_key: string | null;
+  allowed_actions: readonly string[];
+  retry_mutation: boolean;
+  reason: string;
+};
 type ImportHistoryItem = {
   batch_id: string;
   kind: ImportKind;
@@ -68,23 +77,6 @@ type ImportHistoryItem = {
   source_reference: string;
   created_at: string;
 };
-
-function generateIdempotencyKey(): string {
-  const cryptoRef = (globalThis as { crypto?: { randomUUID?: () => string; getRandomValues?: (array: Uint8Array) => Uint8Array } }).crypto;
-  if (!cryptoRef) return '';
-  const randomUUID = cryptoRef.randomUUID;
-  if (randomUUID) return randomUUID.call(cryptoRef) || '';
-  const getRandomValues = cryptoRef.getRandomValues;
-  const bytes = new Uint8Array(16);
-  if (getRandomValues) {
-    getRandomValues.call(cryptoRef, bytes);
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-  }
-  return '';
-}
 
 const session = computed(() => sessionStore.state);
 const route = useRoute();
@@ -108,11 +100,20 @@ const ucForKind: Record<ImportKind, 'UC-01' | 'UC-02' | 'UC-03' | 'UC-09' | 'UC-
 const fileInput = ref<HTMLInputElement | null>(null);
 const file = ref<File | null>(null);
 const fixtureMetadata = ref<FixtureMetadata | null>(null);
+const sourceName = ref('');
+const sourceReference = ref('');
+const cutoffId = ref('');
+const tabularFile = ref(false);
 const batch = ref<StagedBatch | null>(null);
 const idempotencyKey = ref<string>('');
+// Satu key per kombinasi batch + fingerprint preview agar retry commit dapat replay, bukan commit baru.
+const commitKey = ref<{ scope: string; key: string } | null>(null);
+// Setelah hasil commit tidak pasti atau konflik, status batch wajib diperiksa sebelum commit boleh diulang.
+const commitNeedsRecheck = ref(false);
 const preview = ref<PersistedPreview | null>(null);
 const isLoading = ref(false);
-const busyAction = ref<'stage' | 'validate' | 'read' | 'cancel' | 'commit' | null>(null);
+const busyAction = ref<'stage' | 'validate' | 'read' | 'cancel' | 'commit' | 'recovery' | null>(null);
+const recovery = ref<RecoveryAssessment | null>(null);
 const errorMessage = ref('');
 const unknownPreparation = ref(false);
 const successMessage = ref('');
@@ -120,6 +121,7 @@ const historyItems = ref<ImportHistoryItem[]>([]);
 const historyLoading = ref(false);
 const historyError = ref('');
 const historyLoaded = ref(false);
+const historyRequestId = ref(0);
 
 const warehouse = computed(() => session.value.warehouses.find((item) => item.id === session.value.activeWarehouseId) ?? null);
 const canStage = computed(() =>
@@ -145,6 +147,9 @@ const canCancelBatch = computed(
 const canCommit = computed(() =>
   Boolean(
     batch.value &&
+      batch.value.status !== 'COMMITTED' &&
+      batch.value.status !== 'CANCELLED' &&
+      !commitNeedsRecheck.value &&
       preview.value?.status === 'VALID' &&
       preview.value.commit_enabled &&
       preview.value.fingerprint &&
@@ -178,17 +183,38 @@ const normalizedColumns = computed(() => {
   return [...columns];
 });
 
+function keyForScope(scope: string, store: Map<string, string>): string {
+  const existing = store.get(scope);
+  if (existing) return existing;
+  const key = generateIdempotencyKey();
+  if (key) store.set(scope, key);
+  return key;
+}
+
+const recoveryKeys = new Map<string, string>();
+
+function recoveryKeyFor(batchId: string, action: string): string {
+  return keyForScope(`${batchId}:${action}`, recoveryKeys);
+}
+
 function resetImport() {
   file.value = null;
   fixtureMetadata.value = null;
   idempotencyKey.value = '';
+  commitKey.value = null;
+  commitNeedsRecheck.value = false;
+  recoveryKeys.clear();
   resetResult();
   if (fileInput.value) fileInput.value.value = '';
 }
 
 function resetResult() {
+  historyRequestId.value += 1;
   batch.value = null;
   preview.value = null;
+  recovery.value = null;
+  commitKey.value = null;
+  commitNeedsRecheck.value = false;
   errorMessage.value = '';
   successMessage.value = '';
   unknownPreparation.value = false;
@@ -203,7 +229,15 @@ async function selectFile(event: Event) {
   fixtureMetadata.value = null;
   resetResult();
   idempotencyKey.value = '';
+  tabularFile.value = false;
   if (!selected) return;
+  if (/\.(csv|xlsx)$/i.test(selected.name)) {
+    tabularFile.value = true;
+    if (!sourceName.value) sourceName.value = selected.name;
+    if (!sourceReference.value) sourceReference.value = selected.name.replace(/\.[^.]+$/, '');
+    applyTabularMetadata(false);
+    return;
+  }
   try {
     const parsed: unknown = JSON.parse(await selected.text());
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Bentuk fixture tidak valid.');
@@ -223,13 +257,41 @@ async function selectFile(event: Event) {
   }
 }
 
+// `report` bernilai false saat berkas baru dipilih: pengguna belum sempat mengisi kolom, sehingga
+// kekurangan metadata tidak ditampilkan sebagai galat. Tombol staging tetap nonaktif sampai lengkap.
+function applyTabularMetadata(report = true): boolean {
+  if (!sourceName.value.trim() || !sourceReference.value.trim()) {
+    if (report) errorMessage.value = 'Isi nama sumber dan referensi sintetis untuk berkas CSV/XLSX.';
+    fixtureMetadata.value = null;
+    return false;
+  }
+  if (['STOCK', 'COUNT'].includes(props.kind) && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cutoffId.value.trim())) {
+    if (report) errorMessage.value = 'STOCK/COUNT memerlukan UUID cutoff UJI yang valid.';
+    fixtureMetadata.value = null;
+    return false;
+  }
+  errorMessage.value = '';
+  fixtureMetadata.value = {
+    kind: props.kind,
+    mode: 'UJI',
+    contract_version: 'proposed-0.1',
+    source_name: sourceName.value.trim(),
+    source_reference: sourceReference.value.trim(),
+    ...(cutoffId.value.trim() ? { cutoff_id: cutoffId.value.trim() } : {}),
+  };
+  return true;
+}
+
 function requestError(error: unknown): string {
+  if (error instanceof DOMException && error.name === 'AbortError') {
+    return 'Operasi dibatalkan. Periksa status batch sebelum mencoba lagi; jangan mengulang mutasi secara otomatis.';
+  }
   if (error instanceof ApiClientError) {
     if (error.outcome === 'unknown') return 'Hasil unggah belum dapat dipastikan. Jangan unggah ulang otomatis; batch STAGED mungkin sudah tersimpan. Catat waktu dan hubungi pengelola UJI untuk pemeriksaan.';
     if (error.statusCode === 401) return 'Sesi berakhir. Masuk kembali sebelum melanjutkan.';
     if (error.statusCode === 403) return 'Akses ditolak untuk peran atau gudang pada sesi ini.';
     if (error.statusCode === 404) return 'Batch tidak ditemukan atau bukan milik sesi ini.';
-    if (error.statusCode === 409 && error.code === 'BATCH_STATE_INVALID') return 'Batch tidak dapat dibatalkan pada state saat ini.';
+    if (error.statusCode === 409 && error.code === 'BATCH_STATE_INVALID') return 'Batch tidak berada pada state yang mengizinkan aksi ini; muat ulang status batch sebelum mencoba lagi.';
     if (error.statusCode === 409 || error.statusCode === 410) return 'Preview berubah atau kedaluwarsa. Jalankan validasi ulang jika batch masih tersedia.';
     return `${error.message} (kode ${error.code})`;
   }
@@ -276,6 +338,56 @@ async function stageFixture() {
       ? 'Idempotency conflict: key ini sudah dipakai untuk payload berbeda pada upaya upload yang sama.'
       : requestError(error);
     unknownPreparation.value = error instanceof ApiClientError && error.outcome === 'unknown';
+  } finally {
+    isLoading.value = false;
+    busyAction.value = null;
+  }
+}
+
+async function checkRecovery(force = false): Promise<void> {
+  if (!batch.value || (isLoading.value && !force)) return;
+  isLoading.value = true;
+  busyAction.value = 'recovery';
+  errorMessage.value = '';
+  successMessage.value = '';
+  try {
+    const response = await apiClient.get<RecoveryAssessment>(`/imports/${encodeURIComponent(batch.value.batch_id)}/recovery`, { responseFormat: 'envelope' });
+    recovery.value = response.data;
+    commitNeedsRecheck.value = false;
+    if (response.data.outcome === 'COMMITTED' && batch.value) batch.value = { ...batch.value, status: 'COMMITTED' };
+    successMessage.value = `Keadaan batch: ${response.data.outcome}. ${response.data.reason}`;
+  } catch (error) {
+    recovery.value = null;
+    errorMessage.value = requestError(error);
+  } finally {
+    isLoading.value = false;
+    busyAction.value = null;
+  }
+}
+
+async function recoverBatch(action: 'REVALIDATE' | 'NEW_UPLOAD' | 'VALIDATE' | 'QUERY_STATUS'): Promise<void> {
+  if (!batch.value || !recovery.value || !recovery.value.allowed_actions.includes(action) || isLoading.value) return;
+  const key = recoveryKeyFor(batch.value.batch_id, action);
+  if (!key) {
+    errorMessage.value = 'Idempotency key tidak dapat dibuat dengan secure random; pemulihan dibatalkan.';
+    return;
+  }
+  isLoading.value = true;
+  busyAction.value = 'recovery';
+  errorMessage.value = '';
+  successMessage.value = '';
+  try {
+    await apiClient.post(`/imports/${encodeURIComponent(batch.value.batch_id)}/recovery`, { action }, {
+      responseFormat: 'envelope', headers: { 'Idempotency-Key': key },
+    });
+    const doneMessage = action === 'REVALIDATE'
+      ? 'Validasi ulang berhasil. Baca ulang preview untuk melihat hasil terbaru.'
+      : 'Aksi pemulihan dicatat; tidak ada mutasi otomatis.';
+    await checkRecovery(true);
+    // Pemeriksaan status menimpa pesan; gabungkan agar hasil aksi tetap terlihat.
+    if (!errorMessage.value) successMessage.value = `${doneMessage} ${successMessage.value}`.trim();
+  } catch (error) {
+    errorMessage.value = requestError(error);
   } finally {
     isLoading.value = false;
     busyAction.value = null;
@@ -338,7 +450,12 @@ async function commitBatch() {
   if (!batch.value || !preview.value || !canCommit.value) return;
   const warnings = preview.value.warning_count;
   if (warnings > 0 && !window.confirm(`Preview memiliki ${warnings} peringatan. Lanjutkan commit batch UJI ${batch.value.batch_id}?`)) return;
-  const key = generateIdempotencyKey();
+  const commitScope = `${batch.value.batch_id}:${preview.value.fingerprint}`;
+  if (commitKey.value?.scope !== commitScope) {
+    const generated = generateIdempotencyKey();
+    commitKey.value = generated ? { scope: commitScope, key: generated } : null;
+  }
+  const key = commitKey.value?.key ?? '';
   if (!key) {
     errorMessage.value = 'Idempotency key tidak dapat dibuat dengan secure random; commit dibatalkan.';
     return;
@@ -359,10 +476,23 @@ async function commitBatch() {
       { responseFormat: 'envelope', headers: { 'Idempotency-Key': key } },
     );
     batch.value = { ...batch.value, status: 'COMMITTED' };
+    commitKey.value = null;
     successMessage.value = `Batch UJI ${response.data.batch_id} tercatat COMMITTED (${response.data.committed_count} baris domain).`;
     void loadHistory();
   } catch (error) {
-    errorMessage.value = requestError(error);
+    const unknownOutcome = error instanceof ApiClientError && error.outcome === 'unknown';
+    const conflict = error instanceof ApiClientError && error.statusCode === 409;
+    if (conflict && error.code === 'PREVIEW_CHANGED') {
+      preview.value = null;
+    }
+    // Key hanya dipertahankan bila hasil tidak pasti (replay); kegagalan pasti memakai key baru pada percobaan berikutnya.
+    if (!unknownOutcome) commitKey.value = null;
+    if (unknownOutcome || conflict) commitNeedsRecheck.value = true;
+    errorMessage.value = unknownOutcome
+      ? 'Hasil commit belum dapat dipastikan. Jangan ulangi commit; periksa status batch lewat "Periksa pemulihan" terlebih dahulu.'
+      : conflict
+        ? 'Status batch berubah saat commit (konflik). Periksa status batch lewat "Periksa pemulihan" sebelum mencoba lagi.'
+        : requestError(error);
   } finally {
     isLoading.value = false;
     busyAction.value = null;
@@ -400,18 +530,22 @@ async function loadHistory() {
   }
   historyLoading.value = true;
   historyError.value = '';
+  const requestId = ++historyRequestId.value;
   try {
     const response = await apiClient.get<{ items: ImportHistoryItem[] }>('/imports', {
       params: { kind: props.kind, warehouse_id: warehouse.value.id, limit: 20 },
       responseFormat: 'envelope',
     });
+    if (requestId !== historyRequestId.value) return;
     historyItems.value = Array.isArray(response.data.items) ? response.data.items : [];
     historyLoaded.value = true;
   } catch (error) {
-    historyError.value = requestError(error);
-    historyLoaded.value = false;
+    if (requestId === historyRequestId.value) {
+      historyError.value = requestError(error);
+      historyLoaded.value = false;
+    }
   } finally {
-    historyLoading.value = false;
+    if (requestId === historyRequestId.value) historyLoading.value = false;
   }
 }
 
@@ -439,7 +573,7 @@ function formatValue(value: unknown): string {
             {{ pageTitle }}
           </h2>
           <p class="mt-1 max-w-3xl text-sm text-siris-muted">
-            Unggah fixture {{ kindLabel[props.kind] }} sintetis, simpan sebagai staging, lalu jalankan validasi dan baca ulang preview tersimpan. CSV/XLSX mitra belum didukung.
+            Unggah berkas UJI {{ kindLabel[props.kind] }} (JSON, CSV, atau XLSX), simpan sebagai staging, lalu jalankan validasi dan baca ulang preview tersimpan.
           </p>
         </div>
         <div class="rounded border border-siris-border bg-siris-canvas px-3 py-2 text-sm">
@@ -453,17 +587,17 @@ function formatValue(value: unknown): string {
           :for="inputId"
           class="block text-sm font-medium text-siris-ink"
         >
-          Fixture {{ props.kind }} JSON UJI
+          Berkas UJI {{ props.kind }} (JSON / CSV / XLSX)
           <input
             :id="inputId"
             ref="fileInput"
             type="file"
-            accept="application/json,.json"
+            accept="application/json,.json,text/csv,.csv,.xlsx"
             class="mt-2 block min-h-11 w-full rounded border border-siris-border bg-siris-card p-2 text-sm file:mr-3 file:min-h-8 file:rounded file:border-0 file:bg-siris-canvas file:px-3 file:text-sm"
             :disabled="isLoading || unknownPreparation"
             @change="selectFile"
           >
-          <span class="mt-1 block text-xs font-normal text-siris-muted">Metadata dibaca untuk mengirim kontrak; backend tetap mengurai dan memvalidasi seluruh file.</span>
+          <span class="mt-1 block text-xs font-normal text-siris-muted">JSON adalah fixture normalized UJI. CSV/XLSX memakai header CANDIDATE dan metadata di bawah; backend tetap mengurai dan memvalidasi seluruh berkas.</span>
         </label>
         <button
           type="button"
@@ -481,6 +615,42 @@ function formatValue(value: unknown): string {
           />
           {{ busyAction === 'stage' ? 'Menyimpan staging…' : 'Simpan ke staging UJI' }}
         </button>
+      </div>
+
+      <div
+        v-if="tabularFile"
+        class="grid gap-3 rounded border border-siris-border bg-siris-canvas p-4 text-sm sm:grid-cols-3"
+      >
+        <label class="block">
+          <span class="text-xs text-siris-muted">Nama sumber UJI</span>
+          <input
+            v-model="sourceName"
+            type="text"
+            class="mt-1 block min-h-10 w-full rounded border border-siris-border bg-siris-card p-2"
+            @input="applyTabularMetadata(true)"
+          >
+        </label>
+        <label class="block">
+          <span class="text-xs text-siris-muted">Referensi sintetis</span>
+          <input
+            v-model="sourceReference"
+            type="text"
+            class="mt-1 block min-h-10 w-full rounded border border-siris-border bg-siris-card p-2"
+            @input="applyTabularMetadata(true)"
+          >
+        </label>
+        <label
+          v-if="['STOCK', 'COUNT'].includes(props.kind)"
+          class="block"
+        >
+          <span class="text-xs text-siris-muted">UUID cutoff UJI</span>
+          <input
+            v-model="cutoffId"
+            type="text"
+            class="mt-1 block min-h-10 w-full rounded border border-siris-border bg-siris-card p-2"
+            @input="applyTabularMetadata(true)"
+          >
+        </label>
       </div>
 
       <dl
@@ -548,6 +718,30 @@ function formatValue(value: unknown): string {
         >
           <span v-if="busyAction === 'validate'">Memvalidasi…</span><span v-else-if="busyAction === 'read'">Membaca preview…</span><span v-else>Validasi dan baca preview</span>
         </button>
+        <button
+          type="button"
+          class="min-h-11 rounded border border-siris-border px-4 py-2 text-sm font-semibold text-siris-ink disabled:opacity-50"
+          :disabled="isLoading || !canManageBatch"
+          @click="() => checkRecovery()"
+        >
+          {{ busyAction === 'recovery' ? 'Memeriksa…' : 'Periksa pemulihan' }}
+        </button>
+        <button
+          v-if="recovery && recovery.allowed_actions.includes('REVALIDATE')"
+          type="button"
+          class="min-h-11 rounded border border-siris-primary px-4 py-2 text-sm font-semibold text-siris-primary disabled:opacity-50"
+          :disabled="isLoading"
+          @click="recoverBatch('REVALIDATE')"
+        >
+          Pulihkan dengan validasi ulang
+        </button>
+        <p
+          v-if="recovery && recovery.outcome === 'UNKNOWN'"
+          role="alert"
+          class="w-full text-sm text-siris-warning"
+        >
+          Hasil mutasi sebelumnya belum dipastikan. Sistem tidak mengulang otomatis; periksa status batch terlebih dahulu.
+        </p>
         <button
           v-if="canCancelBatch"
           type="button"
@@ -881,7 +1075,7 @@ function formatValue(value: unknown): string {
           Commit batch UJI
         </button>
         <p class="text-xs text-siris-muted">
-          Commit: {{ preview.commit_enabled ? 'tersedia' : 'dinonaktifkan' }}. Commit menulis domain UJI,
+          Commit: {{ batch?.status === 'COMMITTED' ? 'selesai (COMMITTED)' : preview.commit_enabled ? 'tersedia' : 'dinonaktifkan' }}. Commit menulis domain UJI,
           mengubah status batch menjadi COMMITTED, dan mencatat audit append-only.
         </p>
       </div>

@@ -24,6 +24,15 @@ describe('Environment Configuration Validation Tests', () => {
     expect(loaded.SIRIS_UJI_PREVIEW_TTL_SECONDS).toBe(0);
   });
 
+  it('memperlakukan variabel kosong dari salinan .env.example sebagai tidak diisi', () => {
+    const loaded = loadEnv({ PORT: '', LOG_LEVEL: '', APP_TIMEZONE: '', DATABASE_URL: '' });
+
+    expect(loaded.PORT).toBe(3001);
+    expect(loaded.LOG_LEVEL).toBe('info');
+    expect(loaded.APP_TIMEZONE).toBe('Asia/Jakarta');
+    expect(loaded.DATABASE_URL).toBe('');
+  });
+
   it('Harus menolak konfigurasi PORT yang tidak valid', () => {
     expect(() => {
       loadEnv({ PORT: 'invalid-port' });

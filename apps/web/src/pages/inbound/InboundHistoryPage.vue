@@ -40,6 +40,7 @@ interface HistoryItem {
 const remoteHistory = ref<InboundHistory | null>(null);
 const loading = ref(false);
 const error = ref('');
+const truncated = ref(false);
 const warehouseId = computed(() => sessionStore.state.activeWarehouseId);
 
 function messageFor(cause: unknown): string {
@@ -68,6 +69,7 @@ async function load() {
       items.push(...response.data.items);
       cursor = response.data.next_cursor;
     } while (cursor && items.length < 500);
+    truncated.value = Boolean(cursor);
 
     const expectedByRef = new Map<string, ExpectedInput>();
     for (const item of items) {
@@ -159,6 +161,15 @@ const entry = computed(() => history.value.entries.find((item) => item.sourceRef
     >
       {{ error }}
     </p>
+
+    <AlertBanner
+      v-if="truncated"
+      variant="warning"
+      title="Riwayat dipotong"
+    >
+      Hanya 500 event pertama yang dimuat; masih ada data berikutnya yang tidak ditampilkan.
+      Persempit data atau hubungi pengelola UJI bila referensi yang dicari tidak muncul.
+    </AlertBanner>
 
     <AlertBanner
       v-if="history.orphanEvents.length > 0"

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { AlertCircle, GitCompare, LoaderCircle } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
+import { generateIdempotencyKey } from '../../shared/api/idempotency';
 import { sessionStore } from '../../shared/session/session-context';
 import { canPerformAction } from '../../shared/access/access-matrix';
 
@@ -54,6 +55,7 @@ const selectedCountId = ref('');
 const optionsLoading = ref(false);
 const creating = ref(false);
 const createMessage = ref('');
+const createKey = ref<{ scope: string; key: string } | null>(null);
 const historyLoading = ref(false);
 const history = ref<RunSummary[]>([]);
 const selectedRun = ref<RunDetail | null>(null);
@@ -94,13 +96,26 @@ async function createRun() {
   creating.value = true;
   createMessage.value = '';
   try {
+    // Satu kunci per eksekusi logis (snapshot + sesi hitung): retry setelah gagal memakai kunci yang sama
+    // sehingga server melakukan replay, bukan membuat run ganda. Kunci dilepas setelah berhasil.
+    const scope = `${selectedSnapshotId.value}:${selectedCountId.value}`;
+    if (createKey.value?.scope !== scope) {
+      const generated = generateIdempotencyKey();
+      createKey.value = generated ? { scope, key: generated } : null;
+    }
+    if (!createKey.value) {
+      createMessage.value = 'Idempotency key tidak dapat dibuat dengan secure random; eksekusi dibatalkan.';
+      creating.value = false;
+      return;
+    }
     const response = await apiClient.post<{ run_id: string; replayed?: boolean }>('/inventory/reconciliations', {
       stock_snapshot_id: selectedSnapshotId.value,
       count_session_id: selectedCountId.value,
     }, {
-      headers: { 'Idempotency-Key': crypto.randomUUID() },
+      headers: { 'Idempotency-Key': createKey.value.key },
       responseFormat: 'envelope',
     });
+    createKey.value = null;
     createMessage.value = response.data.replayed
       ? `Run rekonsiliasi ${response.data.run_id} sudah tersimpan (replay).`
       : `Run rekonsiliasi ${response.data.run_id} tersimpan.`;
@@ -197,7 +212,7 @@ async function loadPreview() {
         <div>
           <div class="flex items-center gap-2">
             <span class="rounded bg-siris-info-bg px-2 py-0.5 text-xs font-bold text-siris-info">UC-12</span>
-            <span class="rounded border border-siris-border-strong bg-siris-canvas px-2 py-0.5 text-xs font-semibold text-siris-ink">Hanya lihat (UJI)</span>
+            <span class="rounded border border-siris-border-strong bg-siris-canvas px-2 py-0.5 text-xs font-semibold text-siris-ink">Pratinjau + eksekusi tersimpan (UJI)</span>
             <span class="rounded border border-siris-warning bg-siris-warning-bg px-2 py-0.5 text-xs font-semibold text-siris-warning">PROPOSED</span>
           </div>
           <h2 class="mt-3 text-xl font-semibold text-siris-ink">
@@ -205,8 +220,8 @@ async function loadPreview() {
           </h2>
           <p class="mt-1 max-w-3xl text-sm text-siris-muted">
             Membandingkan satu snapshot stok sistem dengan satu sesi hitung fisik pada cutoff yang sama.
-            Pratinjau ini dimuat on-demand dari fixture UJI, tidak menyimpan run, dan tidak memilih
-            latest run. Halaman ini hanya lihat; eksekusi rekonsiliasi belum disetujui.
+            Pratinjau ini dimuat on-demand dari data UJI dan tidak memilih latest run. Eksekusi tersimpan
+            pada bagian berikutnya menulis run, line, dan jejak audit UJI; data ACTUAL tetap nonaktif.
           </p>
         </div>
         <button
@@ -240,7 +255,7 @@ async function loadPreview() {
         role="status"
         class="rounded border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
       >
-        Belum ada hasil. Muat pratinjau untuk melihat perbandingan pada fixture UJI.
+        Belum ada hasil. Muat pratinjau untuk melihat perbandingan pada data UJI.
       </p>
 
       <template v-if="data">

@@ -41,4 +41,16 @@ describe('Halaman placeholder yang tersambung ke API', () => {
     expect(wrapper.text()).toContain('Akses ditolak');
     expect(wrapper.text()).not.toContain('NOTIF-1');
   });
+  it('memberi label header yang terbaca, tanggal lokal, dan area gulir agar tabel tidak terpotong', async () => {
+    harness.get.mockResolvedValue({ data: { items: [{
+      notification_id: 'NOTIF-1', inbound_id: 'in-1', created_at: '2026-12-13T10:49:36.552Z', kolom_baru_id: 'x',
+    }] } });
+    const wrapper = mount(ApiBackedListPage);
+    await flushPromises();
+    const headers = wrapper.findAll('th').map((header) => header.text());
+    expect(headers).toEqual(['ID notifikasi', 'ID inbound', 'Dibuat pada', 'Kolom baru ID']);
+    expect(wrapper.find('div.overflow-x-auto table').exists()).toBe(true);
+    expect(wrapper.find('[role="region"]').attributes('tabindex')).toBe('0');
+    expect(wrapper.text()).not.toContain('2026-12-13T10:49:36.552Z');
+  });
 });

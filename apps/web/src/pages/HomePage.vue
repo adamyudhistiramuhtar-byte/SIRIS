@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, type Component } from 'vue';
 import {
   FileSpreadsheet,
   Boxes,
@@ -11,7 +11,17 @@ import {
 import { canViewPage } from '../shared/access/access-matrix';
 import { sessionStore } from '../shared/session/session-context';
 
-const allQuickTasks = [
+interface QuickTask {
+  title: string;
+  description: string;
+  path: string;
+  icon: Component;
+  badge: string;
+  /** Menyembunyikan pintasan yang halamannya belum siap; jangan diset untuk halaman tersedia. */
+  available?: boolean;
+}
+
+const allQuickTasks: QuickTask[] = [
   {
     title: 'Impor Referensi Inbound',
     description: 'Unggah file referensi PO/Inbound EXPECTED dari Erasoft.',
@@ -28,11 +38,10 @@ const allQuickTasks = [
   },
   {
     title: 'Pemeriksaan Exception Inbound',
-    description: 'Tinjau delivery delay dan quantity mismatch supplier.',
+    description: 'Tinjau delivery delay, quantity mismatch, dan overdue terbuka dari data UJI.',
     path: '/inbound/exceptions',
     icon: Clock,
     badge: 'UC-04',
-    available: false,
   },
   {
     title: 'Rekonsiliasi Fisik vs Sistem',

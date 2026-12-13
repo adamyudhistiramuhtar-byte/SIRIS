@@ -20,9 +20,16 @@ export function errorHandler(
   err: Error,
   req: Request,
   res: Response,
-  _next: NextFunction,
+  next: NextFunction,
 ): void {
   const correlationId = req.correlationId || '00000000-0000-0000-0000-000000000000';
+
+  // ERR-01: bila header sudah terkirim, jangan menulis envelope kedua.
+  // Express akan menutup koneksi dan meneruskan error ke handler bawaan.
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
 
   if (err instanceof AppError) {
     const payload: ApiErrorResponse = {

@@ -30,6 +30,12 @@ function decodeXml(value: string): string {
     .replace(/&amp;/g, '&');
 }
 
+const MAX_ZIP_ENTRIES = 100;
+const MAX_ENTRY_UNCOMPRESSED_BYTES = 16 * 1024 * 1024;
+const MAX_TOTAL_UNCOMPRESSED_BYTES = 32 * 1024 * 1024;
+const MAX_TABULAR_ROWS = Number(process.env.IMPORT_MAX_ROWS ?? 10_000);
+const MAX_TABULAR_COLUMNS = Number(process.env.IMPORT_MAX_COLUMNS ?? 100);
+
 function parseCsv(bytes: Buffer): string[][] {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^\uFEFF/, '');
   if (text.includes('\0')) throw new StageError('INVALID_FILE');
@@ -45,42 +51,73 @@ function parseCsv(bytes: Buffer): string[][] {
         else quoted = false;
       } else field += char;
     } else if (char === '"') quoted = true;
-    else if (char === ',') { row.push(field); field = ''; }
-    else if (char === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
-    else if (char !== '\r') field += char;
+    else if (char === ',') {
+      row.push(field);
+      field = '';
+      if (row.length > MAX_TABULAR_COLUMNS) throw new StageError('INVALID_FILE');
+    } else if (char === '\n') {
+      row.push(field);
+      if (row.length > MAX_TABULAR_COLUMNS) throw new StageError('INVALID_FILE');
+      rows.push(row);
+      if (rows.length > MAX_TABULAR_ROWS + 1) throw new StageError('INVALID_FILE');
+      row = [];
+      field = '';
+    } else if (char !== '\r') field += char;
   }
   if (quoted) throw new StageError('INVALID_FILE');
-  if (field || row.length) { row.push(field); rows.push(row); }
+  if (field || row.length) {
+    row.push(field);
+    if (row.length > MAX_TABULAR_COLUMNS) throw new StageError('INVALID_FILE');
+    rows.push(row);
+    if (rows.length > MAX_TABULAR_ROWS + 1) throw new StageError('INVALID_FILE');
+  }
   return rows.filter((item) => item.some((cell) => cell.trim() !== ''));
 }
 
 function zipEntries(bytes: Buffer): Map<string, Buffer> {
+  if (bytes.length < 22 || bytes.readUInt32LE(0) !== 0x04034b50) {
+    throw new StageError('INVALID_FILE');
+  }
   let eocd = -1;
   for (let index = bytes.length - 22; index >= 0; index -= 1) {
     if (bytes.readUInt32LE(index) === 0x06054b50) { eocd = index; break; }
   }
   if (eocd < 0) throw new StageError('INVALID_FILE');
   const count = bytes.readUInt16LE(eocd + 10);
+  if (count === 0 || count > MAX_ZIP_ENTRIES) throw new StageError('INVALID_FILE');
   let pointer = bytes.readUInt32LE(eocd + 16);
+  let totalSize = 0;
   const entries = new Map<string, Buffer>();
   for (let item = 0; item < count; item += 1) {
-    if (bytes.readUInt32LE(pointer) !== 0x02014b50) throw new StageError('INVALID_FILE');
+    if (pointer + 46 > bytes.length || bytes.readUInt32LE(pointer) !== 0x02014b50) throw new StageError('INVALID_FILE');
     const method = bytes.readUInt16LE(pointer + 10);
     const compressedSize = bytes.readUInt32LE(pointer + 20);
+    const uncompressedSize = bytes.readUInt32LE(pointer + 24);
+    if (uncompressedSize > MAX_ENTRY_UNCOMPRESSED_BYTES) throw new StageError('INVALID_FILE');
     const nameLength = bytes.readUInt16LE(pointer + 28);
     const extraLength = bytes.readUInt16LE(pointer + 30);
     const commentLength = bytes.readUInt16LE(pointer + 32);
     const localOffset = bytes.readUInt32LE(pointer + 42);
     const name = bytes.subarray(pointer + 46, pointer + 46 + nameLength).toString('utf8');
-    if (bytes.readUInt32LE(localOffset) !== 0x04034b50) throw new StageError('INVALID_FILE');
+    if (localOffset + 30 > bytes.length || bytes.readUInt32LE(localOffset) !== 0x04034b50) throw new StageError('INVALID_FILE');
     const localNameLength = bytes.readUInt16LE(localOffset + 26);
     const localExtraLength = bytes.readUInt16LE(localOffset + 28);
     const start = localOffset + 30 + localNameLength + localExtraLength;
+    if (start + compressedSize > bytes.length) throw new StageError('INVALID_FILE');
     const raw = bytes.subarray(start, start + compressedSize);
     let content: Buffer;
-    try { content = method === 8 ? inflateRawSync(raw) : method === 0 ? Buffer.from(raw) : Buffer.alloc(0); }
-    catch { throw new StageError('INVALID_FILE'); }
+    try {
+      content = method === 8
+        ? inflateRawSync(raw, { maxOutputLength: MAX_ENTRY_UNCOMPRESSED_BYTES })
+        : method === 0
+          ? Buffer.from(raw)
+          : Buffer.alloc(0);
+    } catch {
+      throw new StageError('INVALID_FILE');
+    }
     if (method !== 0 && method !== 8) throw new StageError('INVALID_FILE');
+    totalSize += content.length;
+    if (totalSize > MAX_TOTAL_UNCOMPRESSED_BYTES) throw new StageError('INVALID_FILE');
     entries.set(name, content);
     pointer += 46 + nameLength + extraLength + commentLength;
   }
