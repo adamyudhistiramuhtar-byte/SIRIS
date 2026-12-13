@@ -277,13 +277,19 @@ describe('SRS-70 AC-b: file evidence tidak sah ditolak tanpa sisa', () => {
     expect(await storedFiles()).toEqual([]);
   });
 
-  // TEMUAN SRS70-01: penolakan isi file dari preparePrivateEvidence dilempar sebagai Error biasa,
-  // sehingga klien menerima 500 INTERNAL_SERVER_ERROR, bukan penolakan 4xx seperti tipe file
-  // tidak diizinkan (422 INVALID_FILE) di route yang sama. Kode produksi tidak diubah.
-  it.fails('signature tidak sesuai ditolak dengan status 4xx, bukan 500', async () => {
+  // TEMUAN SRS70-01 (diperbaiki): isi file yang tidak cocok dengan tipenya dijawab 422 INVALID_FILE,
+  // kode yang sama dengan penolakan tipe file di route ini, dan tetap tanpa sisa data atau file.
+  it('signature tidak sesuai ditolak 422 INVALID_FILE, bukan 500', async () => {
     const response = await upload(SESSIONS.warehouseA, { bytes: Buffer.from('%PDF-1.4\n%uji\n'), contentType: 'image/png' });
 
-    expect(response.status).toBeLessThan(500);
+    expect(response.status).toBe(422);
+    expect(response.body.error.code).toBe('INVALID_FILE');
+    expect(db.evidence).toHaveLength(0);
+    expect(db.keys).toHaveLength(0);
+    expect(await storedFiles()).toEqual([]);
+    expect(db.audit).toEqual([
+      { action: 'evidence.create', outcome: 'FAILURE', context_safe: { stock_line_id: LINE_A } },
+    ]);
   });
 });
 
@@ -369,14 +375,26 @@ describe('SRS-70 AC-f: audit tanpa data sensitif', () => {
     expect(JSON.stringify(db.audit)).not.toContain(seeded.hash);
   });
 
-  // TEMUAN SRS70-02: route evidence tidak menulis audit untuk penolakan apa pun (scope, role,
-  // ACTUAL, file tidak sah). Transaksi di-rollback dan tidak ada audit terpisah seperti pola
-  // DENIED/FAILURE di commit impor. AC SRS-70 meminta denial dan audit terbukti. Kode produksi
-  // tidak diubah.
-  it.fails('penolakan unggah lintas gudang menulis audit evidence.create DENIED atau FAILURE', async () => {
+  // TEMUAN SRS70-02 (diperbaiki): penolakan unggah di route evidence dicatat sebagai audit DENIED
+  // pada transaksi terpisah, dengan konteks yang hanya memuat referensi baris stok.
+  it('penolakan unggah lintas gudang menulis audit evidence.create DENIED tanpa data sensitif', async () => {
     const response = await upload(SESSIONS.warehouseA, { line: LINE_B });
 
     expect(response.status).toBe(403);
-    expect(db.audit.filter((row) => row.action === 'evidence.create' && row.outcome !== 'SUCCESS')).toHaveLength(1);
+    expect(db.audit).toEqual([
+      { action: 'evidence.create', outcome: 'DENIED', context_safe: { stock_line_id: LINE_B } },
+    ]);
+    const auditText = JSON.stringify(db.audit);
+    expect(auditText).not.toContain('UJI-bukti');
+    expect(auditText).not.toMatch(/private_storage_key|file_hash|file_name/);
+  });
+
+  it('penolakan unggah ke baris ACTUAL juga menulis audit DENIED', async () => {
+    const response = await upload(SESSIONS.warehouseA, { line: LINE_ACTUAL });
+
+    expect(response.status).toBe(403);
+    expect(db.audit).toEqual([
+      { action: 'evidence.create', outcome: 'DENIED', context_safe: { stock_line_id: LINE_ACTUAL } },
+    ]);
   });
 });

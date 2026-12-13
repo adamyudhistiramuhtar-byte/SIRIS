@@ -6,7 +6,7 @@ import formidable, { type File, type Files } from 'formidable';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import { isUseCaseRoleAllowed } from '../../auth/auth.middleware.js';
-import { appendAuditEvent } from '../../audit/audit.repository.js';
+import { appendAuditEvent, recordAuditEvent, type AuditReasonCode } from '../../audit/audit.repository.js';
 import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../../errors/app-error.js';
 import { checkEvidenceUploadAccess } from './evidence-policy.js';
 import { preparePrivateEvidence } from './prepare-private-evidence.js';
@@ -60,6 +60,15 @@ interface EvidenceMeta {
   private_storage_key: string;
 }
 
+/** Penolakan unggah yang wajib diaudit; konteks hanya memuat referensi baris stok, tanpa isi atau nama file. */
+interface EvidenceRejection {
+  warehouseId: string;
+  outcome: 'DENIED' | 'FAILURE';
+  reasonCode: AuditReasonCode;
+}
+
+const INVALID_CONTENT_ERRORS = new Set(['INVALID_FILE', 'LIMIT_EXCEEDED']);
+
 function metadata(row: EvidenceMeta) {
   return {
     evidence_id: row.id, stock_line_id: row.stock_line_id, file_name: row.file_name,
@@ -88,6 +97,7 @@ export function createEvidenceRouter(dependencies: EvidenceRouterDependencies) {
       const pool = dependencies.getPool();
       const client = await pool.connect();
       let storedKey: string | null = null;
+      let rejection: EvidenceRejection | null = null;
       try {
         await client.query('BEGIN');
         await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
@@ -124,7 +134,10 @@ export function createEvidenceRouter(dependencies: EvidenceRouterDependencies) {
         );
         const row = line.rows[0];
         if (!row) throw new NotFoundError('Baris stok UJI tidak ditemukan.');
-        if (row.mode !== 'UJI') throw new ForbiddenError();
+        if (row.mode !== 'UJI') {
+          rejection = { warehouseId: row.warehouse_id, outcome: 'DENIED', reasonCode: 'MODE_NOT_ENABLED' };
+          throw new ForbiddenError();
+        }
         const evidenceActor = {
           id: sessionActor.accountId, role: sessionActor.role,
           warehouse_ids: sessionActor.warehouses.map((w) => w.id),
@@ -134,7 +147,10 @@ export function createEvidenceRouter(dependencies: EvidenceRouterDependencies) {
           { warehouse_id: row.warehouse_id, mode: 'UJI', stock_snapshot_id: row.snapshot_id },
           true,
         );
-        if (!access.ok) throw new ForbiddenError();
+        if (!access.ok) {
+          rejection = { warehouseId: row.warehouse_id, outcome: 'DENIED', reasonCode: 'ACCESS_DENIED' };
+          throw new ForbiddenError();
+        }
 
         const saved = await preparePrivateEvidence({
           actor: evidenceActor,
@@ -144,6 +160,14 @@ export function createEvidenceRouter(dependencies: EvidenceRouterDependencies) {
           content: (async function* () { yield bytes; })(),
           storage: dependencies.storage,
           onCleanupFailure: () => undefined,
+        }).catch((error: unknown) => {
+          // TEMUAN SRS70-01: isi file yang tidak cocok dengan tipenya adalah penolakan klien (4xx),
+          // memakai kode yang sama dengan penolakan tipe file di route ini.
+          if (error instanceof Error && INVALID_CONTENT_ERRORS.has(error.message)) {
+            rejection = { warehouseId: row.warehouse_id, outcome: 'FAILURE', reasonCode: 'INVALID_FILE' };
+            throw new AppError(422, 'INVALID_FILE', 'Isi file evidence tidak sesuai tipe yang diizinkan.');
+          }
+          throw error;
         });
         storedKey = saved.key;
         const inserted = await client.query<EvidenceMeta>(
@@ -169,6 +193,15 @@ export function createEvidenceRouter(dependencies: EvidenceRouterDependencies) {
       } catch (error) {
         await client.query('ROLLBACK').catch(() => undefined);
         if (storedKey) await dependencies.storage.remove(storedKey).catch(() => undefined);
+        // TEMUAN SRS70-02: penolakan dicatat pada transaksi terpisah agar tidak ikut di-rollback.
+        const rejected = rejection as EvidenceRejection | null;
+        if (rejected) {
+          await recordAuditEvent(pool, {
+            actorId: sessionActor.accountId, warehouseId: rejected.warehouseId, mode: 'UJI', batchId: null,
+            action: 'evidence.create', outcome: rejected.outcome, correlationId: req.correlationId,
+            reasonCode: rejected.reasonCode, contextSafe: { stock_line_id: upload.stockLineId },
+          }).catch(() => undefined);
+        }
         throw error;
       } finally {
         client.release();
