@@ -20,7 +20,7 @@ Status keseluruhan: **SPRINT4_PARTIAL — carry-over ke Sprint 5**
 | Base branch PR #86 | `develop` @ `19ed06a5eb7d04f32e832d81ae1e0a4cc3801a8d` |
 | Branch kerja aktif | `feature/adam-sprint4-final-completion` |
 | HEAD PR #86 (terpublikasi) | `320250c52e5007ac5a85db7595e89a6b1f9d7c84` |
-| HEAD lokal tip sesi ini | `6e5e343` (lihat `git log -1` untuk SHA penuh) |
+| HEAD lokal tip sesi ini | `git log -1` (komit fungsi terakhir `6e5e343`; komit berikutnya hanya dokumen) |
 | PR #77 (merged) | head `614f103db518bcad8f8d38c511fe832ae40f6406` |
 | Working tree | bersih; seluruh perubahan sesi ini dikomit lokal |
 
