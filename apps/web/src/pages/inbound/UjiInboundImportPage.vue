@@ -1096,7 +1096,7 @@ function formatValue(value: unknown): string {
           Commit batch UJI
         </button>
         <p class="text-xs text-siris-muted">
-          Commit: {{ preview.commit_enabled ? 'tersedia' : 'dinonaktifkan' }}. Commit menulis domain UJI,
+          Commit: {{ batch?.status === 'COMMITTED' ? 'selesai (COMMITTED)' : preview.commit_enabled ? 'tersedia' : 'dinonaktifkan' }}. Commit menulis domain UJI,
           mengubah status batch menjadi COMMITTED, dan mencatat audit append-only.
         </p>
       </div>

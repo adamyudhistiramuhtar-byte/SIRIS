@@ -479,6 +479,8 @@ describe('UjiInboundImportPage', () => {
 
     expect(post).toHaveBeenCalledTimes(3);
     expect(wrapper.text()).toContain('COMMITTED');
+    expect(wrapper.text()).not.toContain('Commit: tersedia');
+    expect(wrapper.text()).toContain('Commit: selesai (COMMITTED)');
     expect(wrapper.findAll('button').find((item) => item.text().includes('Commit batch UJI'))).toBeUndefined();
     wrapper.unmount();
   });
