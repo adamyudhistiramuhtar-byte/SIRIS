@@ -39,9 +39,9 @@ Berkas `tests/integration/srs59-pvt.postgres.test.ts` (opt-in `SIRIS_RUN_PG_IMPO
 
 | PVT | Jenis | Observasi di run #256 | Verdict oracle |
 | --- | --- | --- | --- |
-| PVT-03 | EXPECTED | Batch kedua identik: 409 `STATE_CONFLICT`, domain tidak bertambah, batch tetap VALIDATED, audit FAILURE | **FAIL**: "batch identik tidak dikenali sebagai hasil lama". Matriks meminta `DUPLICATE_SOURCE` atau hasil lama dikenali; develop menolak saat commit dengan `STATE_CONFLICT`. Selisih perilaku, kode tidak diubah. Klasifikasi: perilaku memenuhi AC konflik tidak menambah domain; yang berbeda hanya kode galat dibanding ekspektasi matriks |
-| PVT-03 | COMMITMENT | Sama seperti EXPECTED | **FAIL**, alasan sama |
-| PVT-03 | RECEIVING | Sama seperti EXPECTED | **FAIL**, alasan sama |
+| PVT-03 | EXPECTED | Kontrak BR-IMP-04 (klarifikasi 13 Des 2026, disampaikan Adam kepada Amel, menunggu konfirmasi tertulis): batch kedua identik ditolak 409 `STATE_CONFLICT` dengan body `duplicate: true` dan `existing_batch_id` batch pertama (hanya bila dalam cakupan akses pemanggil), domain tidak bertambah, batch tetap VALIDATED, audit FAILURE | Run #256: **FAIL** ("batch identik tidak dikenali sebagai hasil lama"). Diperbaiki di cabang ini (jalur 23505 di penulis domain); status baru menunggu run CI berikutnya, lihat bagian Bukti CI |
+| PVT-03 | COMMITMENT | Sama seperti EXPECTED | Sama seperti EXPECTED |
+| PVT-03 | RECEIVING | Batch kedua identik ditolak 409 `STATE_CONFLICT`, domain tidak bertambah, batch tetap VALIDATED, audit FAILURE | Run #256: **FAIL**, alasan sama. Tetap: batch kedua ditolak lebih dulu oleh pengecekan "inbound sudah ditutup" (OD-06) sebelum INSERT, sehingga jalur 23505 tidak tercapai dan body tidak memuat penanda duplikasi. Perilaku itu tidak diubah |
 | PVT-04 | EXPECTED | TTL 5 detik lewat env: commit sebelum TTL 200; commit setelah TTL 410 `PREVIEW_EXPIRED` tanpa domain, batch tetap VALIDATED | **FAIL**: "tidak ada percobaan tepat pada batas TTL". Syarat ini tidak dapat dibuat dari luar karena jam yang dipakai jam database; syarat sebelum/sesudah TTL terpenuhi. Batas tepat TTL dicatat NOT RUN. Klasifikasi: sebelum TTL 200 dan sesudah TTL 410 tanpa domain; FAIL hanya karena syarat percobaan tepat di batas TTL tidak dapat dibuat (jam database), keterbatasan uji bukan kegagalan perilaku |
 | PVT-11 | EXPECTED | Fault setelah INSERT pertama: domain tidak bertambah, batch tetap VALIDATED, audit FAILURE, tanpa SUCCESS | **PASS** (run #256, `28a7b84`) |
 | PVT-11 | COMMITMENT | Sama | **PASS** (run #256, `28a7b84`) |
@@ -91,7 +91,7 @@ Matriks `database/fixtures/uji/srs59-integrity-cases.proposed-0.1.json` tidak di
 | STOCK | Hanya duplikat dalam satu file; UNIQUE `stock_snapshots` per batch | SOURCE REQUIRED: sah tidaknya beberapa snapshot per cutoff masih OPEN DECISION (OD-05/OD-06, dokumen SRS-38 §8) |
 | COUNT | Hanya duplikat dalam satu file; UNIQUE `count_sessions` per batch | BLOCKED: PMD-08 (business key COUNT belum disetujui) |
 
-Untuk EXPECTED, COMMITMENT, dan RECEIVING, kode yang diharapkan matriks (`DUPLICATE_SOURCE`) berbeda dari perilaku develop (`STATE_CONFLICT` saat commit). Selisih ini dicatat untuk keputusan dan tidak diubah di sini.
+Untuk EXPECTED, COMMITMENT, dan RECEIVING, kode yang diharapkan matriks (`DUPLICATE_SOURCE`) berbeda dari perilaku develop (`STATE_CONFLICT` saat commit). Klarifikasi BR-IMP-04 (13 Des 2026) menetapkan kode tetap `STATE_CONFLICT` dengan penanda `duplicate: true` dan `existing_batch_id`. Ekspektasi `DUPLICATE_SOURCE` di fixture `database/fixtures/uji/srs59-integrity-cases.proposed-0.1.json` sudah usang; fixture tidak diubah di cabang ini dan akan diselaraskan nanti setelah ada izin mengubah fixture. Cakupan akses untuk `existing_batch_id` mengikuti otorisasi batch di repo (`findOwnedBatch`): batch lama dibuat oleh aktor yang sama, gudangnya termasuk penugasan aktor, dan jenisnya sama.
 
 ## Lingkup usulan "dinyatakan selesai" untuk Sprint 5
 

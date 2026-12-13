@@ -241,3 +241,104 @@ describe('SRS-59 nama komponen support STOCK', () => {
     expect(support[0]?.values).toEqual(['snap-1', component, JSON.stringify({ value: 'nilai' }), 'sr-1']);
   });
 });
+
+describe('Domain writers UJI: duplikasi BR-IMP-04 pada jalur 23505', () => {
+  const OLD_BATCH = '30000000-0000-4000-8000-0000000000aa';
+
+  function uniqueViolation(): Error {
+    return Object.assign(new Error('duplicate key value violates unique constraint "uq_inbound_references_source"'), { code: '23505' });
+  }
+
+  function expectedDuplicate(lookupRows: unknown[]) {
+    const fake = fakeClient(({ sql }) => {
+      if (is(sql, 'FROM staging_rows s') || is(sql, 'JOIN staging_rows')) return rows(lookupRows);
+      if (is(sql, 'FROM staging_rows')) {
+        return rows([{
+          id: 'sr-1',
+          normalized: {
+            source_ref: 'UJI-IN-1', material_code: 'UJI-MAT-01', supplier_code: 'UJI-SUP-01',
+            uom: 'KG', requested_date: '2026-12-12', expected_quantity: '10.000000',
+          },
+        }]);
+      }
+      if (is(sql, 'FROM materials')) return rows([{ id: 'mat-1' }]);
+      if (is(sql, 'FROM suppliers')) return rows([{ id: 'sup-1' }]);
+      if (is(sql, 'INSERT INTO inbound_references')) throw uniqueViolation();
+      return undefined;
+    });
+    return fake;
+  }
+
+  it('batch lama dalam cakupan akses: 409 STATE_CONFLICT dengan duplicate dan existing_batch_id', async () => {
+    const { client, calls } = expectedDuplicate([{ batch_id: OLD_BATCH }]);
+    await expect(UJI_DOMAIN_COMMIT_WRITERS.EXPECTED.write(client, context('EXPECTED'))).rejects.toMatchObject({
+      statusCode: 409, code: 'STATE_CONFLICT', duplicate: true, existingBatchId: OLD_BATCH,
+    });
+    expect(calls.map((call) => call.sql)).toEqual(expect.arrayContaining([
+      'SAVEPOINT domain_writer_insert', 'ROLLBACK TO SAVEPOINT domain_writer_insert',
+    ]));
+    const lookup = calls.find((call) => is(call.sql, 'JOIN staging_rows'));
+    expect(lookup?.sql).toContain('b.created_by = $6::uuid');
+    expect(lookup?.sql).toContain('b.warehouse_id = ANY($7::uuid[])');
+    expect(lookup?.sql).toContain('b.kind = $5');
+    expect(lookup?.sql).toContain('b.id <> $4::uuid');
+    expect(lookup?.values).toEqual([WAREHOUSE, 'UJI-IN-1', null, BATCH, 'EXPECTED', 'u-1', [WAREHOUSE]]);
+  });
+
+  it('batch lama di luar cakupan akses atau tidak ditemukan: duplicate tanpa existing_batch_id', async () => {
+    const { client } = expectedDuplicate([]);
+    const error = await UJI_DOMAIN_COMMIT_WRITERS.EXPECTED.write(client, context('EXPECTED')).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ statusCode: 409, code: 'STATE_CONFLICT', duplicate: true, existingBatchId: null });
+    expect(JSON.stringify(error)).not.toContain('uq_inbound_references_source');
+  });
+
+  it('COMMITMENT dan RECEIVING memakai jalur duplikasi yang sama', async () => {
+    const commitment = fakeClient(({ sql }) => {
+      if (is(sql, 'JOIN staging_rows')) return rows([{ batch_id: OLD_BATCH }]);
+      if (is(sql, 'FROM staging_rows')) {
+        return rows([{ id: 'sr-1', normalized: {
+          inbound_source_ref: 'UJI-IN-1', event_ref: 'E1', event_type: 'INITIAL',
+          promised_date: '2026-12-12', event_at: '2026-12-12T08:00:00Z',
+        } }]);
+      }
+      if (is(sql, 'FROM inbound_references')) return rows([{ id: 'inb-1' }]);
+      if (is(sql, 'INSERT INTO commitment_events')) throw uniqueViolation();
+      return undefined;
+    });
+    await expect(UJI_DOMAIN_COMMIT_WRITERS.COMMITMENT.write(commitment.client, context('COMMITMENT')))
+      .rejects.toMatchObject({ code: 'STATE_CONFLICT', duplicate: true, existingBatchId: OLD_BATCH });
+
+    const receiving = fakeClient(({ sql }) => {
+      if (is(sql, 'JOIN staging_rows')) return rows([]);
+      if (is(sql, 'FROM staging_rows')) {
+        return rows([{ id: 'sr-1', normalized: {
+          inbound_source_ref: 'UJI-IN-1', event_ref: 'R1', received_quantity: '1',
+          uom: 'KG', received_at: '2026-12-12T08:00:00Z', is_closing: false, closing_reference: null,
+        } }]);
+      }
+      if (is(sql, 'FROM inbound_references')) return rows([{ id: 'inb-1' }]);
+      if (is(sql, 'WHERE inbound_id = $1 AND is_closing')) return { rowCount: 0, rows: [] };
+      if (is(sql, 'INSERT INTO receiving_events')) throw uniqueViolation();
+      return undefined;
+    });
+    await expect(UJI_DOMAIN_COMMIT_WRITERS.RECEIVING.write(receiving.client, context('RECEIVING')))
+      .rejects.toMatchObject({ code: 'STATE_CONFLICT', duplicate: true, existingBatchId: null });
+  });
+
+  it('galat selain 23505 tidak diubah menjadi duplikasi', async () => {
+    const { client } = fakeClient(({ sql }) => {
+      if (is(sql, 'FROM staging_rows')) {
+        return rows([{ id: 'sr-1', normalized: {
+          source_ref: 'UJI-IN-1', material_code: 'UJI-MAT-01', supplier_code: 'UJI-SUP-01',
+          uom: 'KG', requested_date: '2026-12-12', expected_quantity: '10.000000',
+        } }]);
+      }
+      if (is(sql, 'FROM materials')) return rows([{ id: 'mat-1' }]);
+      if (is(sql, 'FROM suppliers')) return rows([{ id: 'sup-1' }]);
+      if (is(sql, 'INSERT INTO inbound_references')) throw Object.assign(new Error('x'), { code: '23503' });
+      return undefined;
+    });
+    const error = await UJI_DOMAIN_COMMIT_WRITERS.EXPECTED.write(client, context('EXPECTED')).catch((caught: unknown) => caught);
+    expect(error).not.toHaveProperty('duplicate');
+  });
+});

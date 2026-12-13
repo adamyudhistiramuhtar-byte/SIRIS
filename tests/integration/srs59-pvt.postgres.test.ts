@@ -267,12 +267,14 @@ describe.skipIf(!enabled)('SRS-59 PVT di PostgreSQL (oracle integritas impor)', 
     const actorByKind: Record<'EXPECTED' | 'COMMITMENT' | 'RECEIVING', AuthClient> = {
       EXPECTED: purchasing, COMMITMENT: purchasing, RECEIVING: warehouseUser,
     };
+    const firstBatchByKind: Partial<Record<'EXPECTED' | 'COMMITMENT' | 'RECEIVING', string>> = {};
     for (const kind of ['EXPECTED', 'COMMITMENT', 'RECEIVING'] as const) {
       const client = actorByKind[kind];
       const first = await upload(client, kind, warehouseId, runTag);
       const firstPreview = await validate(client, first.batchId);
       const firstCommit = await commitRequest(client, first.batchId, firstPreview.fingerprint, firstPreview);
       expect(firstCommit.status, JSON.stringify(firstCommit.body)).toBe(200);
+      firstBatchByKind[kind] = first.batchId;
     }
     for (const kind of ['EXPECTED', 'COMMITMENT', 'RECEIVING'] as const) {
       const client = actorByKind[kind];
@@ -288,18 +290,28 @@ describe.skipIf(!enabled)('SRS-59 PVT di PostgreSQL (oracle integritas impor)', 
       expect(afterSecond).toEqual(afterFirst);
       expect(await batchStatus(pool, second.batchId)).toBe('VALIDATED');
       expect(audit).toEqual(['FAILURE']);
+      expect(JSON.stringify(secondCommit.body)).not.toMatch(/uq_|23505|INSERT/);
+      // Kontrak BR-IMP-04 (klarifikasi 13 Des 2026): body 409 memuat penanda duplikasi dan id batch lama.
+      // RECEIVING kedua ditolak lebih dulu oleh pengecekan inbound sudah ditutup (OD-06) sebelum INSERT,
+      // sehingga jalur 23505 tidak tercapai dan body tidak memuat penanda duplikasi.
+      const duplicatePath = kind !== 'RECEIVING';
+      if (duplicatePath) {
+        expect(secondCommit.body.error.duplicate).toBe(true);
+        expect(secondCommit.body.error.existing_batch_id).toBe(firstBatchByKind[kind]);
+      } else {
+        expect(secondCommit.body.error).not.toHaveProperty('duplicate');
+      }
 
       const judged = judgeDuplicateImport({
-        first_result_ref: null,
-        second: { ...outcome(secondCommit), result_ref: null },
+        first_result_ref: firstBatchByKind[kind] ?? null,
+        second: { ...outcome(secondCommit), result_ref: (secondCommit.body.error.existing_batch_id as string | undefined) ?? null },
         domain_after_first: afterFirst,
         domain_after_second: afterSecond,
         audit_outcomes_for_second: audit,
       });
       report('PVT-03', kind, judged);
-      // Selisih yang sudah dicatat (TEMUAN develop): develop menolak dengan STATE_CONFLICT,
-      // sedangkan expected result matriks meminta DUPLICATE_SOURCE atau hasil lama dikenali.
-      expect(judged.reasons).toEqual(['batch identik tidak dikenali sebagai hasil lama']);
+      // EXPECTED dan COMMITMENT: batch lama dikenali lewat existing_batch_id. RECEIVING: selisih lama tetap.
+      expect(judged.reasons).toEqual(duplicatePath ? [] : ['batch identik tidak dikenali sebagai hasil lama']);
     }
   }, 120_000);
 

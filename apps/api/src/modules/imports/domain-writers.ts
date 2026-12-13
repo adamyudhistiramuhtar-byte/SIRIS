@@ -15,6 +15,74 @@ function stateConflict(message: string): ConflictError {
   return new ConflictError(message, 'STATE_CONFLICT');
 }
 
+/**
+ * Konflik duplikasi BR-IMP-04 (klarifikasi 13 Des 2026): tetap 409 `STATE_CONFLICT`, ditambah
+ * penanda duplikasi dan id batch lama. Id hanya diisi bila batch lama dalam cakupan akses pemanggil.
+ */
+export class DuplicateImportConflictError extends ConflictError {
+  readonly duplicate = true as const;
+  readonly existingBatchId: string | null;
+
+  constructor(message: string, existingBatchId: string | null) {
+    super(message, 'STATE_CONFLICT');
+    this.existingBatchId = existingBatchId;
+  }
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return (error as { code?: string }).code === '23505';
+}
+
+/**
+ * Menjalankan INSERT di dalam SAVEPOINT supaya, bila terjadi unique violation, transaksi masih
+ * dapat membaca baris lama untuk mengidentifikasi batch asalnya. Transaksi tetap dibatalkan oleh
+ * pemanggil karena galat dilempar ulang.
+ */
+async function insertOrDuplicate(
+  client: PoolClient,
+  insert: () => Promise<unknown>,
+  findExisting: () => Promise<string | null>,
+  message: string,
+): Promise<void> {
+  await client.query('SAVEPOINT domain_writer_insert');
+  try {
+    await insert();
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    await client.query('ROLLBACK TO SAVEPOINT domain_writer_insert');
+    throw new DuplicateImportConflictError(message, await findExisting());
+  }
+  await client.query('RELEASE SAVEPOINT domain_writer_insert');
+}
+
+/**
+ * Cakupan akses mengikuti otorisasi batch di repo ini (`findOwnedBatch`): batch dibuat oleh aktor
+ * yang sama, gudangnya termasuk penugasan aktor, dan jenisnya sama (use case dan role sama).
+ * Batch yang sedang di-commit tidak dihitung sebagai batch lama. Parameter $1 dan $2 dipakai
+ * kondisi kunci; $3 sampai $7 dipakai filter cakupan.
+ */
+async function existingBatchInScope(
+  client: PoolClient,
+  context: DomainCommitContext,
+  fromAndWhere: string,
+  keyValues: [unknown, unknown, unknown?],
+): Promise<string | null> {
+  const third = keyValues.length === 3 ? keyValues[2] : null;
+  const result = await client.query<{ batch_id: string }>(
+    `SELECT b.id::text AS batch_id
+     ${fromAndWhere}
+       AND b.id <> $4::uuid
+       AND b.kind = $5
+       AND b.created_by = $6::uuid
+       AND b.warehouse_id = ANY($7::uuid[])
+     ORDER BY b.created_at ASC
+     LIMIT 1`,
+    [keyValues[0], keyValues[1], third, context.batch.batch_id, context.batch.kind,
+      context.actor.actor_id, context.actor.warehouse_ids],
+  );
+  return result.rows[0]?.batch_id ?? null;
+}
+
 function requiredString(value: unknown, field: string): string {
   if (typeof value !== 'string' || value.trim() === '') {
     throw invalidMetadata(`Field ${field} wajib berupa teks tidak kosong.`);
@@ -83,21 +151,27 @@ async function writeExpected(client: PoolClient, context: DomainCommitContext): 
     }
     const materialId = await resolveMaterialId(client, materialCode, 'UJI');
     const supplierId = await resolveSupplierId(client, supplierCode, 'UJI');
-    try {
-      await client.query(
+    await insertOrDuplicate(
+      client,
+      () => client.query(
         `INSERT INTO inbound_references
            (warehouse_id, mode, source_ref, material_id, supplier_id, uom,
             requested_date, expected_quantity, source_row_id)
          VALUES ($1, 'UJI', $2, $3, $4, $5, $6, $7, $8)`,
         [context.batch.warehouse_id, sourceRef, materialId, supplierId, uom,
           requestedDate, expectedQuantity, row.id],
-      );
-    } catch (error) {
-      if ((error as { code?: string }).code === '23505') {
-        throw stateConflict(`Referensi inbound ${sourceRef} duplikat dalam satu batch.`);
-      }
-      throw error;
-    }
+      ),
+      () => existingBatchInScope(
+        client,
+        context,
+        `FROM inbound_references t
+         JOIN staging_rows s ON s.id = t.source_row_id
+         JOIN import_batches b ON b.id = s.batch_id
+         WHERE t.warehouse_id = $1::uuid AND t.mode = 'UJI' AND t.source_ref = $2 AND $3::boolean IS NULL`,
+        [context.batch.warehouse_id, sourceRef],
+      ),
+      `Referensi inbound ${sourceRef} duplikat dalam satu batch.`,
+    );
   }
 }
 
@@ -123,19 +197,25 @@ async function writeCommitment(client: PoolClient, context: DomainCommitContext)
         throw stateConflict(`Event CHANGE ${eventRef} membutuhkan INITIAL untuk inbound yang sama.`);
       }
     }
-    try {
-      await client.query(
+    await insertOrDuplicate(
+      client,
+      () => client.query(
         `INSERT INTO commitment_events
            (inbound_id, event_ref, event_type, promised_date, event_at, source_row_id)
          VALUES ($1, $2, $3, $4, $5, $6)`,
         [inboundId, eventRef, eventType, promisedDate, eventAt, row.id],
-      );
-    } catch (error) {
-      if ((error as { code?: string }).code === '23505') {
-        throw stateConflict(`Event komitmen ${eventRef} duplikat atau INITIAL ganda.`);
-      }
-      throw error;
-    }
+      ),
+      () => existingBatchInScope(
+        client,
+        context,
+        `FROM commitment_events t
+         JOIN staging_rows s ON s.id = t.source_row_id
+         JOIN import_batches b ON b.id = s.batch_id
+         WHERE t.inbound_id = $1::uuid AND (t.event_ref = $2 OR ($3::boolean AND t.event_type = 'INITIAL'))`,
+        [inboundId, eventRef, eventType === 'INITIAL'],
+      ),
+      `Event komitmen ${eventRef} duplikat atau INITIAL ganda.`,
+    );
     if (eventType === 'INITIAL') seenInitial.add(inboundId);
   }
 }
@@ -169,21 +249,27 @@ async function writeReceiving(client: PoolClient, context: DomainCommitContext):
     if (closing.rowCount) {
       throw stateConflict(`Inbound ${inboundSourceRef} sudah ditutup; koreksi belum diizinkan (OD-06).`);
     }
-    try {
-      await client.query(
+    await insertOrDuplicate(
+      client,
+      () => client.query(
         `INSERT INTO receiving_events
            (inbound_id, event_ref, received_quantity, uom, received_at, is_closing,
             closing_reference, source_row_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
         [inboundId, eventRef, receivedQuantity, uom, receivedAt, isClosing,
           isClosing ? closingReference : null, row.id],
-      );
-    } catch (error) {
-      if ((error as { code?: string }).code === '23505') {
-        throw stateConflict(`Event penerimaan ${eventRef} duplikat atau closing ganda.`);
-      }
-      throw error;
-    }
+      ),
+      () => existingBatchInScope(
+        client,
+        context,
+        `FROM receiving_events t
+         JOIN staging_rows s ON s.id = t.source_row_id
+         JOIN import_batches b ON b.id = s.batch_id
+         WHERE t.inbound_id = $1::uuid AND (t.event_ref = $2 OR ($3::boolean AND t.is_closing))`,
+        [inboundId, eventRef, isClosing],
+      ),
+      `Event penerimaan ${eventRef} duplikat atau closing ganda.`,
+    );
     if (isClosing) closedInBatch.add(inboundId);
   }
 }
