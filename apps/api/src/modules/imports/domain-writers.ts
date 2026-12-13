@@ -217,7 +217,12 @@ async function writeStock(client: PoolClient, context: DomainCommitContext): Pro
     const ignored = new Set(['row_number', 'component', 'normalized', 'QTY AKHIR']);
     for (const [component, value] of Object.entries(raw)) {
       if (ignored.has(component) || value === null || value === undefined) continue;
-      if (component.length === 0 || component.length > 64) continue;
+      // Nama komponen support kosong atau lebih dari 64 karakter menggagalkan seluruh paket,
+      // bukan dilewati diam-diam (SRS-59). Validator bisnis hanya melihat field normalized,
+      // jadi pemeriksaan ini dilakukan di writer sebelum INSERT.
+      if (component.length === 0 || component.length > 64) {
+        throw invalidMetadata(`Nama komponen support STOCK pada baris ${materialCode}/${uom} kosong atau melebihi 64 karakter.`);
+      }
       await client.query(
         `INSERT INTO stock_support_rows (snapshot_id, component, payload, source_row_id)
          VALUES ($1, $2, $3::jsonb, $4)`,

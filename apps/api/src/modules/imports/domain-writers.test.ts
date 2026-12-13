@@ -204,3 +204,40 @@ describe('Domain writers UJI', () => {
       .rejects.toMatchObject({ code: 'STATE_CONFLICT' });
   });
 });
+
+describe('SRS-59 nama komponen support STOCK', () => {
+  function stockWithSupport(component: string) {
+    return fakeClient(({ sql, values }) => {
+      if (is(sql, 'FROM staging_rows')) {
+        return rows([
+          { id: 'sr-1', raw: { raw: { 'QTY AKHIR': '10', [component]: 'nilai' } }, normalized: { material_code: 'M1', uom: 'KG', system_quantity: '10.000000' } },
+        ]);
+      }
+      if (is(sql, 'INSERT INTO stock_snapshots')) return rows([{ id: 'snap-1' }]);
+      if (is(sql, 'FROM materials')) return rows([{ id: `mat-${String(values?.[0])}` }]);
+      return undefined;
+    });
+  }
+
+  it.each([
+    ['kosong', ''],
+    ['65 karakter', 'S'.repeat(65)],
+  ])('nama komponen %s menggagalkan paket dengan INVALID_METADATA tanpa baris support', async (_label, component) => {
+    const { client, calls } = stockWithSupport(component);
+
+    await expect(UJI_DOMAIN_COMMIT_WRITERS.STOCK.write(client, context('STOCK')))
+      .rejects.toMatchObject({ statusCode: 422, code: 'INVALID_METADATA' });
+    expect(calls.filter((call) => is(call.sql, 'INSERT INTO stock_support_rows'))).toHaveLength(0);
+  });
+
+  it('nama komponen 64 karakter diterima dan disimpan apa adanya', async () => {
+    const component = 'S'.repeat(64);
+    const { client, calls } = stockWithSupport(component);
+
+    await UJI_DOMAIN_COMMIT_WRITERS.STOCK.write(client, context('STOCK'));
+
+    const support = calls.filter((call) => is(call.sql, 'INSERT INTO stock_support_rows'));
+    expect(support).toHaveLength(1);
+    expect(support[0]?.values).toEqual(['snap-1', component, JSON.stringify({ value: 'nilai' }), 'sr-1']);
+  });
+});
