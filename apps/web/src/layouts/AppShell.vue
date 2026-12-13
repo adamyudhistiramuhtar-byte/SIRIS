@@ -208,7 +208,7 @@ async function handleLogout() {
           <select
             id="active-warehouse"
             data-testid="warehouse-switcher"
-            class="max-w-40 bg-transparent text-xs font-medium text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary rounded"
+            class="max-w-56 bg-transparent text-xs font-medium text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary rounded"
             :value="session.activeWarehouseId ?? ''"
             @change="changeWarehouse"
           >
@@ -313,7 +313,7 @@ async function handleLogout() {
                   :class="
                     isNavigationActive(item.path)
                       ? 'bg-siris-primary-light text-[var(--navigation-selected-fg)] font-semibold border-l-4 border-siris-primary'
-                      : 'text-siris-ink hover:bg-siris-canvas hover:text-siris-primary'
+                      : 'border-l-4 border-transparent text-siris-ink hover:bg-siris-canvas hover:text-siris-primary'
                   "
                   :aria-current="isNavigationActive(item.path) ? 'page' : undefined"
                   @click="closeMobileMenu(true)"
@@ -323,7 +323,7 @@ async function handleLogout() {
                     class="w-4 h-4 shrink-0"
                     aria-hidden="true"
                   />
-                  <span class="truncate">{{ item.name }}</span>
+                  <span class="min-w-0 break-words leading-snug">{{ item.name }}</span>
                 </router-link>
                 <span
                   v-else
@@ -392,7 +392,7 @@ async function handleLogout() {
                 <select
                   id="active-warehouse-mobile"
                   data-testid="warehouse-switcher-mobile"
-                  class="max-w-40 rounded border border-siris-border bg-siris-card px-1 py-0.5 text-xs font-medium text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary"
+                  class="max-w-48 rounded border border-siris-border bg-siris-card px-1 py-0.5 text-xs font-medium text-siris-ink focus:outline-none focus:ring-2 focus:ring-siris-primary"
                   :value="session.activeWarehouseId ?? ''"
                   @change="changeWarehouse"
                 >

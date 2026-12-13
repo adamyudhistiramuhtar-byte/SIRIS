@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { AlertCircle, LoaderCircle, Upload } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
+import { generateIdempotencyKey } from '../../shared/api/idempotency';
 import { canPerformAction } from '../../shared/access/access-matrix';
 import { sessionStore } from '../../shared/session/session-context';
 
@@ -19,6 +20,7 @@ const snapshots = ref<Snapshot[]>([]);
 const selectedLineId = ref('');
 const loading = ref(false);
 const uploading = ref(false);
+const uploadKey = ref<{ scope: string; key: string } | null>(null);
 const error = ref('');
 const message = ref('');
 const evidence = ref<EvidenceMeta | null>(null);
@@ -71,10 +73,22 @@ async function upload() {
     const form = new FormData();
     form.append('stock_line_id', selectedLineId.value);
     form.append('file', file);
+    // Satu kunci per unggahan logis: retry setelah gagal memakai kunci yang sama agar server melakukan replay.
+    const scope = `${selectedLineId.value}:${file.name}:${file.size}:${file.lastModified}`;
+    if (uploadKey.value?.scope !== scope) {
+      const generated = generateIdempotencyKey();
+      uploadKey.value = generated ? { scope, key: generated } : null;
+    }
+    if (!uploadKey.value) {
+      error.value = 'Idempotency key tidak dapat dibuat dengan secure random; unggah dibatalkan.';
+      uploading.value = false;
+      return;
+    }
     const response = await apiClient.post<EvidenceMeta>('/evidence', form, {
-      headers: { 'Idempotency-Key': crypto.randomUUID() },
+      headers: { 'Idempotency-Key': uploadKey.value.key },
       responseFormat: 'envelope',
     });
+    uploadKey.value = null;
     evidence.value = response.data;
     message.value = `Evidence ${response.data.evidence_id} tersimpan.`;
     if (fileInput.value) fileInput.value.value = '';
@@ -95,7 +109,8 @@ async function download(url: string) {
     anchor.href = objectUrl;
     anchor.download = evidence.value?.file_name ?? 'evidence';
     anchor.click();
-    URL.revokeObjectURL(objectUrl);
+    // Dilepas setelah unduhan sempat dimulai; pelepasan sinkron dapat membatalkannya pada sebagian peramban.
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
   } catch (cause) {
     error.value = messageFor(cause);
   }

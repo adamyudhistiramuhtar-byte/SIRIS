@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { AlertCircle, CheckCircle2, CircleHelp, LoaderCircle, Upload, TriangleAlert, XCircle } from 'lucide-vue-next';
 import { ApiClientError, apiClient } from '../../shared/api/client';
+import { generateIdempotencyKey } from '../../shared/api/idempotency';
 import { sessionStore } from '../../shared/session/session-context';
 import StockBalancePreview from '../../components/patterns/StockBalancePreview.vue';
 import { canPerformAction } from '../../shared/access/access-matrix';
@@ -77,23 +78,6 @@ type ImportHistoryItem = {
   created_at: string;
 };
 
-function generateIdempotencyKey(): string {
-  const cryptoRef = (globalThis as { crypto?: { randomUUID?: () => string; getRandomValues?: (array: Uint8Array) => Uint8Array } }).crypto;
-  if (!cryptoRef) return '';
-  const randomUUID = cryptoRef.randomUUID;
-  if (randomUUID) return randomUUID.call(cryptoRef) || '';
-  const getRandomValues = cryptoRef.getRandomValues;
-  const bytes = new Uint8Array(16);
-  if (getRandomValues) {
-    getRandomValues.call(cryptoRef, bytes);
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-  }
-  return '';
-}
-
 const session = computed(() => sessionStore.state);
 const route = useRoute();
 const useCaseId = computed(() => route.meta.ucId as string);
@@ -122,6 +106,10 @@ const cutoffId = ref('');
 const tabularFile = ref(false);
 const batch = ref<StagedBatch | null>(null);
 const idempotencyKey = ref<string>('');
+// Satu key per kombinasi batch + fingerprint preview agar retry commit dapat replay, bukan commit baru.
+const commitKey = ref<{ scope: string; key: string } | null>(null);
+// Setelah hasil commit tidak pasti atau konflik, status batch wajib diperiksa sebelum commit boleh diulang.
+const commitNeedsRecheck = ref(false);
 const preview = ref<PersistedPreview | null>(null);
 const isLoading = ref(false);
 const busyAction = ref<'stage' | 'validate' | 'read' | 'cancel' | 'commit' | 'recovery' | null>(null);
@@ -159,6 +147,8 @@ const canCancelBatch = computed(
 const canCommit = computed(() =>
   Boolean(
     batch.value &&
+      batch.value.status !== 'COMMITTED' &&
+      !commitNeedsRecheck.value &&
       preview.value?.status === 'VALID' &&
       preview.value.commit_enabled &&
       preview.value.fingerprint &&
@@ -205,6 +195,8 @@ function resetResult() {
   batch.value = null;
   preview.value = null;
   recovery.value = null;
+  commitKey.value = null;
+  commitNeedsRecheck.value = false;
   errorMessage.value = '';
   successMessage.value = '';
   unknownPreparation.value = false;
@@ -225,7 +217,7 @@ async function selectFile(event: Event) {
     tabularFile.value = true;
     if (!sourceName.value) sourceName.value = selected.name;
     if (!sourceReference.value) sourceReference.value = selected.name.replace(/\.[^.]+$/, '');
-    applyTabularMetadata();
+    applyTabularMetadata(false);
     return;
   }
   try {
@@ -247,14 +239,16 @@ async function selectFile(event: Event) {
   }
 }
 
-function applyTabularMetadata(): boolean {
+// `report` bernilai false saat berkas baru dipilih: pengguna belum sempat mengisi kolom, sehingga
+// kekurangan metadata tidak ditampilkan sebagai galat. Tombol staging tetap nonaktif sampai lengkap.
+function applyTabularMetadata(report = true): boolean {
   if (!sourceName.value.trim() || !sourceReference.value.trim()) {
-    errorMessage.value = 'Isi nama sumber dan referensi sintetis untuk berkas CSV/XLSX.';
+    if (report) errorMessage.value = 'Isi nama sumber dan referensi sintetis untuk berkas CSV/XLSX.';
     fixtureMetadata.value = null;
     return false;
   }
   if (['STOCK', 'COUNT'].includes(props.kind) && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cutoffId.value.trim())) {
-    errorMessage.value = 'STOCK/COUNT memerlukan UUID cutoff UJI yang valid.';
+    if (report) errorMessage.value = 'STOCK/COUNT memerlukan UUID cutoff UJI yang valid.';
     fixtureMetadata.value = null;
     return false;
   }
@@ -341,6 +335,8 @@ async function checkRecovery(force = false): Promise<void> {
   try {
     const response = await apiClient.get<RecoveryAssessment>(`/imports/${encodeURIComponent(batch.value.batch_id)}/recovery`, { responseFormat: 'envelope' });
     recovery.value = response.data;
+    commitNeedsRecheck.value = false;
+    if (response.data.outcome === 'COMMITTED' && batch.value) batch.value = { ...batch.value, status: 'COMMITTED' };
     successMessage.value = `Keadaan batch: ${response.data.outcome}. ${response.data.reason}`;
   } catch (error) {
     recovery.value = null;
@@ -366,10 +362,12 @@ async function recoverBatch(action: 'REVALIDATE' | 'NEW_UPLOAD' | 'VALIDATE' | '
     await apiClient.post(`/imports/${encodeURIComponent(batch.value.batch_id)}/recovery`, { action }, {
       responseFormat: 'envelope', headers: { 'Idempotency-Key': key },
     });
-    successMessage.value = action === 'REVALIDATE'
+    const doneMessage = action === 'REVALIDATE'
       ? 'Validasi ulang berhasil. Baca ulang preview untuk melihat hasil terbaru.'
       : 'Aksi pemulihan dicatat; tidak ada mutasi otomatis.';
     await checkRecovery(true);
+    // Pemeriksaan status menimpa pesan; gabungkan agar hasil aksi tetap terlihat.
+    if (!errorMessage.value) successMessage.value = `${doneMessage} ${successMessage.value}`.trim();
   } catch (error) {
     errorMessage.value = requestError(error);
   } finally {
@@ -434,7 +432,12 @@ async function commitBatch() {
   if (!batch.value || !preview.value || !canCommit.value) return;
   const warnings = preview.value.warning_count;
   if (warnings > 0 && !window.confirm(`Preview memiliki ${warnings} peringatan. Lanjutkan commit batch UJI ${batch.value.batch_id}?`)) return;
-  const key = generateIdempotencyKey();
+  const commitScope = `${batch.value.batch_id}:${preview.value.fingerprint}`;
+  if (commitKey.value?.scope !== commitScope) {
+    const generated = generateIdempotencyKey();
+    commitKey.value = generated ? { scope: commitScope, key: generated } : null;
+  }
+  const key = commitKey.value?.key ?? '';
   if (!key) {
     errorMessage.value = 'Idempotency key tidak dapat dibuat dengan secure random; commit dibatalkan.';
     return;
@@ -455,10 +458,20 @@ async function commitBatch() {
       { responseFormat: 'envelope', headers: { 'Idempotency-Key': key } },
     );
     batch.value = { ...batch.value, status: 'COMMITTED' };
+    commitKey.value = null;
     successMessage.value = `Batch UJI ${response.data.batch_id} tercatat COMMITTED (${response.data.committed_count} baris domain).`;
     void loadHistory();
   } catch (error) {
-    errorMessage.value = requestError(error);
+    const unknownOutcome = error instanceof ApiClientError && error.outcome === 'unknown';
+    const conflict = error instanceof ApiClientError && error.statusCode === 409;
+    // Key hanya dipertahankan bila hasil tidak pasti (replay); kegagalan pasti memakai key baru pada percobaan berikutnya.
+    if (!unknownOutcome) commitKey.value = null;
+    if (unknownOutcome || conflict) commitNeedsRecheck.value = true;
+    errorMessage.value = unknownOutcome
+      ? 'Hasil commit belum dapat dipastikan. Jangan ulangi commit; periksa status batch lewat "Periksa pemulihan" terlebih dahulu.'
+      : conflict
+        ? 'Status batch berubah saat commit (konflik). Periksa status batch lewat "Periksa pemulihan" sebelum mencoba lagi.'
+        : requestError(error);
   } finally {
     isLoading.value = false;
     busyAction.value = null;
@@ -593,7 +606,7 @@ function formatValue(value: unknown): string {
             v-model="sourceName"
             type="text"
             class="mt-1 block min-h-10 w-full rounded border border-siris-border bg-siris-card p-2"
-            @input="applyTabularMetadata()"
+            @input="applyTabularMetadata(true)"
           >
         </label>
         <label class="block">
@@ -602,7 +615,7 @@ function formatValue(value: unknown): string {
             v-model="sourceReference"
             type="text"
             class="mt-1 block min-h-10 w-full rounded border border-siris-border bg-siris-card p-2"
-            @input="applyTabularMetadata()"
+            @input="applyTabularMetadata(true)"
           >
         </label>
         <label
@@ -614,7 +627,7 @@ function formatValue(value: unknown): string {
             v-model="cutoffId"
             type="text"
             class="mt-1 block min-h-10 w-full rounded border border-siris-border bg-siris-card p-2"
-            @input="applyTabularMetadata()"
+            @input="applyTabularMetadata(true)"
           >
         </label>
       </div>

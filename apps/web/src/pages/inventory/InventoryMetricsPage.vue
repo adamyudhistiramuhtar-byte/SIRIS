@@ -194,7 +194,7 @@ onMounted(() => { void load(); });
             role="status"
             class="rounded border border-dashed border-siris-border bg-siris-canvas p-4 text-sm text-siris-muted"
           >
-            Belum ada run rekonsiliasi pada fixture ini.
+            Belum ada run rekonsiliasi pada gudang ini.
           </p>
 
           <article

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import UjiInboundImportPage from '../pages/inbound/UjiInboundImportPage.vue';
-import { apiClient } from '../shared/api/client';
+import { apiClient, ApiClientError } from '../shared/api/client';
 import { sessionStore } from '../shared/session/session-context';
 import { router } from '../router';
 
@@ -239,6 +239,7 @@ describe('UjiInboundImportPage', () => {
     }, expect.objectContaining({ responseFormat: 'envelope' }));
     expect(idempotencyKeyOf(post, 2)).toMatch(uuidV4);
     expect(wrapper.text()).toContain('COMMITTED');
+    expect(wrapper.findAll('button').some((item) => item.text().includes('Commit batch UJI'))).toBe(false);
     wrapper.unmount();
   });
 
@@ -409,5 +410,177 @@ describe('UjiInboundImportPage', () => {
     expect(wrapper.text()).toContain('UJI-MAT-01');
     expect(wrapper.text()).toContain('10');
     expect(wrapper.text()).toContain('Saldo sistem');
+  });
+  const readyPreview = {
+    batch_id: 'batch-uji-commit', status: 'VALID' as const, status_contract_status: 'PROPOSED' as const,
+    error_count: 0, warning_count: 0, row_count: 1, issues: [],
+    normalized_rows: [{ row_number: 1, normalized: { source_ref: 'UJI-IN-001' } }],
+    preview_expires_at: '2026-12-09T12:30:00.000Z', reference_revision_status: 'SOURCE REQUIRED' as const,
+    audit_event_status: 'RECORDED' as const, fingerprint: 'c'.repeat(64), commit_enabled: true,
+  };
+  const stagedCommitBatch = { ...staged, batch_id: 'batch-uji-commit' };
+  const recoveryOk = {
+    outcome: 'VALID', stable_batch_uuid: 'batch-uji-commit', idempotency_key: null,
+    allowed_actions: [], retry_mutation: false, reason: 'Batch masih valid.',
+  };
+
+  function mockReadApi(recovery: Record<string, unknown> = recoveryOk) {
+    vi.spyOn(apiClient, 'get').mockImplementation((async (url: string) => {
+      if (url.endsWith('/preview')) return { data: readyPreview };
+      if (url.endsWith('/recovery')) return { data: recovery };
+      return { data: { items: [] } };
+    }) as never);
+  }
+
+  async function reachCommitStage(wrapper: ReturnType<typeof mountPage>) {
+    await attachFixture(wrapper);
+    await stageButton(wrapper).trigger('click');
+    await flushPromises();
+    await wrapper.findAll('button').find((item) => item.text().includes('Validasi dan baca preview'))!.trigger('click');
+    await flushPromises();
+  }
+
+  const commitButtonOf = (wrapper: ReturnType<typeof mountPage>) =>
+    wrapper.findAll('button').find((item) => item.text().includes('Commit batch UJI'));
+  const recoveryButtonOf = (wrapper: ReturnType<typeof mountPage>) =>
+    wrapper.findAll('button').find((item) => item.text().includes('Periksa pemulihan'))!;
+
+  it('commit dengan hasil tidak pasti mengunci tombol sampai pemulihan diperiksa, lalu retry memakai kunci yang sama', async () => {
+    stageContext();
+    mockReadApi();
+    const post = vi.spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({ data: stagedCommitBatch } as never)
+      .mockResolvedValueOnce({ data: readyPreview } as never)
+      .mockRejectedValueOnce(new ApiClientError(0, { code: 'NETWORK_ERROR', message: 'Jaringan putus', correlation_id: 'c-1' }, 'unknown'))
+      .mockResolvedValueOnce({ data: { batch_id: 'batch-uji-commit', state: 'COMMITTED', committed_count: 1 } } as never);
+    const wrapper = mountPage();
+    await reachCommitStage(wrapper);
+
+    await commitButtonOf(wrapper)!.trigger('click');
+    await flushPromises();
+    expect(commitButtonOf(wrapper)).toBeUndefined();
+    expect(wrapper.text()).toContain('Periksa pemulihan');
+
+    await recoveryButtonOf(wrapper).trigger('click');
+    await flushPromises();
+    expect(commitButtonOf(wrapper)).toBeTruthy();
+
+    await commitButtonOf(wrapper)!.trigger('click');
+    await flushPromises();
+    expect(post).toHaveBeenCalledTimes(4);
+    expect(idempotencyKeyOf(post, 3)).toBe(idempotencyKeyOf(post, 2));
+    expect(idempotencyKeyOf(post, 3)).toMatch(uuidV4);
+    expect(commitButtonOf(wrapper)).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('konflik 409 pada commit mewajibkan pemeriksaan pemulihan sebelum commit diulang', async () => {
+    stageContext();
+    mockReadApi();
+    vi.spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({ data: stagedCommitBatch } as never)
+      .mockResolvedValueOnce({ data: readyPreview } as never)
+      .mockRejectedValueOnce(new ApiClientError(409, { code: 'BATCH_STATE_INVALID', message: 'State berubah', correlation_id: 'c-2' }));
+    const wrapper = mountPage();
+    await reachCommitStage(wrapper);
+
+    await commitButtonOf(wrapper)!.trigger('click');
+    await flushPromises();
+    expect(commitButtonOf(wrapper)).toBeUndefined();
+    expect(wrapper.text()).toContain('konflik');
+    wrapper.unmount();
+  });
+
+  it('kegagalan pasti pada commit tidak mengunci tombol dan retry memakai kunci baru', async () => {
+    stageContext();
+    mockReadApi();
+    const randomUUID = vi.fn()
+      .mockReturnValueOnce('11111111-1111-4111-8111-111111111111')
+      .mockReturnValueOnce('22222222-2222-4222-8222-222222222222')
+      .mockReturnValueOnce('33333333-3333-4333-8333-333333333333')
+      .mockReturnValueOnce('44444444-4444-4444-8444-444444444444');
+    vi.stubGlobal('crypto', { randomUUID });
+    const post = vi.spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({ data: stagedCommitBatch } as never)
+      .mockResolvedValueOnce({ data: readyPreview } as never)
+      .mockRejectedValueOnce(new ApiClientError(422, { code: 'COMMIT_REJECTED', message: 'Ditolak', correlation_id: 'c-3' }))
+      .mockResolvedValueOnce({ data: { batch_id: 'batch-uji-commit', state: 'COMMITTED', committed_count: 1 } } as never);
+    const wrapper = mountPage();
+    await reachCommitStage(wrapper);
+
+    await commitButtonOf(wrapper)!.trigger('click');
+    await flushPromises();
+    expect(commitButtonOf(wrapper)).toBeTruthy();
+    await commitButtonOf(wrapper)!.trigger('click');
+    await flushPromises();
+
+    expect(idempotencyKeyOf(post, 2)).toMatch(uuidV4);
+    expect(idempotencyKeyOf(post, 3)).toMatch(uuidV4);
+    expect(idempotencyKeyOf(post, 3)).not.toBe(idempotencyKeyOf(post, 2));
+    wrapper.unmount();
+  });
+
+  it('berkas CSV tidak menampilkan galat cutoff saat dipilih dan mengirim metadata setelah kolom lengkap', async () => {
+    sessionStore.setAccount({
+      accountId: 'uji-actor', displayName: 'UJI', role: 'WAREHOUSE',
+      warehouses: [{ id: warehouseId, code: 'WH-UJI', name: 'Gudang UJI' }], activeWarehouseId: warehouseId, mode: 'UJI',
+    });
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { items: [] } } as never);
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { ...staged, kind: 'STOCK' } } as never);
+    const wrapper = mountPage('STOCK');
+    const csv = new File(['material_code,qty\nM-1,1'], 'stok-uji.csv', { type: 'text/csv' });
+    const input = wrapper.get('input[type="file"]');
+    Object.defineProperty(input.element, 'files', { value: [csv], configurable: true });
+    await input.trigger('change');
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('memerlukan UUID cutoff');
+    expect(stageButton(wrapper).attributes('disabled')).toBeDefined();
+
+    const fields = wrapper.findAll('input[type="text"]');
+    expect(fields).toHaveLength(3);
+    await fields[2].setValue('bukan-uuid');
+    expect(wrapper.text()).toContain('memerlukan UUID cutoff');
+    expect(stageButton(wrapper).attributes('disabled')).toBeDefined();
+
+    await fields[2].setValue('20000000-0000-4000-8000-000000000002');
+    expect(wrapper.text()).not.toContain('memerlukan UUID cutoff');
+    await stageButton(wrapper).trigger('click');
+    await flushPromises();
+
+    const form = post.mock.calls[0][1] as FormData;
+    expect(form.get('file')).toMatchObject({ name: 'stok-uji.csv' });
+    expect(JSON.parse(String(form.get('metadata')))).toMatchObject({
+      kind: 'STOCK', warehouse_id: warehouseId, mode: 'UJI', source_name: 'stok-uji.csv',
+      source_reference: 'stok-uji', cutoff_id: '20000000-0000-4000-8000-000000000002',
+    });
+    wrapper.unmount();
+  });
+
+  it('pemulihan: memeriksa status batch lalu validasi ulang memakai kunci UUID v4 baru', async () => {
+    stageContext();
+    mockReadApi({
+      outcome: 'EXPIRED', stable_batch_uuid: 'batch-uji-commit', idempotency_key: null,
+      allowed_actions: ['REVALIDATE'], retry_mutation: true, reason: 'Preview kedaluwarsa.',
+    });
+    const post = vi.spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({ data: stagedCommitBatch } as never)
+      .mockResolvedValueOnce({ data: readyPreview } as never)
+      .mockResolvedValueOnce({ data: { ok: true } } as never);
+    const wrapper = mountPage();
+    await reachCommitStage(wrapper);
+
+    await recoveryButtonOf(wrapper).trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Keadaan batch: EXPIRED');
+
+    await wrapper.findAll('button').find((item) => item.text().includes('Pulihkan dengan validasi ulang'))!.trigger('click');
+    await flushPromises();
+
+    expect(post.mock.calls[2][0]).toBe('/imports/batch-uji-commit/recovery');
+    expect(post.mock.calls[2][1]).toEqual({ action: 'REVALIDATE' });
+    expect(idempotencyKeyOf(post, 2)).toMatch(uuidV4);
+    expect(wrapper.text()).toContain('Validasi ulang berhasil');
+    wrapper.unmount();
   });
 });

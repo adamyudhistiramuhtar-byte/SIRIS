@@ -126,7 +126,16 @@ export class ApiClient {
     }
     const suffix = path.startsWith('/') ? path : `/${path}`;
     const response = await fetch(`${baseUrl === '/' ? '' : baseUrl}${suffix}`, { credentials: 'include' });
-    if (!response.ok) throw clientError(response.status, 'HTTP_ERROR', `Permintaan gagal (HTTP ${response.status}).`, response.headers.get('x-correlation-id') ?? 'unknown');
+    if (!response.ok) {
+      if (response.status === 401 && !path.startsWith('/auth/')) {
+        try {
+          unauthorizedHandler?.();
+        } catch {
+          // Penanganan global tidak boleh menutupi error API yang sebenarnya.
+        }
+      }
+      throw clientError(response.status, 'HTTP_ERROR', `Permintaan gagal (HTTP ${response.status}).`, response.headers.get('x-correlation-id') ?? 'unknown');
+    }
     return response.blob();
   }
 

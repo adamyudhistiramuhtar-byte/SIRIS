@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiClient, ApiClientError, validateApiBaseUrl } from '../shared/api/client.js';
+import { ApiClient, ApiClientError, setUnauthorizedHandler, validateApiBaseUrl } from '../shared/api/client.js';
 
 // Fixture dan response berikut hanya untuk UJI. Tidak memanggil server atau database.
 function jsonResponse(payload: unknown, status = 200, correlationId = 'uji-correlation') {
@@ -240,4 +240,20 @@ describe('ApiClient: respons dan kegagalan', () => {
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('getBlob dan sesi kedaluwarsa', () => {
+  it('memanggil penanganan 401 global saat unduhan ditolak, kecuali untuk rute auth', async () => {
+    const handler = vi.fn();
+    setUnauthorizedHandler(handler);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false, status: 401, headers: new Headers({ 'x-correlation-id': 'uji-blob' }), blob: async () => new Blob([]),
+    }));
+    const client = new ApiClient('/api/v1');
+    await expect(client.getBlob('/evidence/abc/content')).rejects.toMatchObject({ statusCode: 401 });
+    expect(handler).toHaveBeenCalledTimes(1);
+    await expect(client.getBlob('/auth/session')).rejects.toMatchObject({ statusCode: 401 });
+    expect(handler).toHaveBeenCalledTimes(1);
+    setUnauthorizedHandler(null);
+  });
 });

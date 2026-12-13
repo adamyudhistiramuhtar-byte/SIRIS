@@ -98,4 +98,36 @@ describe('ReconciliationPreviewPage', () => {
     expect(wrapper.text()).toContain('tersimpan');
     expect(wrapper.text()).toContain(runId);
   });
+  it('retry setelah gagal memakai Idempotency-Key yang sama, dan eksekusi berikutnya memakai kunci baru', async () => {
+    sessionStore.setAccount({
+      accountId: 'uji-warehouse', displayName: 'Warehouse UJI', role: 'WAREHOUSE',
+      warehouses: [{ id: warehouseId, code: 'WH-UJI', name: 'Gudang UJI' }], activeWarehouseId: warehouseId, mode: 'UJI',
+    });
+    const snapshotId = '20000000-0000-4000-8000-000000000001';
+    const countId = '30000000-0000-4000-8000-000000000001';
+    vi.spyOn(apiClient, 'get').mockImplementation(async (path: string) => {
+      if (path === '/inventory/snapshots') return { data: { items: [{ id: snapshotId, cutoff_id: 'cutoff-1', created_at: new Date().toISOString() }] } } as never;
+      if (path === '/inventory/count-sessions') return { data: { items: [{ id: countId, cutoff_id: 'cutoff-1', line_count: 2, created_at: new Date().toISOString() }] } } as never;
+      return { data: { items: [] } } as never;
+    });
+    const post = vi.spyOn(apiClient, 'post')
+      .mockRejectedValueOnce(new Error('jaringan'))
+      .mockResolvedValue({ data: { run_id: '40000000-0000-4000-8000-000000000001' } } as never);
+    const keyOf = (call: number) => (post.mock.calls[call][2] as { headers: Record<string, string> }).headers['Idempotency-Key'];
+
+    const wrapper = mount(ReconciliationPreviewPage);
+    await wrapper.findAll('button').find((button) => button.text().includes('Muat snapshot dan sesi hitung'))?.trigger('click');
+    await flushPromises();
+    const run = () => wrapper.findAll('button').find((button) => button.text().includes('Jalankan dan simpan rekonsiliasi'))!.trigger('click');
+    await run();
+    await flushPromises();
+    await run();
+    await flushPromises();
+    await run();
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledTimes(3);
+    expect(keyOf(1)).toBe(keyOf(0));
+    expect(keyOf(2)).not.toBe(keyOf(1));
+  });
 });

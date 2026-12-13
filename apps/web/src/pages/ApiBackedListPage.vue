@@ -13,9 +13,43 @@ const apiPath = computed(() => String(route.meta.apiPath ?? ''));
 const warehouseId = computed(() => sessionStore.state.activeWarehouseId);
 const columns = computed(() => (items.value[0] ? Object.keys(items.value[0]) : []));
 
-function cell(value: unknown): string {
+const COLUMN_LABELS: Record<string, string> = {
+  notification_id: 'ID notifikasi',
+  category: 'Kategori',
+  inbound_id: 'ID inbound',
+  warehouse_id: 'ID gudang',
+  severity: 'Tingkat',
+  message: 'Pesan',
+  source: 'Sumber',
+  data_status: 'Status data',
+  as_of: 'Per tanggal',
+  status: 'Status',
+  created_at: 'Dibuat pada',
+  work_order_ref: 'Referensi WO',
+  material_code: 'Kode material',
+  material_name: 'Nama material',
+  quantity: 'Kuantitas',
+  uom: 'Satuan',
+};
+
+// Kolom tanpa kamus tetap terbaca: snake_case diubah menjadi kalimat dengan "id" ditulis ID.
+function columnLabel(column: string): string {
+  const known = COLUMN_LABELS[column];
+  if (known) return known;
+  const words = column.split('_').map((word) => (word === 'id' ? 'ID' : word));
+  const text = words.join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function cell(value: unknown, column: string): string {
   if (value === null || value === undefined) return '—';
   if (typeof value === 'object') return JSON.stringify(value);
+  if (column.endsWith('_at') && typeof value === 'string') {
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' });
+    }
+  }
   return String(value);
 }
 
@@ -73,36 +107,43 @@ onMounted(() => { void load(); });
       <p class="mb-3 text-sm text-slate-600">
         Data UJI CANDIDATE dari tabel domain. {{ items.length }} baris.
       </p>
-      <table
+      <div
         v-if="items.length"
-        class="w-full border-collapse text-left text-xs"
+        class="overflow-x-auto"
+        tabindex="0"
+        role="region"
+        :aria-label="`Tabel ${String(route.meta.title ?? 'data')}`"
       >
-        <thead>
-          <tr>
-            <th
-              v-for="column in columns"
-              :key="column"
-              class="border-b border-slate-200 bg-slate-50 p-2 font-semibold"
+        <table class="w-full min-w-max border-collapse text-left text-xs">
+          <thead>
+            <tr>
+              <th
+                v-for="column in columns"
+                :key="column"
+                scope="col"
+                class="whitespace-nowrap border-b border-slate-200 bg-slate-50 p-2 font-semibold"
+                :title="column"
+              >
+                {{ columnLabel(column) }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="(row, index) in items"
+              :key="String(row.id ?? row.notification_id ?? row.run_id ?? index)"
             >
-              {{ column }}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="(row, index) in items"
-            :key="String(row.id ?? row.notification_id ?? row.run_id ?? index)"
-          >
-            <td
-              v-for="column in columns"
-              :key="column"
-              class="border-b border-slate-100 p-2 align-top"
-            >
-              {{ cell(row[column]) }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
+              <td
+                v-for="column in columns"
+                :key="column"
+                class="border-b border-slate-100 p-2 align-top"
+              >
+                {{ cell(row[column], column) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <p
         v-else
         class="text-sm text-slate-500"
