@@ -210,7 +210,8 @@ describe.skipIf(!enabled)('SRS-70 PostgreSQL keamanan sesi, evidence, dan otoris
     expect(wrongType.status).toBe(422);
     expect(wrongType.body.error.code).toBe('INVALID_FILE');
     const wrongSignature = await uploadEvidence(fixture.owner, fixture.stockLineId, PDF_BYTES, 'image/png');
-    expect(wrongSignature.status).toBeGreaterThanOrEqual(400);
+    expect(wrongSignature.status).toBe(422);
+    expect(wrongSignature.body.error.code).toBe('INVALID_FILE');
     expectNoSensitiveEvidenceFields(wrongSignature.body);
     const missingTarget = await uploadEvidence(fixture.owner, randomUUID(), PNG);
     expect(missingTarget.status).toBe(404);
@@ -275,17 +276,21 @@ describe.skipIf(!enabled)('SRS-70 PostgreSQL keamanan sesi, evidence, dan otoris
     expect(audit.rows[0].context_safe).toEqual({ kind: 'STOCK' });
   }, 120_000);
 
-  // TEMUAN SRS70-02: route evidence tidak menulis audit untuk penolakan apa pun.
-  // Tes ini sengaja ditandai it.fails sampai perilaku produksi diputuskan dan diperbaiki.
-  it.fails('TEMUAN SRS70-02: penolakan unggah evidence lintas gudang menulis audit evidence.create DENIED', async () => {
+  // TEMUAN SRS70-02 (diperbaiki): penolakan unggah evidence lintas gudang tercatat DENIED.
+  it('penolakan unggah evidence lintas gudang menulis audit evidence.create DENIED tanpa data sensitif', async () => {
     const pool = getDbPool();
     const fixture = await prepareFixture('S9');
     const denied = await uploadEvidence(fixture.scopeUser, fixture.stockLineId, PNG);
     expect(denied.status).toBe(403);
-    const audit = await pool.query<{ outcome: string }>(
-      "SELECT outcome FROM audit_events WHERE action='evidence.create' AND actor_id=$1",
+    const audit = await pool.query<{ outcome: string; reason_code: string; batch_id: string | null; context_safe: Record<string, unknown> }>(
+      `SELECT outcome, reason_code, batch_id::text AS batch_id, context_safe FROM audit_events
+       WHERE action='evidence.create' AND actor_id=$1`,
       [fixture.scopeUser.actorId],
     );
-    expect(audit.rows.map((row) => row.outcome)).toContain('DENIED');
+    expect(audit.rows).toHaveLength(1);
+    expect(audit.rows[0]).toMatchObject({ outcome: 'DENIED', reason_code: 'ACCESS_DENIED', batch_id: null });
+    expect(audit.rows[0].context_safe).toEqual({ stock_line_id: fixture.stockLineId });
+    expect(JSON.stringify(audit.rows)).not.toMatch(/private_storage_key|file_hash|UJI-bukti/);
+    expect(await evidenceCount(fixture.stockLineId)).toBe(0);
   }, 120_000);
 });
