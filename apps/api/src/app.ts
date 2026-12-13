@@ -10,11 +10,19 @@ import { NotFoundError } from './errors/app-error.js';
 export function createApp(): Application {
   const app: Application = express();
 
+  app.disable('x-powered-by');
+
   // Trust proxy jika di balik reverse proxy / load balancer
   app.set('trust proxy', 1);
 
   // Security & tracing middlewares
   app.use(correlationIdMiddleware);
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
   app.use(requestLogger);
 
   // CORS configuration

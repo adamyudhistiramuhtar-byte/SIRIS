@@ -134,22 +134,32 @@ export function createInboundNotificationRouter(dependencies: InboundNotificatio
         as_of: asOf,
       }));
       const derived = deriveInboundNotifications(inputs, parsed.data.warehouse_id, asOf);
-      for (const item of derived) {
-        await pool.query(
-          `INSERT INTO inbound_notifications
-             (notification_id, warehouse_id, inbound_id, category, severity, message, status, as_of)
-           VALUES ($1,$2,$3,$4,$5,$6,'NEW',$7)
-           ON CONFLICT (notification_id) DO NOTHING`,
-          [item.notification_id, item.warehouse_id, item.inbound_id, item.category,
-            item.severity, item.message, asOf],
-        );
+      let stateById = new Map<string, { notification_id: string; status: string; created_at: Date }>();
+      let persistenceStatus: 'PERSISTED' | 'PENDING_MIGRATION_017' = 'PERSISTED';
+      if (derived.length > 0) {
+        try {
+          for (const item of derived) {
+            await pool.query(
+              `INSERT INTO inbound_notifications
+                 (notification_id, warehouse_id, inbound_id, category, severity, message, status, as_of)
+               VALUES ($1,$2,$3,$4,$5,$6,'NEW',$7)
+               ON CONFLICT (notification_id) DO NOTHING`,
+              [item.notification_id, item.warehouse_id, item.inbound_id, item.category,
+                item.severity, item.message, asOf],
+            );
+          }
+          const ids = derived.map((item) => item.notification_id);
+          const stored = await pool.query<{ notification_id: string; status: string; created_at: Date }>(
+            `SELECT notification_id, status, created_at FROM inbound_notifications
+             WHERE notification_id = ANY($1::text[])`, [ids],
+          );
+          stateById = new Map(stored.rows.map((row) => [row.notification_id, row]));
+        } catch (err) {
+          // Migrasi 017 menunggu approval schema owner; kembalikan notifikasi turunan deterministik tanpa 500.
+          if ((err as { code?: string })?.code !== '42P01') throw err;
+          persistenceStatus = 'PENDING_MIGRATION_017';
+        }
       }
-      const ids = derived.map((item) => item.notification_id);
-      const stored = ids.length ? await pool.query<{ notification_id: string; status: string; created_at: Date }>(
-        `SELECT notification_id, status, created_at FROM inbound_notifications
-         WHERE notification_id = ANY($1::text[])`, [ids],
-      ) : { rows: [] as Array<{ notification_id: string; status: string; created_at: Date }> };
-      const stateById = new Map(stored.rows.map((row) => [row.notification_id, row]));
       const items = derived.map((item) => ({
         ...item,
         status: stateById.get(item.notification_id)?.status ?? 'NEW',
@@ -165,6 +175,7 @@ export function createInboundNotificationRouter(dependencies: InboundNotificatio
         data: {
           items, warehouse_id: parsed.data.warehouse_id, as_of: asOf,
           data_status: 'CANDIDATE', contract_status: 'CANDIDATE', source_status: 'DB_DOMAIN',
+          persistence_status: persistenceStatus,
           source: 'inbound.exception.evaluation',
         },
         meta: { correlation_id: req.correlationId },
