@@ -51,15 +51,15 @@ Status FAIL pada kasus `it.fails` berarti perilaku yang diharapkan belum dipenuh
 | S70-U02 | a | Unit/route | Metadata untuk pemilik sah hanya berisi 5 kunci publik; content `private, no-store` dan `attachment` | PASS | Run CI #259 pada `d50b588`, lulus. |
 | S70-U03 | b | Unit/route | Tipe `text/plain` 422 INVALID_FILE; lebih dari 5 MiB 413; target bukan UUID 400; target tidak ada 404; tanpa baris, kunci, atau file | PASS | Run CI #259 pada `d50b588`, lulus. |
 | S70-U04 | b | Unit/route | Signature tidak cocok (byte PDF dinyatakan PNG) ditolak tanpa baris, kunci, atau file | PASS | Run CI #259 pada `d50b588`, lulus. |
-| S70-U05 | b | Unit/route (`it.fails`) | Signature tidak cocok seharusnya 4xx, bukan 500 | FAIL | Perilaku produksi tidak sesuai harapan; `it.fails` terkonfirmasi pada run CI #259 (`d50b588`). Lihat TEMUAN SRS70-01. |
+| S70-U05 | b | Unit/route (tes biasa sejak `30247dd`) | Signature tidak cocok ditolak 422 `INVALID_FILE`, tanpa sisa, audit FAILURE | PASS | Di cabang perbaikan: run CI #265 pada `30247dd`, lulus. Sebelumnya FAIL (`it.fails`, run #259 pada `d50b588`). TEMUAN SRS70-01 diperbaiki. |
 | S70-U06 | c | Unit/route | Tanpa cookie, token tidak dikenal, sesi kedaluwarsa, dan sesi revoked 401 pada metadata, content, dan unggah | PASS | Run CI #259 pada `d50b588`, lulus. |
 | S70-U07 | d | Unit/route | Tanpa header CSRF, header tidak cocok, CSRF milik sesi lain, origin tidak tepercaya 403 tanpa efek | PASS | Run CI #259 pada `d50b588`, lulus. |
 | S70-U08 | e | Unit/route | Gudang B membaca evidence gudang A 404 tanpa bocor; unggah ke gudang lain, ke baris ACTUAL, atau sebagai PURCHASING 403 | PASS | Run CI #259 pada `d50b588`, lulus. |
 | S70-U09 | f | Unit/route | Audit SUCCESS `context_safe` tepat `{evidence_id, stock_line_id}` | PASS | Run CI #259 pada `d50b588`, lulus. |
-| S70-U10 | f | Unit/route (`it.fails`) | Penolakan unggah lintas gudang seharusnya menulis audit DENIED atau FAILURE | FAIL | Perilaku produksi tidak sesuai harapan; `it.fails` terkonfirmasi pada run CI #259 (`d50b588`). Lihat TEMUAN SRS70-02. |
+| S70-U10 | f | Unit/route (tes biasa sejak `30247dd`) | Penolakan unggah lintas gudang dan ke baris ACTUAL menulis audit `evidence.create` DENIED, konteks hanya `stock_line_id` | PASS | Di cabang perbaikan: run CI #265 pada `30247dd`, lulus. Sebelumnya FAIL (`it.fails`, run #259 pada `d50b588`). TEMUAN SRS70-02 diperbaiki. |
 | S70-P01 | a, b, c, d, e, f | Integrasi PostgreSQL | Sesi nyata: Management 403, scope WAREHOUSE gudang lain 404/403, file tidak sah, CSRF salah 403, tanpa sesi dan setelah logout 401, tidak ada baris evidence tambahan, audit SUCCESS tanpa kunci privat | PASS | Run CI #259 pada `d50b588`, lulus. Tes PostgreSQL benar-benar berjalan (tidak ter-skip). |
 | S70-P02 | e, f | Integrasi PostgreSQL | Unggah import ke gudang lain 403 dengan audit `import.stage` DENIED ACCESS_DENIED, `batch_id` null, `context_safe` hanya `{kind}` | PASS | Run CI #259 pada `d50b588`, lulus. Tes PostgreSQL benar-benar berjalan (tidak ter-skip). |
-| S70-P03 | f | Integrasi PostgreSQL (`it.fails`) | Penolakan unggah evidence lintas gudang seharusnya menulis audit `evidence.create` DENIED | FAIL | Perilaku produksi tidak sesuai harapan; `it.fails` terkonfirmasi pada run CI #259 (`d50b588`). Lihat TEMUAN SRS70-02. |
+| S70-P03 | f | Integrasi PostgreSQL (tes biasa sejak `30247dd`) | Penolakan unggah evidence lintas gudang menulis tepat satu audit `evidence.create` DENIED `ACCESS_DENIED`, `batch_id` null, konteks hanya `stock_line_id`, tanpa baris evidence | PASS | Di cabang perbaikan: run CI #265 pada `30247dd`, lulus sebagai tes biasa terhadap PostgreSQL CI. Sebelumnya FAIL (`it.fails`, run #259). TEMUAN SRS70-02 diperbaiki. |
 
 Hasil lokal pada SHA basis `19ed06a` plus file tes ini: `ALLOWED_ORIGIN=http://localhost:5173 npx vitest run --project api --exclude 'tests/integration/**'` menghasilkan 37 file dan 398 tes lulus (termasuk 23 tes baru SRS-70; dua di antaranya `it.fails` yang memang gagal sesuai temuan). `npm run typecheck` dan `npm run lint` lulus. Tes PostgreSQL ter-skip lokal karena opt-in.
 
@@ -67,8 +67,8 @@ Hasil lokal pada SHA basis `19ed06a` plus file tes ini: `ALLOWED_ORIGIN=http://l
 
 | ID | Ringkasan | Bukti | Dampak | Tindak lanjut |
 |---|---|---|---|---|
-| SRS70-01 | Unggah evidence dengan signature tidak cocok (misalnya byte PDF dengan tipe `image/png`) dijawab 500 INTERNAL_SERVER_ERROR, bukan 4xx. `preparePrivateEvidence` melempar `Error` biasa sehingga tidak dipetakan ke AppError. | S70-U05 (`it.fails`). Penolakan tetap terjadi: tidak ada baris, kunci, atau file yang tersisa (S70-U04). | Klien tidak mendapat kode galat yang bisa ditindaklanjuti; galat tercatat sebagai kesalahan server. | Perlu keputusan pemilik kode evidence. Kode produksi tidak diubah di cabang ini. |
-| SRS70-02 | Route evidence tidak menulis audit untuk penolakan apa pun (role, gudang, mode ACTUAL, file tidak sah). Audit hanya ditulis untuk unggah sukses. Route import sudah menulis audit DENIED. | S70-U10 dan S70-P03 (`it.fails`). | AC "denial dan audit terbukti" belum terpenuhi untuk evidence. | Perlu keputusan apakah penolakan evidence wajib diaudit dan dengan reason code apa. Kode produksi tidak diubah di cabang ini. |
+| SRS70-01 | Unggah evidence dengan signature tidak cocok (misalnya byte PDF dengan tipe `image/png`) dijawab 500 INTERNAL_SERVER_ERROR, bukan 4xx. `preparePrivateEvidence` melempar `Error` biasa sehingga tidak dipetakan ke AppError. | S70-U05 (`it.fails`). Penolakan tetap terjadi: tidak ada baris, kunci, atau file yang tersisa (S70-U04). | Klien tidak mendapat kode galat yang bisa ditindaklanjuti; galat tercatat sebagai kesalahan server. | Diperbaiki di cabang `fix/SRS-70-evidence-4xx-dan-audit-penolakan` (PR #94, bertumpuk di #92), commit `30247dd`, run CI #265 lulus. Penerimaan perbaikan diputuskan Adam. |
+| SRS70-02 | Route evidence tidak menulis audit untuk penolakan apa pun (role, gudang, mode ACTUAL, file tidak sah). Audit hanya ditulis untuk unggah sukses. Route import sudah menulis audit DENIED. | S70-U10 dan S70-P03 (`it.fails`). | AC "denial dan audit terbukti" belum terpenuhi untuk evidence. | Diperbaiki di cabang `fix/SRS-70-evidence-4xx-dan-audit-penolakan` (PR #94), commit `30247dd`, run CI #265 lulus: lintas gudang DENIED `ACCESS_DENIED`, baris ACTUAL DENIED `MODE_NOT_ENABLED`, isi file tidak sah FAILURE `INVALID_FILE`. Penolakan karena role terjadi sebelum target dibaca dan belum diaudit. Penerimaan perbaikan diputuskan Adam. |
 
 ## 7. Tidak dicakup
 
@@ -89,4 +89,14 @@ Hasil lokal pada SHA basis `19ed06a` plus file tes ini: `ALLOWED_ORIGIN=http://l
 | Hasil | Sukses. Job `repository-checks` dan `application-ci` lulus. Lint, typecheck, dan build lulus. |
 | Tes | 75 file, 700 tes lulus, tanpa skip. `srs70-evidence-session-security.test.ts` 23 tes; `srs70-security.postgres.test.ts` 3 tes, berjalan terhadap PostgreSQL CI. |
 
-Keterbatasan: log CI hanya menunjukkan tes `it.fails` lulus (artinya assertion di dalamnya gagal). Log tidak memisahkan apakah kegagalan S70-P03 terjadi pada assertion audit atau pada persiapan data. Persiapan data yang sama dipakai S70-P02 dan lulus, sehingga kegagalan pada assertion audit adalah penjelasan paling mungkin, tetapi tetap TIDAK TERVERIFIKASI secara terpisah.
+Bukti CI cabang perbaikan:
+
+| Butir | Nilai |
+|---|---|
+| Cabang | `fix/SRS-70-evidence-4xx-dan-audit-penolakan` (PR #94, Draft, base cabang PR #92) |
+| Run | #265 (ID 49117427710), `workflow_dispatch` |
+| SHA | `30247dd` |
+| Hasil | Sukses. Job `repository-checks` dan `application-ci` lulus. 75 file dan 701 tes lulus. |
+| Tes SRS-70 | `srs70-evidence-session-security.test.ts` 24 tes; `srs70-security.postgres.test.ts` 3 tes, semuanya tes biasa (tanpa `it.fails`) dan berjalan terhadap PostgreSQL CI. |
+
+Pada cabang perbaikan, S70-P03 lulus sebagai tes biasa, sehingga keraguan di run #259 (apakah kegagalan `it.fails` terjadi pada assertion audit atau persiapan data) tidak lagi relevan.
