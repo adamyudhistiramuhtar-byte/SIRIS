@@ -1,5 +1,21 @@
 # Usulan Keputusan Cutoff, Evidence, dan Identitas Hasil — SRS-38
 
+> **Catatan usang sebagian — 13 Desember 2026 (dibandingkan dengan `origin/develop` @ `19ed06a`).**
+> Catatan ini hanya menandai bagian yang sudah tidak sesuai dengan develop. Isi keputusan PM teknis UJI (komentar Jira SRS-38 nomor 10153) dan bagian lain dokumen tidak diubah.
+>
+> Bagian yang usang:
+> - **Header, baris "Baseline repo":** rujukan `dba5c66` dan `0ff9e4a` sudah tertinggal; develop sekarang `19ed06a` dengan migrasi root `001`–`016`.
+> - **§0.1, status 005/008:** kalimat "develop masih memuat 001–003" sudah tidak berlaku. Di develop, `cutoff_contexts.cutoff_time` masih `NOT NULL` (`001`), migrasi F3-1 (`005` kandidat) dan guard `008` kandidat tidak ada, dan aturan UJI = SIMULATED ditegakkan di aplikasi, bukan lewat CHECK database.
+> - **Reservasi migrasi 007–012 (§0, §10, §13.1):** nomor-nomor itu sekarang dipakai isi lain di develop sampai `016`. Penomoran untuk fitur cutoff kini mengikuti paket approval DB-001 §7.
+> - **Rujukan #26, #52, `bbc66f2`, dan #71 sebagai jalur aktif:** #71 berstatus CLOSED; #26 masih Draft dengan base cabang lama. Rujukan ini perlu dibaca sebagai riwayat.
+> - **§9, "sampai merged UJI tetap memakai fixture":** develop sudah membaca dan menulis tabel domain UJI.
+> - **§10 baris D-03, D-05, D-06 dan status AC di §12:** perlu diperbarui setelah Adam menjawab pertanyaan D-03 vs `013` (komentar Jira SRS-38 nomor 10411).
+> - **§13.1, butir "Kandidat 008 lokal Adam, belum dipush":** kandidat 008 kemudian dipush (PR #52 `ce37fb5`, `bbc66f2`) dan tidak masuk develop.
+>
+> Butir terbuka baru:
+> - **D-03 vs `013`:** tabel `evidence` di `013_uji_reconciliation_evidence_tables.sql` menunjuk `stock_line_id`, sedangkan keputusan D-03 (10153 butir 3) meminta XOR `stock_snapshot_id` atau `count_session_id`. Menunggu arahan Adam.
+> - **Review PR #14 oleh Adam (CHANGES_REQUESTED, 12 November 2026):** butir 1–3 review tersebut perlu dicek ulang terhadap versi terbaru dokumen ini. Status penutupannya belum diperiksa.
+
 | Atribut | Nilai |
 | --- | --- |
 | Issue | [SRS-38](https://adamyudhistiramuhtar.atlassian.net/browse/SRS-38) (T-04), parent SRS-11 / EPIC-08 |
