@@ -191,41 +191,18 @@ function keyForScope(scope: string, store: Map<string, string>): string {
   return key;
 }
 
-function commitKeyFor(batchId: string, fingerprint: string): string {
-  return keyForScope(`${batchId}:${fingerprint}`, commitKeys);
-}
+const recoveryKeys = new Map<string, string>();
 
 function recoveryKeyFor(batchId: string, action: string): string {
   return keyForScope(`${batchId}:${action}`, recoveryKeys);
-}
-
-function applyRecoveryStatus(outcome: RecoveryAssessment['outcome']): void {
-  if (!batch.value) return;
-  if (outcome === 'COMMITTED') batch.value = { ...batch.value, status: 'COMMITTED' };
-  else if (outcome === 'CANCELLED') batch.value = { ...batch.value, status: 'CANCELLED' };
-  else if (outcome === 'INVALID') batch.value = { ...batch.value, status: 'INVALID' };
-}
-
-async function reloadBatchStatus(): Promise<void> {
-  if (!batch.value) return;
-  const batchId = batch.value.batch_id;
-  try {
-    const response = await apiClient.get<RecoveryAssessment>(
-      `/imports/${encodeURIComponent(batchId)}/recovery`,
-      { responseFormat: 'envelope' },
-    );
-    recovery.value = response.data;
-    applyRecoveryStatus(response.data.outcome);
-  } catch {
-    return;
-  }
 }
 
 function resetImport() {
   file.value = null;
   fixtureMetadata.value = null;
   idempotencyKey.value = '';
-  commitKeys.clear();
+  commitKey.value = null;
+  commitNeedsRecheck.value = false;
   recoveryKeys.clear();
   resetResult();
   if (fileInput.value) fileInput.value.value = '';

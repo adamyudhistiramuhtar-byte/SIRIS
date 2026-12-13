@@ -56,15 +56,11 @@ function cell(value: unknown, column: string): string {
   return String(value);
 }
 
-function columnLabel(column: string): string {
-  return column.replace(/_/g, ' ');
-}
-
 const filtered = computed(() => {
   const term = query.value.trim().toLowerCase();
   if (!term) return items.value;
   return items.value.filter((row) =>
-    columns.value.some((column) => cell(row[column]).toLowerCase().includes(term)),
+    columns.value.some((column) => cell(row[column], column).toLowerCase().includes(term)),
   );
 });
 
@@ -193,6 +189,9 @@ onMounted(() => { void load(); });
       <div
         v-else
         class="overflow-x-auto rounded border border-siris-border"
+        tabindex="0"
+        role="region"
+        :aria-label="pageTitle"
       >
         <table class="min-w-full border-collapse text-left text-xs">
           <caption class="sr-only">
@@ -221,7 +220,7 @@ onMounted(() => { void load(); });
                 :key="column"
                 class="p-2 align-top"
               >
-                {{ cell(row[column]) }}
+                {{ cell(row[column], column) }}
               </td>
             </tr>
           </tbody>
