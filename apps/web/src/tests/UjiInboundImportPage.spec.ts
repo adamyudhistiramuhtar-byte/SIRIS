@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import UjiInboundImportPage from '../pages/inbound/UjiInboundImportPage.vue';
-import { apiClient } from '../shared/api/client';
+import { ApiClientError, apiClient } from '../shared/api/client';
 import { sessionStore } from '../shared/session/session-context';
 import { router } from '../router';
 
@@ -409,5 +409,286 @@ describe('UjiInboundImportPage', () => {
     expect(wrapper.text()).toContain('UJI-MAT-01');
     expect(wrapper.text()).toContain('10');
     expect(wrapper.text()).toContain('Saldo sistem');
+  });
+
+  function purchasingSession() {
+    sessionStore.setAccount({
+      accountId: 'uji-actor', displayName: 'Purchasing UJI', role: 'PURCHASING',
+      warehouses: [{ id: warehouseId, code: 'WH-UJI', name: 'Gudang UJI' }], activeWarehouseId: warehouseId, mode: 'UJI',
+    });
+  }
+
+  function warehouseSession() {
+    sessionStore.setAccount({
+      accountId: 'uji-wh', displayName: 'Warehouse UJI', role: 'WAREHOUSE',
+      warehouses: [{ id: warehouseId, code: 'WH-UJI', name: 'Gudang UJI' }], activeWarehouseId: warehouseId, mode: 'UJI',
+    });
+  }
+
+  function commitPreview(batchId: string) {
+    return {
+      batch_id: batchId, status: 'VALID' as const, status_contract_status: 'PROPOSED' as const,
+      error_count: 0, warning_count: 0, row_count: 1, issues: [],
+      normalized_rows: [{ row_number: 1, normalized: { source_ref: 'UJI-COMMIT' } }],
+      preview_expires_at: '2026-12-30T12:30:00.000Z', reference_revision_status: 'SOURCE REQUIRED' as const,
+      audit_event_status: 'RECORDED' as const, fingerprint: 'a'.repeat(64), commit_enabled: true,
+    };
+  }
+
+  function recoveryAssessment(outcome: string, allowed: string[]) {
+    return {
+      outcome, batch_id: 'batch-uji-recovery', stable_batch_uuid: 'batch-uji-recovery',
+      source_hash: 'a'.repeat(64), idempotency_key: null, allowed_actions: allowed,
+      retry_mutation: false, reason: 'Penilaian pemulihan UJI.',
+    };
+  }
+
+  async function mountCommittedPreview() {
+    const staged = {
+      batch_id: 'batch-uji-commit-2', kind: 'EXPECTED' as const, warehouse_id: warehouseId,
+      mode: 'UJI' as const, status: 'STAGED' as const, source_hash: 'a'.repeat(64), row_count: 1,
+    };
+    const preview = commitPreview(staged.batch_id);
+    const post = vi.spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({ data: staged } as never)
+      .mockResolvedValueOnce({ data: preview } as never);
+    vi.spyOn(apiClient, 'get').mockImplementation(((path: string) => {
+      if (path === '/imports') return Promise.resolve({ data: { items: [] } });
+      if (path.endsWith('/preview')) return Promise.resolve({ data: preview });
+      return Promise.reject(new Error(`unexpected ${path}`));
+    }) as never);
+    const wrapper = mountPage();
+    await attachFixture(wrapper);
+    await stageButton(wrapper).trigger('click');
+    await flushPromises();
+    await wrapper.findAll('button').find((item) => item.text().includes('Validasi dan baca preview'))!.trigger('click');
+    await flushPromises();
+    return { wrapper, post, staged };
+  }
+
+  it('menonaktifkan tombol commit setelah commit berhasil (status COMMITTED)', async () => {
+    purchasingSession();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { wrapper, post, staged } = await mountCommittedPreview();
+    post.mockResolvedValueOnce({ data: { batch_id: staged.batch_id, state: 'COMMITTED', committed_count: 1 } } as never);
+
+    const commitButton = wrapper.findAll('button').find((item) => item.text().includes('Commit batch UJI'));
+    expect(commitButton).toBeTruthy();
+    await commitButton!.trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledTimes(3);
+    expect(wrapper.text()).toContain('COMMITTED');
+    expect(wrapper.findAll('button').find((item) => item.text().includes('Commit batch UJI'))).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('memakai ulang Idempotency-Key commit yang sama untuk retry kombinasi batch dan fingerprint yang sama', async () => {
+    purchasingSession();
+    let counter = 0;
+    const randomUUID = vi.fn(() => {
+      counter += 1;
+      return `00000000-0000-4000-8000-${String(counter).padStart(12, '0')}`;
+    });
+    vi.stubGlobal('crypto', { randomUUID });
+    const { wrapper, post, staged } = await mountCommittedPreview();
+    const unknown = new ApiClientError(0, { code: 'UNKNOWN_OUTCOME', message: 'Hasil mutasi tidak diketahui.', correlation_id: 'test' }, 'unknown');
+    post
+      .mockRejectedValueOnce(unknown)
+      .mockResolvedValueOnce({ data: { batch_id: staged.batch_id, state: 'COMMITTED', committed_count: 1 } } as never);
+
+    await wrapper.findAll('button').find((item) => item.text().includes('Commit batch UJI'))!.trigger('click');
+    await flushPromises();
+    expect(wrapper.findAll('button').find((item) => item.text().includes('Commit batch UJI'))).toBeTruthy();
+    await wrapper.findAll('button').find((item) => item.text().includes('Commit batch UJI'))!.trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledTimes(4);
+    expect(idempotencyKeyOf(post, 2)).toBe(idempotencyKeyOf(post, 3));
+    expect(idempotencyKeyOf(post, 2)).toMatch(uuidV4);
+    expect(randomUUID).toHaveBeenCalledTimes(2);
+    expect(wrapper.text()).toContain('COMMITTED');
+    wrapper.unmount();
+  });
+
+  it('memuat ulang status aktual dan menonaktifkan commit ketika outcome tidak diketahui tetapi batch sudah COMMITTED', async () => {
+    purchasingSession();
+    vi.spyOn(apiClient, 'get').mockImplementation(((path: string) => {
+      if (path === '/imports') return Promise.resolve({ data: { items: [] } });
+      if (path.endsWith('/preview')) return Promise.resolve({ data: commitPreview('batch-uji-commit-2') });
+      if (path.endsWith('/recovery')) return Promise.resolve({ data: recoveryAssessment('COMMITTED', []) });
+      return Promise.reject(new Error(`unexpected ${path}`));
+    }) as never);
+    const staged = {
+      batch_id: 'batch-uji-commit-2', kind: 'EXPECTED' as const, warehouse_id: warehouseId,
+      mode: 'UJI' as const, status: 'STAGED' as const, source_hash: 'a'.repeat(64), row_count: 1,
+    };
+    const preview = commitPreview(staged.batch_id);
+    const unknown = new ApiClientError(0, { code: 'UNKNOWN_OUTCOME', message: 'Hasil mutasi tidak diketahui.', correlation_id: 'test' }, 'unknown');
+    const post = vi.spyOn(apiClient, 'post')
+      .mockResolvedValueOnce({ data: staged } as never)
+      .mockResolvedValueOnce({ data: preview } as never)
+      .mockRejectedValueOnce(unknown);
+    const wrapper = mountPage();
+    await attachFixture(wrapper);
+    await stageButton(wrapper).trigger('click');
+    await flushPromises();
+    await wrapper.findAll('button').find((item) => item.text().includes('Validasi dan baca preview'))!.trigger('click');
+    await flushPromises();
+    await wrapper.findAll('button').find((item) => item.text().includes('Commit batch UJI'))!.trigger('click');
+    await flushPromises();
+
+    expect(post).toHaveBeenCalledTimes(3);
+    expect(wrapper.text()).toContain('terkonfirmasi dari status aktual server');
+    expect(wrapper.findAll('button').find((item) => item.text().includes('Commit batch UJI'))).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('mengirim metadata CSV untuk berkas tabular EXPECTED tanpa cutoff', async () => {
+    purchasingSession();
+    const staged = {
+      batch_id: 'batch-csv-uji', kind: 'EXPECTED' as const, warehouse_id: warehouseId,
+      mode: 'UJI' as const, status: 'STAGED' as const, source_hash: 'a'.repeat(64), row_count: 1,
+    };
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ data: staged } as never);
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { items: [] } } as never);
+    const wrapper = mountPage();
+    const csv = new File(['source_ref,quantity\nUJI-1,1'], 'UJI-expected.csv', { type: 'text/csv' });
+    const input = wrapper.get('input[type="file"]');
+    Object.defineProperty(input.element, 'files', { value: [csv], configurable: true });
+    await input.trigger('change');
+    await flushPromises();
+
+    await stageButton(wrapper).trigger('click');
+    await flushPromises();
+
+    const form = post.mock.calls[0][1] as FormData;
+    expect(JSON.parse(String(form.get('metadata')))).toMatchObject({
+      kind: 'EXPECTED', mode: 'UJI', contract_version: 'proposed-0.1',
+      source_name: 'UJI-expected.csv', source_reference: 'UJI-expected',
+    });
+    wrapper.unmount();
+  });
+
+  it('menahan galat cutoff XLSX STOCK sebelum diisi lalu menerima UUID cutoff valid', async () => {
+    warehouseSession();
+    const staged = {
+      batch_id: 'batch-xlsx-stock', kind: 'STOCK' as const, warehouse_id: warehouseId,
+      mode: 'UJI' as const, status: 'STAGED' as const, source_hash: 'a'.repeat(64), row_count: 1,
+    };
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ data: staged } as never);
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { items: [] } } as never);
+    const wrapper = mountPage('STOCK');
+    const xlsx = new File(['uji'], 'UJI-stock.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const input = wrapper.get('input[type="file"]');
+    Object.defineProperty(input.element, 'files', { value: [xlsx], configurable: true });
+    await input.trigger('change');
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('UUID cutoff UJI yang valid');
+
+    const textInputs = wrapper.findAll('input[type="text"]');
+    expect(textInputs.length).toBe(3);
+    await textInputs[2].setValue('bukan-uuid');
+    await flushPromises();
+    expect(wrapper.text()).toContain('UUID cutoff UJI yang valid');
+    expect(stageButton(wrapper).attributes('disabled')).toBeDefined();
+    await stageButton(wrapper).trigger('click');
+    await flushPromises();
+    expect(post).not.toHaveBeenCalled();
+
+    await textInputs[2].setValue('20000000-0000-4000-8000-000000000002');
+    await flushPromises();
+    await stageButton(wrapper).trigger('click');
+    await flushPromises();
+
+    const form = post.mock.calls[0][1] as FormData;
+    expect(JSON.parse(String(form.get('metadata')))).toMatchObject({
+      kind: 'STOCK', cutoff_id: '20000000-0000-4000-8000-000000000002',
+    });
+    wrapper.unmount();
+  });
+
+  it('menampilkan status UNKNOWN tanpa mengulang mutasi dan tanpa aksi REVALIDATE', async () => {
+    purchasingSession();
+    const staged = {
+      batch_id: 'batch-recovery-unknown', kind: 'EXPECTED' as const, warehouse_id: warehouseId,
+      mode: 'UJI' as const, status: 'STAGED' as const, source_hash: 'a'.repeat(64), row_count: 1,
+    };
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ data: staged } as never);
+    vi.spyOn(apiClient, 'get').mockImplementation(((path: string) => {
+      if (path === '/imports') return Promise.resolve({ data: { items: [] } });
+      if (path.endsWith('/recovery')) return Promise.resolve({ data: recoveryAssessment('UNKNOWN', ['QUERY_STATUS']) });
+      return Promise.reject(new Error(`unexpected ${path}`));
+    }) as never);
+    const wrapper = mountPage();
+    await attachFixture(wrapper);
+    await stageButton(wrapper).trigger('click');
+    await flushPromises();
+
+    await wrapper.findAll('button').find((item) => item.text().includes('Periksa pemulihan'))!.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Hasil mutasi sebelumnya belum dipastikan');
+    expect(wrapper.findAll('button').find((item) => item.text().includes('Pulihkan dengan validasi ulang'))).toBeUndefined();
+    expect(post).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+  });
+
+  it('menampilkan aksi pulihkan validasi ulang hanya ketika allowed_actions memuatnya', async () => {
+    purchasingSession();
+    const staged = {
+      batch_id: 'batch-recovery-expired', kind: 'EXPECTED' as const, warehouse_id: warehouseId,
+      mode: 'UJI' as const, status: 'STAGED' as const, source_hash: 'a'.repeat(64), row_count: 1,
+    };
+    vi.spyOn(apiClient, 'post').mockResolvedValueOnce({ data: staged } as never);
+    vi.spyOn(apiClient, 'get').mockImplementation(((path: string) => {
+      if (path === '/imports') return Promise.resolve({ data: { items: [] } });
+      if (path.endsWith('/recovery')) return Promise.resolve({ data: recoveryAssessment('EXPIRED', ['REVALIDATE']) });
+      return Promise.reject(new Error(`unexpected ${path}`));
+    }) as never);
+    const wrapper = mountPage();
+    await attachFixture(wrapper);
+    await stageButton(wrapper).trigger('click');
+    await flushPromises();
+
+    await wrapper.findAll('button').find((item) => item.text().includes('Periksa pemulihan'))!.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.findAll('button').find((item) => item.text().includes('Pulihkan dengan validasi ulang'))).toBeTruthy();
+    wrapper.unmount();
+  });
+
+  it('membuang respons riwayat lama setelah permintaan riwayat baru dimulai', async () => {
+    purchasingSession();
+    let resolveHistory: (value: unknown) => void = () => undefined;
+    const pendingHistory = new Promise((resolve) => { resolveHistory = resolve; });
+    vi.spyOn(apiClient, 'get').mockImplementation(((path: string) => {
+      if (path === '/imports') return pendingHistory as never;
+      return Promise.resolve({ data: { items: [] } });
+    }) as never);
+    const wrapper = mountPage();
+    await wrapper.findAll('button').find((item) => item.text().includes('Muat riwayat batch'))!.trigger('click');
+    await flushPromises();
+
+    const text = JSON.stringify({
+      contract_version: 'proposed-0.1', kind: 'EXPECTED',
+      metadata: { kind: 'EXPECTED', mode: 'UJI', contract_version: 'proposed-0.1', source_name: 'UJI-expected.csv', source_reference: 'UJI-SRC-EXP-001' },
+      rows: [],
+    });
+    const fixture = new File([text], 'expected.proposed-0.1.json', { type: 'application/json' });
+    Object.defineProperty(fixture, 'text', { value: async () => text });
+    const input = wrapper.get('input[type="file"]');
+    Object.defineProperty(input.element, 'files', { value: [fixture], configurable: true });
+    await input.trigger('change');
+    await flushPromises();
+
+    resolveHistory({ data: { items: [{
+      batch_id: 'batch-lama', kind: 'EXPECTED', warehouse_id: warehouseId, mode: 'UJI', status: 'STAGED',
+      preview_state: null, row_count: 1, source_reference: 'UJI-LAMA', created_at: '2026-12-09T00:00:00.000Z',
+    }] } });
+    await flushPromises();
+
+    expect(wrapper.text()).not.toContain('UJI-LAMA');
+    wrapper.unmount();
   });
 });

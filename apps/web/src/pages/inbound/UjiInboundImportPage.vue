@@ -122,6 +122,8 @@ const cutoffId = ref('');
 const tabularFile = ref(false);
 const batch = ref<StagedBatch | null>(null);
 const idempotencyKey = ref<string>('');
+const commitKeys = new Map<string, string>();
+const recoveryKeys = new Map<string, string>();
 const preview = ref<PersistedPreview | null>(null);
 const isLoading = ref(false);
 const busyAction = ref<'stage' | 'validate' | 'read' | 'cancel' | 'commit' | 'recovery' | null>(null);
@@ -159,6 +161,8 @@ const canCancelBatch = computed(
 const canCommit = computed(() =>
   Boolean(
     batch.value &&
+      batch.value.status !== 'COMMITTED' &&
+      batch.value.status !== 'CANCELLED' &&
       preview.value?.status === 'VALID' &&
       preview.value.commit_enabled &&
       preview.value.fingerprint &&
@@ -192,10 +196,50 @@ const normalizedColumns = computed(() => {
   return [...columns];
 });
 
+function keyForScope(scope: string, store: Map<string, string>): string {
+  const existing = store.get(scope);
+  if (existing) return existing;
+  const key = generateIdempotencyKey();
+  if (key) store.set(scope, key);
+  return key;
+}
+
+function commitKeyFor(batchId: string, fingerprint: string): string {
+  return keyForScope(`${batchId}:${fingerprint}`, commitKeys);
+}
+
+function recoveryKeyFor(batchId: string, action: string): string {
+  return keyForScope(`${batchId}:${action}`, recoveryKeys);
+}
+
+function applyRecoveryStatus(outcome: RecoveryAssessment['outcome']): void {
+  if (!batch.value) return;
+  if (outcome === 'COMMITTED') batch.value = { ...batch.value, status: 'COMMITTED' };
+  else if (outcome === 'CANCELLED') batch.value = { ...batch.value, status: 'CANCELLED' };
+  else if (outcome === 'INVALID') batch.value = { ...batch.value, status: 'INVALID' };
+}
+
+async function reloadBatchStatus(): Promise<void> {
+  if (!batch.value) return;
+  const batchId = batch.value.batch_id;
+  try {
+    const response = await apiClient.get<RecoveryAssessment>(
+      `/imports/${encodeURIComponent(batchId)}/recovery`,
+      { responseFormat: 'envelope' },
+    );
+    recovery.value = response.data;
+    applyRecoveryStatus(response.data.outcome);
+  } catch {
+    return;
+  }
+}
+
 function resetImport() {
   file.value = null;
   fixtureMetadata.value = null;
   idempotencyKey.value = '';
+  commitKeys.clear();
+  recoveryKeys.clear();
   resetResult();
   if (fileInput.value) fileInput.value.value = '';
 }
@@ -225,7 +269,7 @@ async function selectFile(event: Event) {
     tabularFile.value = true;
     if (!sourceName.value) sourceName.value = selected.name;
     if (!sourceReference.value) sourceReference.value = selected.name.replace(/\.[^.]+$/, '');
-    applyTabularMetadata();
+    applyTabularMetadata(false);
     return;
   }
   try {
@@ -247,14 +291,14 @@ async function selectFile(event: Event) {
   }
 }
 
-function applyTabularMetadata(): boolean {
+function applyTabularMetadata(announce = true): boolean {
   if (!sourceName.value.trim() || !sourceReference.value.trim()) {
-    errorMessage.value = 'Isi nama sumber dan referensi sintetis untuk berkas CSV/XLSX.';
+    if (announce) errorMessage.value = 'Isi nama sumber dan referensi sintetis untuk berkas CSV/XLSX.';
     fixtureMetadata.value = null;
     return false;
   }
   if (['STOCK', 'COUNT'].includes(props.kind) && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cutoffId.value.trim())) {
-    errorMessage.value = 'STOCK/COUNT memerlukan UUID cutoff UJI yang valid.';
+    if (announce) errorMessage.value = 'STOCK/COUNT memerlukan UUID cutoff UJI yang valid.';
     fixtureMetadata.value = null;
     return false;
   }
@@ -279,7 +323,7 @@ function requestError(error: unknown): string {
     if (error.statusCode === 401) return 'Sesi berakhir. Masuk kembali sebelum melanjutkan.';
     if (error.statusCode === 403) return 'Akses ditolak untuk peran atau gudang pada sesi ini.';
     if (error.statusCode === 404) return 'Batch tidak ditemukan atau bukan milik sesi ini.';
-    if (error.statusCode === 409 && error.code === 'BATCH_STATE_INVALID') return 'Batch tidak dapat dibatalkan pada state saat ini.';
+    if (error.statusCode === 409 && error.code === 'BATCH_STATE_INVALID') return 'Batch tidak berada pada state yang mengizinkan aksi ini; muat ulang status batch sebelum mencoba lagi.';
     if (error.statusCode === 409 || error.statusCode === 410) return 'Preview berubah atau kedaluwarsa. Jalankan validasi ulang jika batch masih tersedia.';
     return `${error.message} (kode ${error.code})`;
   }
@@ -353,7 +397,7 @@ async function checkRecovery(force = false): Promise<void> {
 
 async function recoverBatch(action: 'REVALIDATE' | 'NEW_UPLOAD' | 'VALIDATE' | 'QUERY_STATUS'): Promise<void> {
   if (!batch.value || !recovery.value || !recovery.value.allowed_actions.includes(action) || isLoading.value) return;
-  const key = generateIdempotencyKey();
+  const key = recoveryKeyFor(batch.value.batch_id, action);
   if (!key) {
     errorMessage.value = 'Idempotency key tidak dapat dibuat dengan secure random; pemulihan dibatalkan.';
     return;
@@ -434,7 +478,7 @@ async function commitBatch() {
   if (!batch.value || !preview.value || !canCommit.value) return;
   const warnings = preview.value.warning_count;
   if (warnings > 0 && !window.confirm(`Preview memiliki ${warnings} peringatan. Lanjutkan commit batch UJI ${batch.value.batch_id}?`)) return;
-  const key = generateIdempotencyKey();
+  const key = commitKeyFor(batch.value.batch_id, preview.value.fingerprint);
   if (!key) {
     errorMessage.value = 'Idempotency key tidak dapat dibuat dengan secure random; commit dibatalkan.';
     return;
@@ -458,6 +502,17 @@ async function commitBatch() {
     successMessage.value = `Batch UJI ${response.data.batch_id} tercatat COMMITTED (${response.data.committed_count} baris domain).`;
     void loadHistory();
   } catch (error) {
+    if (error instanceof ApiClientError && error.statusCode === 409 && error.code === 'PREVIEW_CHANGED') {
+      preview.value = null;
+    }
+    if (error instanceof ApiClientError && (error.outcome === 'unknown' || error.statusCode === 409)) {
+      await reloadBatchStatus();
+      if (batch.value?.status === 'COMMITTED') {
+        successMessage.value = `Commit batch UJI ${batch.value.batch_id} terkonfirmasi dari status aktual server.`;
+        void loadHistory();
+        return;
+      }
+    }
     errorMessage.value = requestError(error);
   } finally {
     isLoading.value = false;
