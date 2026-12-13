@@ -80,10 +80,12 @@ export const PAGE_ACCESS: Record<UserRole, readonly PageUcId[]> = {
 export const VIEW_ONLY_PAGES: readonly PageUcId[] = [];
 
 /**
- * Aksi yang sudah disetujui untuk mode UJI. `commit` aktif sesuai PMD-11
- * (12 Desember 2026). `run_reconciliation`, `upload_evidence`, dan
- * `download_evidence` belum diberikan karena endpoint/izinnya belum disetujui.
- * Backend tetap memeriksa ulang seluruh aksi.
+ * Aksi yang aktif untuk mode UJI. PMD-11/PMD-12 dibalik pada prompt PM
+ * 12 Desember 2026 (lihat `PM_DECISION_REGISTER.md`): `commit`,
+ * `run_reconciliation`, `upload_evidence`, dan `download_evidence` aktif untuk
+ * role pemilik halaman UJI. Catatan konflik: `SPRINT4_PM_DECISION_REGISTER_FINAL.md`
+ * masih mencatat PMD-11/12 sebagai DEFERRED; rekonsiliasi kedua register wajib
+ * diputuskan PM. Backend tetap memeriksa ulang seluruh aksi (fail-closed).
  */
 const IMPORT_ACTIONS: readonly PageAction[] = ['import', 'validate', 'cancel', 'commit'];
 const IMPORT_UCS: readonly PageUcId[] = ['UC-01', 'UC-02', 'UC-03', 'UC-09', 'UC-10'];

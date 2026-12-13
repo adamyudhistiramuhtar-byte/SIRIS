@@ -7,7 +7,7 @@
 | Document ID | DOC-18 |
 | Nama proyek | SIRIS — Capstone Project Kelompok 42 |
 | Mitra | Warehouse PT Harina Chemicals Industry |
-| Versi | 0.3.0 |
+| Versi | 0.3.1 |
 | Status dokumen | DRAFT — diselaraskan dengan implementasi Sprint 4; belum manual operasional tervalidasi UAT |
 | Tanggal penyusunan | 2026-11-10 |
 | Pemilik dokumen | Technical Documentation Specialist |
@@ -64,7 +64,7 @@ SIRIS adalah pendamping Erasoft untuk inbound dan rekonsiliasi persediaan. Pandu
 
 ### Pemetaan UC, rute, role, dan status layar (mode UJI)
 
-Status "AVAILABLE" berarti route dan endpoint nyata tersedia pada mode UJI dengan data CANDIDATE; bukan klaim UAT atau mode ACTUAL.
+Status "AVAILABLE" berarti route dan endpoint nyata tersedia pada mode UJI dengan data CANDIDATE; bukan klaim UAT atau mode ACTUAL. Judul bagian panduan per UC di bawah masih memakai kata "rencana"; status implementasi yang mengikat adalah tabel ini. Halaman UC-04 (exception) ditautkan pada Beranda, dan halaman daftar UC-05/UC-06/UC-13 menyediakan pencarian serta muat ulang dari API.
 
 | UC | Rute | Role UJI | Status layar |
 | --- | --- | --- | --- |
@@ -125,7 +125,7 @@ Hasil yang harus diperiksa: Daftar delivery delay / quantity mismatch final dan 
 
 Peran rencana: Purchasing, Warehouse. Izin final mengikuti DOC-05 setelah disetujui.
 
-Buka daftar pemberitahuan di aplikasi dan pilih kondisi terkait untuk ditelusuri. Pemberitahuan tidak dikirim melalui email, WhatsApp, SMS atau push otomatis.
+Buka daftar pemberitahuan di aplikasi dan pilih kondisi terkait untuk ditelusuri. Halaman daftar menyediakan pencarian dan muat ulang. Pemberitahuan tidak dikirim melalui email, WhatsApp, SMS atau push otomatis.
 
 Hasil yang harus diperiksa: Daftar pemberitahuan dalam aplikasi dengan asal data. Rujukan layar: SCR-05 pada DOC-10.
 
@@ -133,7 +133,7 @@ Hasil yang harus diperiksa: Daftar pemberitahuan dalam aplikasi dengan asal data
 
 Peran rencana: Purchasing, Production. Izin final mengikuti DOC-05 setelah disetujui.
 
-Pilih referensi WO yang tersedia dan baca material, unit, kuantitas serta sumbernya. Fitur ini read-only; tidak menghitung BOM atau merencanakan produksi. Jika sumber tidak ada, tampilkan status sumber belum tersedia.
+Pilih referensi WO yang tersedia dan baca material, unit, kuantitas serta sumbernya. Halaman daftar menyediakan pencarian dan muat ulang. Fitur ini read-only; tidak menghitung BOM atau merencanakan produksi. Jika sumber tidak ada, tampilkan status sumber belum tersedia.
 
 Hasil yang harus diperiksa: Referensi WO read-only; sumber dan waktu data. Rujukan layar: SCR-06 pada DOC-10.
 
@@ -173,7 +173,7 @@ Hasil yang harus diperiksa: Sesi hitung; baris dihitung/belum dihitung; lineage.
 
 Peran rencana: Warehouse. Izin final mengikuti DOC-05 setelah disetujui.
 
-Pilih satu target sah sesuai aturan final; rancangan saat ini mengusulkan baris stok. Unggah PDF/JPG/PNG maksimal 5 MiB. Periksa metadata arsip. Unduh hanya jika diizinkan. File privat dan tidak diproses OCR.
+Pilih satu target sah sesuai aturan final; rancangan saat ini mengusulkan baris stok. Unggah PDF/JPG/PNG maksimal 5 MiB. Periksa metadata arsip. Unduh hanya jika diizinkan. Halaman menyediakan unggah dan unduh evidence pada mode UJI melalui sesi terotorisasi; aksi mengikuti matriks akses (PMD-12). File privat dan tidak diproses OCR.
 
 Hasil yang harus diperiksa: evidence_id dan metadata aman; file tetap privat. Rujukan layar: SCR-11 pada DOC-10.
 
@@ -181,7 +181,7 @@ Hasil yang harus diperiksa: evidence_id dan metadata aman; file tetap privat. Ru
 
 Peran rencana: Warehouse. Izin final mengikuti DOC-05 setelah disetujui.
 
-Pilih snapshot dan sesi hitung. Pastikan gudang, mode dan cutoff cocok; ACTUAL wajib VERIFIED. Jalankan rekonsiliasi; baca MATCHED/DISCREPANCY hanya pada pasangan valid. Status nonvalid memiliki variance kosong/null, bukan nol.
+Pilih snapshot dan sesi hitung. Pastikan gudang, mode dan cutoff cocok; ACTUAL wajib VERIFIED. Halaman menyediakan pratinjau baca-saja dan eksekusi tersimpan (run/line/audit) pada mode UJI. Jalankan rekonsiliasi; baca MATCHED/DISCREPANCY hanya pada pasangan valid. Status nonvalid memiliki variance kosong/null, bukan nol.
 
 Hasil yang harus diperiksa: Run immutable dan baris status, variance nullable. Rujukan layar: SCR-12 pada DOC-10.
 
@@ -189,7 +189,7 @@ Hasil yang harus diperiksa: Run immutable dan baris status, variance nullable. R
 
 Peran rencana: Warehouse, Management. Izin final mengikuti DOC-05 setelah disetujui.
 
-Pilih run terdahulu melalui histori. Periksa waktu, versi aturan, snapshot/count dan hasil. Menjalankan rekonsiliasi baru tidak menghapus hasil sebelumnya.
+Pilih run terdahulu melalui histori. Halaman riwayat menyediakan pencarian dan muat ulang. Periksa waktu, versi aturan, snapshot/count dan hasil. Menjalankan rekonsiliasi baru tidak menghapus hasil sebelumnya.
 
 Hasil yang harus diperiksa: Daftar run dan detail hasil historis. Rujukan layar: SCR-13 pada DOC-10.
 
@@ -280,3 +280,4 @@ Rincian baseline final belum tersedia; lihat register sumber dan keputusan terbu
 | 0.1.0 | 2026-11-10 | Penyusunan berdasarkan SRC-01; celah sumber dicatat dan desain ditandai PROPOSED. | Belum ada bukti persetujuan |
 | 0.2.0 | 2026-11-10 | Integrasi SRC-09 design.md: route, role, token, layar pendukung, metrik dan konflik desain; tetap NEEDS REVIEW. | Belum ada bukti persetujuan |
 | 0.3.0 | 2026-12-13 | Penyelarasan dengan implementasi Sprint 4 (PR #77/#85/#86): status halaman dan endpoint, dukungan CSV/XLSX, label UJI/CANDIDATE, navigasi UC yang tersedia, serta koreksi pernyataan ketersediaan aplikasi. UAT tetap NOT RUN. | Belum ada bukti persetujuan (menunggu review nonpenulis) |
+| 0.3.1 | 2026-12-13 | Kelengkapan antarmuka Sprint 4: UC-04 ditautkan pada Beranda, salinan UC-12 diselaraskan dengan eksekusi tersimpan, pencarian/muat ulang pada daftar UC-05/UC-06/UC-13, dan penyelarasan catatan aksi evidence/rekonsiliasi dengan matriks akses. Statik hijau; tes tidak dijalankan sesuai Sprint 4; UAT tetap NOT RUN. | Belum ada bukti persetujuan (menunggu review nonpenulis) |

@@ -127,8 +127,11 @@ nonpenulis menyelesaikan review.
 - **DO-1 (access-matrix, pra-ada)** — `canPerformAction` mengembalikan `true`
   untuk `run_reconciliation` (UC-12) serta `upload_evidence`/`download_evidence`
   (UC-11), sedangkan komentar pada berkas yang sama menyatakan aksi tersebut
-  belum diberikan. Inkonsistensi ini tidak diperkenalkan oleh komit sesi ini dan
-  tidak diubah tanpa keputusan PM. **Status: OPEN — Sprint 5.**
+  belum diberikan. Komentar kini diselaraskan dengan perilaku yang sudah
+  terkirim (PMD-11/12 dibalik, `PM_DECISION_REGISTER.md`); **perilaku tidak
+  diubah**. Terdapat konflik register: `SPRINT4_PM_DECISION_REGISTER_FINAL.md`
+  masih mencatat PMD-11/12 DEFERRED. **Status: IMPLEMENTED lokal (komentar);
+  konsolidasi register = BLOCKED menunggu PM.**
 - **DO-2 (PR #57)** — konten unik draf yang belum ada di DOC-18 v0.3.0: matriks
   izin role→UC (§3), tabel status per UC beserta PR/SHA (§4), dan known issues
   K-1..K-9 (§7). Tabel UC/rute/role/status DOC-18 sudah mencakup §4. Pertahankan
@@ -277,14 +280,24 @@ Perintah: `npm run test:unit`, `npm run test:integration`, `npm run test:e2e`,
 
 ## 19. Perubahan pada sesi ini
 
-- `apps/web/src/pages/inbound/UjiInboundImportPage.vue` — M1/L1/L2.
+- `apps/web/src/pages/inbound/UjiInboundImportPage.vue` — M1/L1/L2 + affordance
+  commit `selesai (COMMITTED)`.
 - `apps/web/src/tests/UjiInboundImportPage.spec.ts` — tes M1/M2 (**NOT RUN**).
-- `development-docs/18_USER_MANUAL_HANDOVER.md` — v0.3.0 + rekonsiliasi.
+- `apps/web/src/pages/HomePage.vue` + `apps/web/src/tests/HomePage.spec.ts` —
+  UC-04 (exception inbound) kini ditautkan pada Beranda karena halaman/endpoint
+  nyata sudah tersedia; asersi "placeholder" lama diperbarui.
+- `apps/web/src/shared/access/access-matrix.ts` — komentar DO-1 diselaraskan
+  dengan perilaku (PMD-11/12 dibalik); perilaku akses tidak diubah.
+- `apps/web/src/pages/inventory/ReconciliationPreviewPage.vue` — salinan
+  diselaraskan: pratinjau + eksekusi tersimpan (UJI), bukan "hanya lihat".
+- `apps/web/src/pages/ApiBackedListPage.vue` — daftar UC-05/UC-06/UC-13 diberi
+  pencarian, hitungan baris, dan muat ulang; tetap baca dari API.
+- `development-docs/18_USER_MANUAL_HANDOVER.md` — v0.3.1 (kelengkapan UI).
 - `development-docs/SPRINT5_HANDOFF.md` — dokumen ini.
-- Pemeriksaan statis: `eslint` (exit 0) dan `vue-tsc --noEmit` web (exit 0)
-  **dijalankan**; ini bukan pengujian perilaku.
-- Commit lokal: `da79105`, `a8541b2`, `544efcd`, dan satu komit penyempurnaan
-  affordance commit + backlog sesi ini. **Belum dipush.**
+- Pemeriksaan statis: `eslint` (exit 0), `vue-tsc --noEmit` web (exit 0), dan
+  `check:repo` (0 findings) **dijalankan**; ini bukan pengujian perilaku.
+- Commit lokal: `da79105`, `a8541b2`, `544efcd`, `54b9de7`, `6530ef6`, dan
+  komit kelengkapan UI sesi ini. **Belum dipush.**
 
 ## 20. Blocker eksternal yang tidak dapat diselesaikan sepihak
 
@@ -318,7 +331,7 @@ Perintah: `npm run test:unit`, `npm run test:integration`, `npm run test:e2e`,
 | B-6 | Selaraskan nama `proposed/018` (komentar `016`→`018`) | Dwi | B-3 | Komentar internal konsisten | Diff | Sahkan/rename |
 | B-7 | Rekonsiliasi rantai migrasi #77/#71 & `reason_code` | Dwi/Luthfi | Keputusan schema | Tidak ada konflik rantai | Catatan review | Putuskan |
 | B-8 | Keputusan PR #57; pindahkan matriks role→UC & K-1..K-9 ke DOC-18 | PM (Vassell/Adam) | DOC-18 | Keputusan tercatat | Komentar PR | Putuskan & tutup bila aman |
-| B-9 | Perbaiki inkonsistensi access-matrix DO-1 | Adam | Approval PM | Kode sesuai aksi yang disetujui | Unit test | Angkat ke PM |
+| B-9 | Konsolidasikan register PMD-11/12 yang bertentangan (DO-1) | PM (Vassell/Adam) | Keputusan PM | Satu register final; komentar & matriks akses konsisten | Catatan keputusan PM | Angkat ke PM |
 | B-10 | Triase PR fixture #59–#67 | PM | — | Tiap PR diputuskan/tercatat | Status PR | Triase |
 | B-11 | Validasi DOC-18 ke UAT + tangkapan layar build nyata | Vassell | B-5 | Screenshot dari build dijalankan | Lampiran | Eksekusi |
 | B-12 | Perbarui Jira SRS-62/67/79 + SRS-106 | Adam | B-2, B-5 | DoD terpenuhi | Evidence Jira | Perbarui |
