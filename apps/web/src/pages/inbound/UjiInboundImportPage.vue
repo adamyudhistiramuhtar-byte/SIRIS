@@ -57,6 +57,14 @@ type PersistedPreview = {
   fingerprint: string;
   commit_enabled: boolean;
 };
+type RecoveryAssessment = {
+  outcome: 'INVALID' | 'EXPIRED' | 'CHANGED' | 'CANCELLED' | 'UNKNOWN' | 'VALID' | 'STAGED' | 'COMMITTED';
+  stable_batch_uuid: string;
+  idempotency_key: string | null;
+  allowed_actions: readonly string[];
+  retry_mutation: boolean;
+  reason: string;
+};
 type ImportHistoryItem = {
   batch_id: string;
   kind: ImportKind;
@@ -116,7 +124,8 @@ const batch = ref<StagedBatch | null>(null);
 const idempotencyKey = ref<string>('');
 const preview = ref<PersistedPreview | null>(null);
 const isLoading = ref(false);
-const busyAction = ref<'stage' | 'validate' | 'read' | 'cancel' | 'commit' | null>(null);
+const busyAction = ref<'stage' | 'validate' | 'read' | 'cancel' | 'commit' | 'recovery' | null>(null);
+const recovery = ref<RecoveryAssessment | null>(null);
 const errorMessage = ref('');
 const unknownPreparation = ref(false);
 const successMessage = ref('');
@@ -124,6 +133,7 @@ const historyItems = ref<ImportHistoryItem[]>([]);
 const historyLoading = ref(false);
 const historyError = ref('');
 const historyLoaded = ref(false);
+const historyRequestId = ref(0);
 
 const warehouse = computed(() => session.value.warehouses.find((item) => item.id === session.value.activeWarehouseId) ?? null);
 const canStage = computed(() =>
@@ -191,8 +201,10 @@ function resetImport() {
 }
 
 function resetResult() {
+  historyRequestId.value += 1;
   batch.value = null;
   preview.value = null;
+  recovery.value = null;
   errorMessage.value = '';
   successMessage.value = '';
   unknownPreparation.value = false;
@@ -259,6 +271,9 @@ function applyTabularMetadata(): boolean {
 }
 
 function requestError(error: unknown): string {
+  if (error instanceof DOMException && error.name === 'AbortError') {
+    return 'Operasi dibatalkan. Periksa status batch sebelum mencoba lagi; jangan mengulang mutasi secara otomatis.';
+  }
   if (error instanceof ApiClientError) {
     if (error.outcome === 'unknown') return 'Hasil unggah belum dapat dipastikan. Jangan unggah ulang otomatis; batch STAGED mungkin sudah tersimpan. Catat waktu dan hubungi pengelola UJI untuk pemeriksaan.';
     if (error.statusCode === 401) return 'Sesi berakhir. Masuk kembali sebelum melanjutkan.';
@@ -311,6 +326,52 @@ async function stageFixture() {
       ? 'Idempotency conflict: key ini sudah dipakai untuk payload berbeda pada upaya upload yang sama.'
       : requestError(error);
     unknownPreparation.value = error instanceof ApiClientError && error.outcome === 'unknown';
+  } finally {
+    isLoading.value = false;
+    busyAction.value = null;
+  }
+}
+
+async function checkRecovery(force = false): Promise<void> {
+  if (!batch.value || (isLoading.value && !force)) return;
+  isLoading.value = true;
+  busyAction.value = 'recovery';
+  errorMessage.value = '';
+  successMessage.value = '';
+  try {
+    const response = await apiClient.get<RecoveryAssessment>(`/imports/${encodeURIComponent(batch.value.batch_id)}/recovery`, { responseFormat: 'envelope' });
+    recovery.value = response.data;
+    successMessage.value = `Keadaan batch: ${response.data.outcome}. ${response.data.reason}`;
+  } catch (error) {
+    recovery.value = null;
+    errorMessage.value = requestError(error);
+  } finally {
+    isLoading.value = false;
+    busyAction.value = null;
+  }
+}
+
+async function recoverBatch(action: 'REVALIDATE' | 'NEW_UPLOAD' | 'VALIDATE' | 'QUERY_STATUS'): Promise<void> {
+  if (!batch.value || !recovery.value || !recovery.value.allowed_actions.includes(action) || isLoading.value) return;
+  const key = generateIdempotencyKey();
+  if (!key) {
+    errorMessage.value = 'Idempotency key tidak dapat dibuat dengan secure random; pemulihan dibatalkan.';
+    return;
+  }
+  isLoading.value = true;
+  busyAction.value = 'recovery';
+  errorMessage.value = '';
+  successMessage.value = '';
+  try {
+    await apiClient.post(`/imports/${encodeURIComponent(batch.value.batch_id)}/recovery`, { action }, {
+      responseFormat: 'envelope', headers: { 'Idempotency-Key': key },
+    });
+    successMessage.value = action === 'REVALIDATE'
+      ? 'Validasi ulang berhasil. Baca ulang preview untuk melihat hasil terbaru.'
+      : 'Aksi pemulihan dicatat; tidak ada mutasi otomatis.';
+    await checkRecovery(true);
+  } catch (error) {
+    errorMessage.value = requestError(error);
   } finally {
     isLoading.value = false;
     busyAction.value = null;
@@ -435,18 +496,22 @@ async function loadHistory() {
   }
   historyLoading.value = true;
   historyError.value = '';
+  const requestId = ++historyRequestId.value;
   try {
     const response = await apiClient.get<{ items: ImportHistoryItem[] }>('/imports', {
       params: { kind: props.kind, warehouse_id: warehouse.value.id, limit: 20 },
       responseFormat: 'envelope',
     });
+    if (requestId !== historyRequestId.value) return;
     historyItems.value = Array.isArray(response.data.items) ? response.data.items : [];
     historyLoaded.value = true;
   } catch (error) {
-    historyError.value = requestError(error);
-    historyLoaded.value = false;
+    if (requestId === historyRequestId.value) {
+      historyError.value = requestError(error);
+      historyLoaded.value = false;
+    }
   } finally {
-    historyLoading.value = false;
+    if (requestId === historyRequestId.value) historyLoading.value = false;
   }
 }
 
@@ -619,6 +684,30 @@ function formatValue(value: unknown): string {
         >
           <span v-if="busyAction === 'validate'">Memvalidasi…</span><span v-else-if="busyAction === 'read'">Membaca preview…</span><span v-else>Validasi dan baca preview</span>
         </button>
+        <button
+          type="button"
+          class="min-h-11 rounded border border-siris-border px-4 py-2 text-sm font-semibold text-siris-ink disabled:opacity-50"
+          :disabled="isLoading || !canManageBatch"
+          @click="() => checkRecovery()"
+        >
+          {{ busyAction === 'recovery' ? 'Memeriksa…' : 'Periksa pemulihan' }}
+        </button>
+        <button
+          v-if="recovery && recovery.allowed_actions.includes('REVALIDATE')"
+          type="button"
+          class="min-h-11 rounded border border-siris-primary px-4 py-2 text-sm font-semibold text-siris-primary disabled:opacity-50"
+          :disabled="isLoading"
+          @click="recoverBatch('REVALIDATE')"
+        >
+          Pulihkan dengan validasi ulang
+        </button>
+        <p
+          v-if="recovery && recovery.outcome === 'UNKNOWN'"
+          role="alert"
+          class="w-full text-sm text-siris-warning"
+        >
+          Hasil mutasi sebelumnya belum dipastikan. Sistem tidak mengulang otomatis; periksa status batch terlebih dahulu.
+        </p>
         <button
           v-if="canCancelBatch"
           type="button"
