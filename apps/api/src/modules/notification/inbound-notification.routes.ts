@@ -133,7 +133,28 @@ export function createInboundNotificationRouter(dependencies: InboundNotificatio
         receiving_events: (receiptMap.get(row.id) ?? []).map(({ inbound_id: _ignored, ...event }) => event),
         as_of: asOf,
       }));
-      const items = deriveInboundNotifications(inputs, parsed.data.warehouse_id, asOf);
+      const derived = deriveInboundNotifications(inputs, parsed.data.warehouse_id, asOf);
+      for (const item of derived) {
+        await pool.query(
+          `INSERT INTO inbound_notifications
+             (notification_id, warehouse_id, inbound_id, category, severity, message, status, as_of)
+           VALUES ($1,$2,$3,$4,$5,$6,'NEW',$7)
+           ON CONFLICT (notification_id) DO NOTHING`,
+          [item.notification_id, item.warehouse_id, item.inbound_id, item.category,
+            item.severity, item.message, asOf],
+        );
+      }
+      const ids = derived.map((item) => item.notification_id);
+      const stored = ids.length ? await pool.query<{ notification_id: string; status: string; created_at: Date }>(
+        `SELECT notification_id, status, created_at FROM inbound_notifications
+         WHERE notification_id = ANY($1::text[])`, [ids],
+      ) : { rows: [] as Array<{ notification_id: string; status: string; created_at: Date }> };
+      const stateById = new Map(stored.rows.map((row) => [row.notification_id, row]));
+      const items = derived.map((item) => ({
+        ...item,
+        status: stateById.get(item.notification_id)?.status ?? 'NEW',
+        created_at: stateById.get(item.notification_id)?.created_at.toISOString() ?? null,
+      }));
       await appendAuditEvent(pool as never, {
         actorId: req.authContext?.actor.accountId ?? 'unknown',
         warehouseId: parsed.data.warehouse_id, mode: 'UJI', batchId: null,
