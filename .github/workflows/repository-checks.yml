@@ -2,17 +2,17 @@ name: Repository & Application CI
 
 "on":
   pull_request:
-    branches: [develop, main, feature/adam-sprint4-vertical-integration]
+    types: [opened, synchronize, reopened]
   push:
-    branches: [develop, main]
+    branches: [development, staging, production, develop, main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   repository-checks:
@@ -118,3 +118,50 @@ jobs:
         run: npm run build
       - name: Run tests
         run: npm run test
+      - name: Upload promotion build artifact
+        if: github.event_name == 'pull_request' && (github.base_ref == 'staging' || github.base_ref == 'production')
+        uses: actions/upload-artifact@v4
+        with:
+          name: siris-build-${{ github.run_id }}
+          path: |
+            apps/web/dist
+            apps/api/dist
+            packages/contracts/dist
+          if-no-files-found: error
+          retention-days: 14
+
+  promotion-validation:
+    name: promotion-validation
+    if: github.event_name == 'pull_request' && (github.base_ref == 'staging' || github.base_ref == 'production')
+    needs: [repository-checks, application-ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify promotion source branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          echo "Promotion: ${HEAD_REF} -> ${BASE_REF}"
+          case "${BASE_REF}" in
+            staging)
+              case "${HEAD_REF}" in
+                development|hotfix/*) ;;
+                *)
+                  echo "::error::PR ke staging harus berasal dari development atau hotfix/*."
+                  exit 1
+                  ;;
+              esac
+              ;;
+            production)
+              case "${HEAD_REF}" in
+                staging|hotfix/*) ;;
+                *)
+                  echo "::error::PR ke production harus berasal dari staging atau hotfix/*."
+                  exit 1
+                  ;;
+              esac
+              ;;
+          esac
+          echo "Promotion source policy terpenuhi."
