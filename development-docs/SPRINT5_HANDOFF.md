@@ -20,9 +20,9 @@ Status keseluruhan: **SPRINT4_PARTIAL — carry-over ke Sprint 5**
 | Base branch PR #86 | `develop` @ `19ed06a5eb7d04f32e832d81ae1e0a4cc3801a8d` |
 | Branch kerja aktif | `feature/adam-sprint4-final-completion` |
 | HEAD PR #86 (terpublikasi) | `320250c52e5007ac5a85db7595e89a6b1f9d7c84` |
-| HEAD lokal sebelum komit akhir sesi | `544efcd602d947558878bc71260d5014123aae96` |
+| HEAD lokal tip sesi ini | `6e5e343` (lihat `git log -1` untuk SHA penuh) |
 | PR #77 (merged) | head `614f103db518bcad8f8d38c511fe832ae40f6406` |
-| Working tree | bersih sebelum perubahan sesi ini; perubahan sesi ini dikomit lokal |
+| Working tree | bersih; seluruh perubahan sesi ini dikomit lokal |
 
 Komit lokal sesi ini (belum dipush), berurutan:
 
@@ -31,12 +31,13 @@ Komit lokal sesi ini (belum dipush), berurutan:
 | `da79105` | fix(web) — status terminal, idempotensi commit, recovery, L1/L2, tes M1/M2 (NOT RUN) |
 | `a8541b2` | docs(SRS-79) — DOC-18 v0.3.0 + `SPRINT5_HANDOFF.md` |
 | `544efcd` | docs(SRS-67) — pemetaan UC/rute/role/status pada DOC-18 |
+| `54b9de7` | fix(web) — affordance commit `selesai (COMMITTED)` + asersi tes (NOT RUN) |
+| `6530ef6` | docs(SRS-79) — backlog Sprint 5 §22 dan temuan audit |
+| `6e5e343` | feat(web)/docs — kelengkapan UI (UC-04 Beranda, salinan UC-12, pencarian daftar) + DOC-18 v0.3.1 & handoff |
 
-Setelah tabel ini, sesi menambahkan satu komit penyempurnaan (affordance commit
-setelah COMMITTED + backlog Sprint 5 pada dokumen ini). SHA tip otoritatif
-adalah `git log -1` pada branch. Semua komit **belum dipush**; push memicu
-workflow pengujian otomatis sehingga ditahan sampai larangan testing Sprint 4
-berakhir.
+SHA tip otoritatif adalah `git log -1` pada branch. Semua komit **belum
+dipush**; push memicu workflow pengujian otomatis sehingga ditahan sampai
+larangan testing Sprint 4 berakhir.
 
 ## 2. Branch yang masih aktif
 
@@ -296,8 +297,8 @@ Perintah: `npm run test:unit`, `npm run test:integration`, `npm run test:e2e`,
 - `development-docs/SPRINT5_HANDOFF.md` — dokumen ini.
 - Pemeriksaan statis: `eslint` (exit 0), `vue-tsc --noEmit` web (exit 0), dan
   `check:repo` (0 findings) **dijalankan**; ini bukan pengujian perilaku.
-- Commit lokal: `da79105`, `a8541b2`, `544efcd`, `54b9de7`, `6530ef6`, dan
-  komit kelengkapan UI sesi ini. **Belum dipush.**
+- Commit lokal: `da79105`, `a8541b2`, `544efcd`, `54b9de7`, `6530ef6`,
+  `6e5e343`. **Belum dipush.**
 
 ## 20. Blocker eksternal yang tidak dapat diselesaikan sepihak
 
@@ -309,7 +310,7 @@ Perintah: `npm run test:unit`, `npm run test:integration`, `npm run test:e2e`,
 
 ## 21. Perintah/langkah berikutnya (Sprint 5)
 
-1. Push seluruh komit lokal (`da79105`, `a8541b2`, `544efcd`, penyempurnaan) ke
+1. Push seluruh komit lokal (`da79105` … `6e5e343`) ke
    `feature/adam-sprint4-final-completion`; minta re-review Vassel (M1/M2) dan
    approval schema owner untuk `017`.
 2. Jalankan seluruh suite (unit, integration PostgreSQL, E2E, lint, typecheck,
