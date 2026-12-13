@@ -62,6 +62,29 @@ SIRIS adalah pendamping Erasoft untuk inbound dan rekonsiliasi persediaan. Pandu
 - Semua data operasional tetap berlabel UJI/CANDIDATE. Keputusan yang masih PROPOSED/OPEN (reference revision, eligible metrics, cutoff lanjutan) ditampilkan sebagai keterbatasan, bukan sebagai hasil final. Jangan menganggap angka UJI sebagai data mitra.
 - PR #11 (adapter UC-01 lama) sudah digantikan alur `UjiInboundImportPage` pada PR #77/#85. Komponen ImportWizard PR #17 belum dipindahkan; fungsinya saat ini terpenuhi oleh halaman impor aktual, sehingga tidak ada tombol atau langkah tambahan yang perlu dipelajari pengguna.
 
+### Pemetaan UC, rute, role, dan status layar (mode UJI)
+
+Status "AVAILABLE" berarti route dan endpoint nyata tersedia pada mode UJI dengan data CANDIDATE; bukan klaim UAT atau mode ACTUAL.
+
+| UC | Rute | Role UJI | Status layar |
+| --- | --- | --- | --- |
+| UC-01 | `/inbound/import-reference` | Purchasing | AVAILABLE (impor UJI) |
+| UC-02 | `/inbound/import-commitment` | Purchasing | AVAILABLE (impor UJI) |
+| UC-03 | `/inbound/import-receiving` | Warehouse | AVAILABLE (impor UJI) |
+| UC-04 | `/inbound/exceptions` | Purchasing, Warehouse | AVAILABLE |
+| UC-05 | `/inbound/notices` | Purchasing, Warehouse | AVAILABLE (daftar API) |
+| UC-06 | `/materials/work-orders` | Purchasing, Production | AVAILABLE (daftar API) |
+| UC-07 | `/inbound/history` | Purchasing, Warehouse | AVAILABLE |
+| UC-08 | `/inbound/metrics` | Purchasing, Management | AVAILABLE |
+| UC-09 | `/inventory/import-stock` | Warehouse | AVAILABLE (impor UJI + cutoff) |
+| UC-10 | `/inventory/import-count` | Warehouse | AVAILABLE (impor UJI + cutoff) |
+| UC-11 | `/inventory/evidence` | Warehouse | AVAILABLE |
+| UC-12 | `/inventory/reconcile` | Warehouse | AVAILABLE |
+| UC-13 | `/inventory/history` | Warehouse, Management | AVAILABLE (daftar API) |
+| UC-14 | `/inventory/metrics` | Warehouse, Management | AVAILABLE |
+| UC-15 | `/audit` | Warehouse | AVAILABLE |
+| UC-16 | bukan route mandiri | Internal | Validasi via `POST /imports/:batchId/validation` |
+
 ## Prasyarat akses, role, dan navigasi
 
 Pengguna memerlukan akun internal yang diprovisikan tim berwenang, izin gudang dan sesi autentikasi. Supplier tidak mempunyai akun; tidak ada public registration. Purchasing, Warehouse, Production dan Management hanya melihat menu sesuai izin final. Navigasi rencana: Inbound, Persediaan, Audit. Periksa label gudang, mode ACTUAL/UJI dan cutoff sebelum membaca atau memproses data. Jangan menganggap dataset UJI sebagai data mitra. Logout mengikuti mekanisme teknis yang akan dipilih, tanpa UC tambahan.
