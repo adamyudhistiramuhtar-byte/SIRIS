@@ -171,7 +171,7 @@ export function createReconciliationRouter(dependencies: ReconciliationRouterDep
           warehouse_id: parsed.data.warehouse_id,
           cutoff_id: stockRow?.cutoff_id ?? null,
           open_decisions: [
-            'D-05: fingerprint/reuse run dan penyimpanan reconciliation_lines belum diputuskan.',
+            'D-05 (sementara, menunggu review): POST /inventory/reconciliations memakai ulang run dengan identitas (stock_snapshot_id, count_session_id, rule_version) yang sama; tampilan GET ini tetap on-demand dan tidak menyimpan run.',
             'D-06: pemilihan latest run dan riwayat (UC-13) belum diputuskan; tampilan ini hanya satu run on-demand.',
             'A.3/OD-05: alias UOM dan kebijakan saldo negatif belum diputuskan.',
           ],
@@ -315,6 +315,57 @@ export function createReconciliationRouter(dependencies: ReconciliationRouterDep
       const result = reconcile(runInput);
       if (!result.ok) {
         throw new AppError(422, result.code, 'Rekonsiliasi UJI ditolak oleh aturan konteks/grain.');
+      }
+
+      // D-05 (keputusan sementara, menunggu review): identitas run adalah
+      // (stock_snapshot_id, count_session_id, rule_version). Reuse hanya terjadi
+      // setelah semua cek auth, scope, mode, status, dan engine lolos. Lock
+      // identitas menserialkan request berbeda key dengan input identik.
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+        `reconciliation.run-identity:${stockRow.id}:${countRow.id}:${result.rule_version}`,
+      ]);
+      const existingRun = await client.query<{ id: string }>(
+        `SELECT id::text AS id
+         FROM reconciliation_runs
+         WHERE stock_snapshot_id=$1 AND count_session_id=$2 AND rule_version=$3
+         ORDER BY created_at, id
+         LIMIT 1`,
+        [stockRow.id, countRow.id, result.rule_version],
+      );
+      const reusedRunId = existingRun.rows[0]?.id;
+      if (reusedRunId) {
+        await appendAuditEvent(client, {
+          actorId,
+          warehouseId: stockRow.warehouse_id,
+          mode: 'UJI',
+          batchId: null,
+          action: 'reconciliation.create',
+          outcome: 'SUCCESS',
+          correlationId: req.correlationId,
+          contextSafe: {
+            warehouse_id: stockRow.warehouse_id,
+            mode: 'UJI',
+            run_id: reusedRunId,
+            reused: true,
+          },
+        });
+        const reusedResponse = {
+          run_id: reusedRunId,
+          rule_version: result.rule_version,
+          stock_snapshot_id: stockRow.id,
+          count_session_id: countRow.id,
+        };
+        await client.query(
+          `UPDATE idempotency_records
+           SET status='COMPLETED', response_payload=$3::jsonb
+           WHERE actor_id=$1 AND action_type='reconciliation.create' AND idempotency_key=$2`,
+          [actorId, idempotencyKey, JSON.stringify(reusedResponse)],
+        );
+        await client.query('COMMIT');
+        return res.status(200).json({
+          data: { run_id: reusedRunId, rule_version: result.rule_version, reused: true },
+          meta: { correlation_id: req.correlationId },
+        });
       }
 
       const run = await client.query<{ id: string }>(
