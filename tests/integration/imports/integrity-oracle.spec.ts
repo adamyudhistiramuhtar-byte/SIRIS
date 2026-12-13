@@ -36,8 +36,8 @@ function doc08Codes(): Set<string> {
   return new Set([...text.slice(start).matchAll(/^\| ([A-Z_]+) \| \d{3} \|/gm)].map((m) => m[1]));
 }
 
-interface KindCase { kind: string; case_ref: string | null; expected_codes: string[]; status: string; blocked_by?: string[] }
-interface Step { langkah: string; status: string; blocked_by?: string[] }
+interface KindCase { kind: string; case_ref: string | null; expected_codes: string[]; status: string; blocked_by?: string[]; target_develop?: string[] }
+interface Step { langkah: string; status: string; blocked_by?: string[]; target_develop?: string[] }
 interface MatrixCase { pvt_id: string; oracle: string; per_kind?: KindCase[]; langkah?: Step[] }
 const cases: MatrixCase[] = matrix.cases;
 const entries = cases.flatMap((c) => [...(c.per_kind ?? []), ...(c.langkah ?? [])].map((e) => ({ pvt: c.pvt_id, ...e })));
@@ -61,6 +61,14 @@ describe('Integritas matriks kasus SRS-59', () => {
   it('setiap kasus BLOCKED/SOURCE REQUIRED menyebut penghalangnya', () => {
     for (const entry of entries.filter((e) => e.status === 'BLOCKED' || e.status === 'SOURCE REQUIRED')) {
       expect(entry.blocked_by?.length ?? 0, entry.pvt).toBeGreaterThan(0);
+    }
+  });
+
+  it('setiap kasus NOT RUN menyebut target di develop dan matriks berbasis develop terbaru', () => {
+    expect(matrix.basis_develop).toBe('19ed06a');
+    expect(matrix.jadwal_eksekusi).toBe('Sprint 5');
+    for (const entry of entries.filter((e) => e.status === 'NOT RUN')) {
+      expect(entry.target_develop?.length ?? 0, entry.pvt).toBeGreaterThan(0);
     }
   });
 
@@ -190,7 +198,7 @@ describe('Eksekusi PVT-17 langkah 2 terhadap engine #36 (develop)', () => {
     const judged = judgeNoDoubleCounting({
       qty_akhir: data.qty_akhir,
       support_movement_total: data.support_movement.replace('+', ''),
-      stored_system_quantity: null, // langkah 1 (commit/penyimpanan) BLOCKED
+      stored_system_quantity: null, // langkah 1 (commit/penyimpanan) NOT RUN, dijadwalkan Sprint 5
       reconciliation: { status: line.status, variance: line.variance, system_quantity: line.system_quantity },
       support_rows_stored_separately: null, // langkah 3 (lineage dukungan) BLOCKED
     });

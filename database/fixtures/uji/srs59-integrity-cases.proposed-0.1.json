@@ -1,5 +1,5 @@
 {
-  "_keterangan": "Matriks kasus QA SRS-59 berlabel SIMULATED untuk integritas lima impor. Bukan hasil eksekusi. Status hanya NOT RUN, BLOCKED, SOURCE REQUIRED, atau EXECUTABLE_NOW; hasil aktual dicatat di dokumen QA setelah benar-benar dijalankan.",
+  "_keterangan": "Matriks kasus QA SRS-59 berlabel SIMULATED untuk integritas lima impor. Bukan hasil eksekusi. Status hanya NOT RUN, BLOCKED, SOURCE REQUIRED, atau EXECUTABLE_NOW; hasil aktual dicatat di dokumen QA setelah benar-benar dijalankan. NOT RUN berarti target sudah ada di develop dan eksekusi dijadwalkan Sprint 5.",
   "data_label": "SIMULATED",
   "mode": "UJI",
   "contract_version": "proposed-0.1",
@@ -7,7 +7,7 @@
   "sumber": {
     "kasus": "DOC-13 PVT-01/02/03/04/11/12/15/17/22",
     "kode_error": "DOC-08 katalog error",
-    "fixture": "database/fixtures/uji/{expected,commitment,receiving,stock,count}.proposed-0.1.json (develop 0ff9e4a)"
+    "fixture": "database/fixtures/uji/{expected,commitment,receiving,stock,count}.proposed-0.1.json (develop 19ed06a)"
   },
   "temuan_fixture": [
     {
@@ -37,13 +37,10 @@
             "INVALID_FILE"
           ],
           "catatan": "Data DOC-13: File UJI EXPECTED tanpa requested_date; diturunkan dengan menghapus satu field, nilai lain tetap.",
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-17 impor referensi inbound (To Do)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "POST /imports (imports.routes.ts)",
+            "tabular-source-adapter.ts"
           ]
         },
         {
@@ -52,13 +49,10 @@
           "expected_codes": [
             "INVALID_FILE"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-18 impor janji supplier (#58, review)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "POST /imports (imports.routes.ts)",
+            "tabular-source-adapter.ts"
           ]
         },
         {
@@ -67,13 +61,10 @@
           "expected_codes": [
             "INVALID_FILE"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-19 impor penerimaan (To Do)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "POST /imports (imports.routes.ts)",
+            "tabular-source-adapter.ts"
           ]
         },
         {
@@ -82,13 +73,10 @@
           "expected_codes": [
             "INVALID_FILE"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-26 impor stok + migrasi 009 (#39 In Review; 009 belum ada)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "POST /imports (imports.routes.ts)",
+            "tabular-source-adapter.ts"
           ]
         },
         {
@@ -97,13 +85,10 @@
           "expected_codes": [
             "INVALID_FILE"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-27 impor hitung fisik + migrasi 010 (#48 Draft; 010 belum ada)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "POST /imports (imports.routes.ts)",
+            "tabular-source-adapter.ts"
           ]
         }
       ]
@@ -120,13 +105,9 @@
           "expected_codes": [
             "MISSING_REFERENCE"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-17 impor referensi inbound (To Do)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "validation-service.ts (lookup referensi)"
           ]
         },
         {
@@ -136,13 +117,9 @@
             "MISSING_REFERENCE"
           ],
           "catatan": "Data DOC-13. Fixture juga punya UJI-COM-NEG-02 (inbound belum di-commit).",
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-18 impor janji supplier (#58, review)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "validation-service.ts (lookup referensi)"
           ]
         },
         {
@@ -152,13 +129,9 @@
             "MISSING_REFERENCE"
           ],
           "catatan": "Fixture RECEIVING belum punya negative case referensi; diturunkan dari pola DOC-13 PVT-02.",
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-19 impor penerimaan (To Do)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "validation-service.ts (lookup referensi)"
           ]
         },
         {
@@ -167,13 +140,9 @@
           "expected_codes": [
             "MISSING_REFERENCE"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-26 impor stok + migrasi 009 (#39 In Review; 009 belum ada)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "validation-service.ts (lookup referensi)"
           ]
         },
         {
@@ -201,14 +170,11 @@
           "expected_codes": [
             "DUPLICATE_SOURCE"
           ],
-          "catatan": "Hasil lama dikenali (result_ref sama) ATAU DUPLICATE_SOURCE; kebijakan per kind mengikuti DOC-08 §commit.",
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-17 impor referensi inbound (To Do)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "catatan": "Perilaku develop berbeda dari kode yang diharapkan matriks (DUPLICATE_SOURCE): penolakan lintas batch terjadi saat commit dengan STATE_CONFLICT. Selisih ini dicatat untuk keputusan, tidak diubah di sini.",
+          "status": "NOT RUN",
+          "target_develop": [
+            "validation-service.ts: DUPLICATE_SOURCE WARNING untuk duplikat dalam satu file (decisionStatus SOURCE REQUIRED)",
+            "domain-writers.ts writeExpected: UNIQUE uq_inbound_references_source (012) menolak batch kedua saat commit sebagai 409 STATE_CONFLICT"
           ]
         },
         {
@@ -217,14 +183,11 @@
           "expected_codes": [
             "DUPLICATE_SOURCE"
           ],
-          "catatan": "Hasil lama dikenali (result_ref sama) ATAU DUPLICATE_SOURCE; kebijakan per kind mengikuti DOC-08 §commit.",
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-18 impor janji supplier (#58, review)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "catatan": "Validasi hanya memberi WARNING; penolakan lintas batch terjadi saat commit dengan STATE_CONFLICT, bukan DUPLICATE_SOURCE. Selisih ini dicatat untuk keputusan.",
+          "status": "NOT RUN",
+          "target_develop": [
+            "validation-service.ts: DUPLICATE_SOURCE WARNING tidak memblokir, diagnosticOrigin CURRENT_BATCH dan COMMITTED_SNAPSHOT",
+            "domain-writers.ts writeCommitment: UNIQUE uq_commitment_events_source (012) menolak event ganda saat commit sebagai 409 STATE_CONFLICT"
           ]
         },
         {
@@ -233,14 +196,11 @@
           "expected_codes": [
             "DUPLICATE_SOURCE"
           ],
-          "catatan": "Hasil lama dikenali (result_ref sama) ATAU DUPLICATE_SOURCE; kebijakan per kind mengikuti DOC-08 §commit.",
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-19 impor penerimaan (To Do)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "catatan": "Perilaku develop berbeda dari kode yang diharapkan matriks (DUPLICATE_SOURCE): penolakan lintas batch terjadi saat commit dengan STATE_CONFLICT. Selisih ini dicatat untuk keputusan.",
+          "status": "NOT RUN",
+          "target_develop": [
+            "validation-service.ts: DUPLICATE_SOURCE WARNING untuk duplikat dalam satu file",
+            "domain-writers.ts writeReceiving: UNIQUE uq_receiving_events_source (012) menolak event ganda saat commit sebagai 409 STATE_CONFLICT"
           ]
         },
         {
@@ -250,13 +210,13 @@
             "DUPLICATE_SOURCE"
           ],
           "catatan": "Hasil lama dikenali (result_ref sama) ATAU DUPLICATE_SOURCE; kebijakan per kind mengikuti DOC-08 §commit.",
-          "status": "BLOCKED",
+          "status": "SOURCE REQUIRED",
+          "target_develop": [
+            "validation-service.ts: DUPLICATE_SOURCE WARNING untuk duplikat dalam satu file"
+          ],
           "blocked_by": [
-            "SRS-26 impor stok + migrasi 009 (#39 In Review; 009 belum ada)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+            "Develop hanya mendeteksi duplikat dalam satu file; UNIQUE stock_snapshots (012) hanya per batch",
+            "Sah tidaknya beberapa snapshot STOCK pada cutoff yang sama masih OPEN DECISION (OD-05/OD-06, dokumen SRS-38 §8)"
           ]
         },
         {
@@ -267,12 +227,12 @@
           ],
           "catatan": "Hasil lama dikenali (result_ref sama) ATAU DUPLICATE_SOURCE; kebijakan per kind mengikuti DOC-08 §commit.",
           "status": "BLOCKED",
+          "target_develop": [
+            "validation-service.ts: DUPLICATE_SOURCE WARNING untuk duplikat dalam satu file"
+          ],
           "blocked_by": [
-            "SRS-27 impor hitung fisik + migrasi 010 (#48 Draft; 010 belum ada)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+            "PMD-08: duplikat COUNT harus memblokir sebelum write domain; business key COUNT belum disetujui",
+            "UNIQUE count_sessions (012) hanya per batch"
           ]
         }
       ]
@@ -297,14 +257,11 @@
           "expected_codes": [
             "PREVIEW_EXPIRED"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-17 impor referensi inbound (To Do)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)",
-            "C58-05 expiry otoritatif server (SRS-52 10221)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: 410 PREVIEW_EXPIRED",
+            "import-preview.service.ts: pemeriksaan preview_expires_at",
+            "TTL dari konfigurasi SIRIS_UJI_PREVIEW_TTL_SECONDS (env.ts)"
           ]
         },
         {
@@ -313,14 +270,11 @@
           "expected_codes": [
             "PREVIEW_EXPIRED"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-18 impor janji supplier (#58, review)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)",
-            "C58-05 expiry otoritatif server (SRS-52 10221)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: 410 PREVIEW_EXPIRED",
+            "import-preview.service.ts: pemeriksaan preview_expires_at",
+            "TTL dari konfigurasi SIRIS_UJI_PREVIEW_TTL_SECONDS (env.ts)"
           ]
         },
         {
@@ -329,14 +283,11 @@
           "expected_codes": [
             "PREVIEW_EXPIRED"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-19 impor penerimaan (To Do)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)",
-            "C58-05 expiry otoritatif server (SRS-52 10221)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: 410 PREVIEW_EXPIRED",
+            "import-preview.service.ts: pemeriksaan preview_expires_at",
+            "TTL dari konfigurasi SIRIS_UJI_PREVIEW_TTL_SECONDS (env.ts)"
           ]
         },
         {
@@ -345,14 +296,11 @@
           "expected_codes": [
             "PREVIEW_EXPIRED"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-26 impor stok + migrasi 009 (#39 In Review; 009 belum ada)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)",
-            "C58-05 expiry otoritatif server (SRS-52 10221)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: 410 PREVIEW_EXPIRED",
+            "import-preview.service.ts: pemeriksaan preview_expires_at",
+            "TTL dari konfigurasi SIRIS_UJI_PREVIEW_TTL_SECONDS (env.ts)"
           ]
         },
         {
@@ -361,14 +309,11 @@
           "expected_codes": [
             "PREVIEW_EXPIRED"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-27 impor hitung fisik + migrasi 010 (#48 Draft; 010 belum ada)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)",
-            "C58-05 expiry otoritatif server (SRS-52 10221)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: 410 PREVIEW_EXPIRED",
+            "import-preview.service.ts: pemeriksaan preview_expires_at",
+            "TTL dari konfigurasi SIRIS_UJI_PREVIEW_TTL_SECONDS (env.ts)"
           ]
         }
       ]
@@ -385,13 +330,10 @@
           "expected_codes": [
             "TRANSACTION_FAILED"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-17 impor referensi inbound (To Do)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts), writer dapat diinjeksi",
+            "idempotency_records"
           ]
         },
         {
@@ -400,13 +342,10 @@
           "expected_codes": [
             "TRANSACTION_FAILED"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-18 impor janji supplier (#58, review)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts), writer dapat diinjeksi",
+            "idempotency_records"
           ]
         },
         {
@@ -415,13 +354,10 @@
           "expected_codes": [
             "TRANSACTION_FAILED"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-19 impor penerimaan (To Do)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts), writer dapat diinjeksi",
+            "idempotency_records"
           ]
         },
         {
@@ -430,13 +366,10 @@
           "expected_codes": [
             "TRANSACTION_FAILED"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-26 impor stok + migrasi 009 (#39 In Review; 009 belum ada)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts), writer dapat diinjeksi",
+            "idempotency_records"
           ]
         },
         {
@@ -445,13 +378,10 @@
           "expected_codes": [
             "TRANSACTION_FAILED"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-27 impor hitung fisik + migrasi 010 (#48 Draft; 010 belum ada)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts), writer dapat diinjeksi",
+            "idempotency_records"
           ]
         }
       ]
@@ -468,13 +398,9 @@
           "expected_codes": [
             "IDEMPOTENCY_CONFLICT"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-17 impor referensi inbound (To Do)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts): advisory lock dan idempotency_records"
           ]
         },
         {
@@ -483,13 +409,9 @@
           "expected_codes": [
             "IDEMPOTENCY_CONFLICT"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-18 impor janji supplier (#58, review)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts): advisory lock dan idempotency_records"
           ]
         },
         {
@@ -498,13 +420,9 @@
           "expected_codes": [
             "IDEMPOTENCY_CONFLICT"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-19 impor penerimaan (To Do)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts): advisory lock dan idempotency_records"
           ]
         },
         {
@@ -513,13 +431,9 @@
           "expected_codes": [
             "IDEMPOTENCY_CONFLICT"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-26 impor stok + migrasi 009 (#39 In Review; 009 belum ada)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts): advisory lock dan idempotency_records"
           ]
         },
         {
@@ -528,13 +442,9 @@
           "expected_codes": [
             "IDEMPOTENCY_CONFLICT"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-27 impor hitung fisik + migrasi 010 (#48 Draft; 010 belum ada)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "commitDomainBatch (domain-commit.ts): advisory lock dan idempotency_records"
           ]
         }
       ]
@@ -555,14 +465,9 @@
             "CUTOFF_MISMATCH",
             "FORBIDDEN"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-17 impor referensi inbound (To Do)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)",
-            "Fingerprint #54 belum memuat actor dan reference revision (SRS-52 10215 butir 7)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: PREVIEW_CHANGED bila preview_fingerprint berbeda"
           ]
         },
         {
@@ -575,14 +480,9 @@
             "CUTOFF_MISMATCH",
             "FORBIDDEN"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-18 impor janji supplier (#58, review)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)",
-            "Fingerprint #54 belum memuat actor dan reference revision (SRS-52 10215 butir 7)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: PREVIEW_CHANGED bila preview_fingerprint berbeda"
           ]
         },
         {
@@ -595,14 +495,9 @@
             "CUTOFF_MISMATCH",
             "FORBIDDEN"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-19 impor penerimaan (To Do)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)",
-            "Fingerprint #54 belum memuat actor dan reference revision (SRS-52 10215 butir 7)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: PREVIEW_CHANGED bila preview_fingerprint berbeda"
           ]
         },
         {
@@ -615,14 +510,9 @@
             "CUTOFF_MISMATCH",
             "FORBIDDEN"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-26 impor stok + migrasi 009 (#39 In Review; 009 belum ada)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)",
-            "Fingerprint #54 belum memuat actor dan reference revision (SRS-52 10215 butir 7)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: PREVIEW_CHANGED bila preview_fingerprint berbeda"
           ]
         },
         {
@@ -635,17 +525,13 @@
             "CUTOFF_MISMATCH",
             "FORBIDDEN"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-27 impor hitung fisik + migrasi 010 (#48 Draft; 010 belum ada)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)",
-            "Fingerprint #54 belum memuat actor dan reference revision (SRS-52 10215 butir 7)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-commit.ts: PREVIEW_CHANGED bila preview_fingerprint berbeda"
           ]
         }
-      ]
+      ],
+      "catatan_develop": "Apakah fingerprint preview memuat actor dan revisi referensi belum diverifikasi."
     },
     {
       "pvt_id": "PVT-17",
@@ -663,13 +549,10 @@
       "langkah": [
         {
           "langkah": "1 Commit satu paket STOCK (balance + movement)",
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-26 impor stok + migrasi 009 (#39 In Review; 009 belum ada)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "domain-writers.ts writeStock",
+            "tabular-source-adapter.ts objek aliases (lihat TEMUAN-01 di dokumen QA)"
           ]
         },
         {
@@ -681,9 +564,8 @@
           "langkah": "3 Periksa lineage dukungan",
           "status": "BLOCKED",
           "blocked_by": [
-            "SRS-26 impor stok + migrasi 009 (#39 In Review; 009 belum ada)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)"
+            "Kriteria \"support tersimpan terpisah\" belum dipetakan ke tabel stock_support_rows di develop",
+            "writeStock melewati komponen support kosong atau lebih dari 64 karakter tanpa galat (TEMUAN-02 di dokumen QA); oracle langkah 3 perlu ditinjau sebelum dijalankan"
           ]
         }
       ]
@@ -700,14 +582,9 @@
           "expected_codes": [
             "FORBIDDEN"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-17 impor referensi inbound (To Do)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)",
-            "SRS-47/48 sesi dan otorisasi backend (#54)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "findOwnedBatch dan assertTransactionalAuthorization (import-staging.repository.ts)"
           ]
         },
         {
@@ -716,14 +593,9 @@
           "expected_codes": [
             "FORBIDDEN"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-18 impor janji supplier (#58, review)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)",
-            "SRS-47/48 sesi dan otorisasi backend (#54)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "findOwnedBatch dan assertTransactionalAuthorization (import-staging.repository.ts)"
           ]
         },
         {
@@ -732,14 +604,9 @@
           "expected_codes": [
             "FORBIDDEN"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-19 impor penerimaan (To Do)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)",
-            "SRS-47/48 sesi dan otorisasi backend (#54)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "findOwnedBatch dan assertTransactionalAuthorization (import-staging.repository.ts)"
           ]
         },
         {
@@ -748,14 +615,9 @@
           "expected_codes": [
             "FORBIDDEN"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-26 impor stok + migrasi 009 (#39 In Review; 009 belum ada)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)",
-            "SRS-47/48 sesi dan otorisasi backend (#54)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "findOwnedBatch dan assertTransactionalAuthorization (import-staging.repository.ts)"
           ]
         },
         {
@@ -764,17 +626,31 @@
           "expected_codes": [
             "FORBIDDEN"
           ],
-          "status": "BLOCKED",
-          "blocked_by": [
-            "SRS-27 impor hitung fisik + migrasi 010 (#48 Draft; 010 belum ada)",
-            "SRS-50 core staging (#27/#52, belum merged)",
-            "SRS-51 preview (#54, CHANGES_REQUESTED)",
-            "SRS-52 commit/idempotency (#46 Draft; migrasi 012 belum ada)",
-            "SRS-54 test harness PostgreSQL (#22/#23, belum merged)",
-            "SRS-47/48 sesi dan otorisasi backend (#54)"
+          "status": "NOT RUN",
+          "target_develop": [
+            "findOwnedBatch dan assertTransactionalAuthorization (import-staging.repository.ts)"
           ]
         }
       ]
+    }
+  ],
+  "basis_develop": "19ed06a",
+  "jadwal_eksekusi": "Sprint 5",
+  "di_luar_lingkup": [
+    "Semua kasus ACTUAL (PMD-05; PMD-11)"
+  ],
+  "temuan_develop": [
+    {
+      "id": "TEMUAN-01",
+      "lokasi": "apps/api/src/modules/imports/tabular-source-adapter.ts, objek aliases",
+      "isi": "QTY AKHIR dan QTY TERSEDIA sama-sama dipetakan ke system_quantity",
+      "dampak": "PVT-17 mensyaratkan saldo dari QTY AKHIR; nilai yang terpakai saat kedua kolom ada direkam oleh tes karakterisasi, bukan dinyatakan benar"
+    },
+    {
+      "id": "TEMUAN-02",
+      "lokasi": "apps/api/src/modules/imports/domain-writers.ts, loop support rows di writeStock",
+      "isi": "Komponen support dengan nama kosong atau lebih dari 64 karakter dilewati tanpa galat",
+      "dampak": "AC SRS-59 meminta optional support invalid menggagalkan paket"
     }
   ]
 }
