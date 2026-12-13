@@ -31,7 +31,32 @@ Dokumen ini menyiapkan oracle dan matriks kasus untuk DOC-13 PVT-01/02/03/04/11/
 | PVT-17 langkah 2: rekonsiliasi engine dengan QTY AKHIR 10, movement +3 tidak dijumlahkan, COUNT 10 | PASS untuk langkah 2 saja | `system_quantity` 10.000000, MATCHED, variance 0.000000. Langkah 1 NOT RUN dan langkah 3 BLOCKED, sehingga PVT-17 secara keseluruhan **belum PASS** |
 | Karakterisasi alias QTY (3 tes) | Perilaku terekam | Lihat TEMUAN-01; bukan PASS |
 
-Semua pemeriksaan di atas dijalankan lokal tanpa database (Node v24.18.0, 13 Desember 2026). CI pada cabang ini: NOT RUN (cabang lokal, belum di-push).
+Semua pemeriksaan di atas dijalankan lokal tanpa database (Node v24.18.0, 13 Desember 2026). CI pada cabang ini: NOT RUN. Cabang `fix/SRS-59-support-invalid-dan-pvt` sudah di-push dengan PR #90 (Draft, base `test/SRS-59-oracle-develop`), tetapi workflow `repository-checks.yml` hanya terpicu untuk PR ke `develop`, `main`, dan `feature/adam-sprint4-vertical-integration` serta push ke `develop`/`main`. Selama 15 menit pemantauan setelah PR dibuat (cek tiap 60 detik), tidak ada run untuk cabang ini.
+
+## Eksekusi PVT di PostgreSQL
+
+Berkas `tests/integration/srs59-pvt.postgres.test.ts` (opt-in `SIRIS_RUN_PG_IMPORT_TESTS=true`) menjalankan skenario berikut terhadap PostgreSQL dan menilai observasinya dengan fungsi judge* di `integrity-oracle.ts`. Verdict oracle dicetak ke log dengan awalan `SRS59-PVT`. Status di bawah hanya boleh menjadi PASS bila ada nomor run CI dan SHA; sampai saat ini belum ada run, jadi semuanya NOT RUN.
+
+| PVT | Jenis | Skenario di tes | Status |
+| --- | --- | --- | --- |
+| PVT-03 | EXPECTED, COMMITMENT, RECEIVING | Batch kedua identik di-commit; diharapkan 409 `STATE_CONFLICT`, domain tidak bertambah, audit FAILURE. Tes juga merekam bahwa oracle memberi FAIL dengan alasan "batch identik tidak dikenali sebagai hasil lama" karena matriks meminta `DUPLICATE_SOURCE` | NOT RUN (belum ada run CI) |
+| PVT-04 | EXPECTED | TTL 5 detik diatur lewat env di dalam tes; commit sebelum TTL berhasil, commit setelah TTL 410 `PREVIEW_EXPIRED` tanpa domain | NOT RUN (belum ada run CI). Syarat "tepat pada batas TTL" tidak dapat dibuat karena jam yang dipakai adalah jam database |
+| PVT-11 | EXPECTED, COMMITMENT, RECEIVING, STOCK, COUNT | Fault tepat setelah INSERT pertama lewat parameter `writers` di `commitDomainBatch`; domain tidak bertambah, batch tetap VALIDATED, audit FAILURE | NOT RUN (belum ada run CI) |
+| PVT-12 | EXPECTED | Dua commit bersamaan dengan key sama, retry dengan key sama, dan payload berubah dengan key sama (409 `IDEMPOTENCY_CONFLICT`) | NOT RUN (belum ada run CI) |
+| PVT-15 | EXPECTED | Fingerprint preview yang tidak cocok ditolak 409 `PREVIEW_CHANGED` tanpa domain | NOT RUN (belum ada run CI) |
+| PVT-22 | EXPECTED | MANAGEMENT tanpa assignment, PURCHASING gudang lain, dan WAREHOUSE bukan pemilik batch ditolak 403/404 tanpa efek dan tanpa kebocoran data | NOT RUN (belum ada run CI) |
+
+Kasus yang tidak dicakup tes ini dan alasannya:
+
+| Kasus | Alasan |
+| --- | --- |
+| PVT-01, PVT-02 | Tidak termasuk lingkup tugas eksekusi ini |
+| PVT-03 STOCK dan COUNT | Tetap SOURCE REQUIRED dan BLOCKED (lihat tabel PVT-03 per jenis) |
+| PVT-04, PVT-12, PVT-15, PVT-22 untuk COMMITMENT, RECEIVING, STOCK, COUNT | Belum ditulis; alur commit sama, tetapi tidak dijalankan |
+| PVT-15 perubahan metadata batch setelah validasi | API tidak menyediakan jalur mengubah metadata batch setelah validasi; yang diuji adalah fingerprint yang tidak cocok |
+| PVT-17 langkah 1 dan 3 | Status tetap seperti tabel target; tidak dikerjakan di cabang ini |
+
+Matriks `database/fixtures/uji/srs59-integrity-cases.proposed-0.1.json` tidak diubah pada cabang ini karena aturan tugas melarang menyentuh `database/`. Statusnya tetap seperti sebelumnya.
 
 ## Target per PVT di develop `19ed06a`
 
@@ -80,7 +105,7 @@ Temuan berikut adalah hasil pembacaan kode dan tes karakterisasi. Ini bukan kepu
 | ID | Lokasi | Isi | Dampak |
 | --- | --- | --- | --- |
 | TEMUAN-01 | `apps/api/src/modules/imports/tabular-source-adapter.ts:14-17` (objek `aliases`) dan `:162-165` (cek header ganda) | QTY AKHIR dan QTY TERSEDIA sama-sama dipetakan ke `system_quantity`. Tes karakterisasi merekam bahwa file STOCK yang memuat kedua kolom ditolak `INVALID_FILE` karena header ganda; file dengan salah satu kolom saja diterima | PVT-17 mensyaratkan saldo dari QTY AKHIR. File yang memuat QTY TERSEDIA saja akan dibaca sebagai saldo. Perilaku yang benar belum diputuskan |
-| TEMUAN-02 | `apps/api/src/modules/imports/domain-writers.ts:218-226` (loop support rows di `writeStock`, baris lewati di `:220`) | Komponen support dengan nama kosong atau lebih dari 64 karakter dilewati tanpa galat | AC SRS-59 meminta optional support invalid menggagalkan paket; perilaku develop tidak menggagalkan paket |
+| TEMUAN-02 | `apps/api/src/modules/imports/domain-writers.ts:218-226` (loop support rows di `writeStock`, baris lewati di `:220`) | Komponen support dengan nama kosong atau lebih dari 64 karakter dilewati tanpa galat | AC SRS-59 meminta optional support invalid menggagalkan paket; perilaku develop tidak menggagalkan paket. Ditangani di cabang `fix/SRS-59-support-invalid-dan-pvt` (PR #90): `writeStock` melempar 422 `INVALID_METADATA`; keputusan sementara, bisa dibalik, menunggu review |
 
 ## Temuan pada fixture develop (tidak diubah)
 
